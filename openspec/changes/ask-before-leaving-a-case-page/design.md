@@ -43,7 +43,15 @@ Constraints:
   - `staff-case` asks `holdsUnsavedInput(formDrafts)`. If that is true, it opens `leave-case`.
   - Every other screen returns false.
 
-  Every call site that now calls `leaveAddCaseFirst` calls `leaveFirst` instead. `open-case` gains a call too.
+  Every call site that now calls `leaveAddCaseFirst` calls `leaveFirst` instead. `open-case` and `continue-add-case` gain a call too.
+
+  The exits the guard covers on a case page:
+  - the Office / Cases switch and the Switch to Cases hint (`set-workspace-side`);
+  - the sidebar links (`open-board`, `open-cases`, `open-add-case`, `open-my-profile`, `open-volunteers`, `open-schedule`, `open-post-update`, `open-season-settings`);
+  - `open-case`;
+  - "Continue in Add a case" (`continue-add-case`). The final review found this one: it is on the Overview of an office case that is still a draft, beside the Contacts tab.
+
+  `leave-add-case` keeps its id and its words. The one change on Add a case: its dialog context and its confirm also carry the case id (`caseId: target.dataset.caseId`, passed on as `exit(side, caseId)`). That way an `open-case` pressed on Add a case opens that case. No control on Add a case sends `open-case` today.
 - **Why:** Every exit already has one guard call at the top of its handler. Making that call screen-aware covers the case page with no second call at each site, and Add a case's code is not touched.
 - **Alternatives considered:**
   - A second guard (`leaveCaseFirst`) called next to the first. Rejected: every exit would need two lines that must stay in step.
@@ -74,11 +82,15 @@ Constraints:
   - for `to === "open-case"`: clears `formDrafts` and calls `controller.selectCase(caseId)`, the body of the existing `open-case` branch;
   - otherwise: runs `EXITS[to](side)`, with `EXITS["open-board"]` as the fallback, mirroring `confirm-leave-add-case`.
 
-  To keep one copy of the open-case body, move it into `EXITS["open-case"]` as `(_side, caseId) => …`.
+  To keep one copy of the open-case body, move it into `EXITS["open-case"]` as `(_side, caseId) => …`. `continue-add-case` gets an entry of the same shape, `EXITS["continue-add-case"](_side, caseId)`, holding its existing body.
+
+  **The exits live in their own module.** `src/leave-exits.mjs` exports `createExits({ formDrafts, controller, closeOpenDialog })`, which returns the frozen exit table. `app.mjs` builds it once and calls `EXITS[...]` exactly as before. This is a pure move: every exit's body, order and awaits stay as they were. `closeOpenDialog` is the only piece of `app.mjs` state the table needs. It holds the drawer branch of `open-case` (`focusBeforeDialog = null; controller.closeDialog()`).
+
+  A unit test (`tests/leave-exits.test.mjs`) drives every exit with a real `Map` of drafts and a fake controller that records calls. For each exit it asserts that the drafts are empty, that the right controller call ran with the right arguments, and that the drafts were cleared before that call. That order is what the old source regex checked. The module exists so the test can check it by behaviour instead.
 - **Why:** This reuses the table that already defines "the exit, once it may go". The dialog closes before the exit, so the drawer branch of `open-case` (closing a drawer) does not fire twice.
 
 ### D5: Keep editing finds the pressed control again
-- **Choice:** Keep editing is `confirmBody`'s `close-dialog` text button. As with `leave-add-case`, the guard records the pressed control with `describeFocus(target)`. After the dialog closes and the page re-renders, `closeDialog()` finds the control again by its action and its target attributes (`findField(focusBeforeDialog)`). `#main` is only the last resort, when no such control is left. Nothing clears `formDrafts`, and `restoreFormDrafts` puts the text back on that re-render.
+- **Choice:** Keep editing is `confirmBody`'s `close-dialog` text button. As with `leave-add-case`, the guard records the pressed control with `describeFocus(target)`. After the dialog closes and the page re-renders, `closeDialog()` finds the control again by its action and its target attributes (`findField(focusBeforeDialog)`). `#main` is only the last resort, when no such control is left. `closeDialog()`'s fallback names `leave-case` and `leave-add-case` for `#main`. Before this change it had none for them, so focus fell to `<body>`. Nothing clears `formDrafts`, and `restoreFormDrafts` puts the text back on that re-render.
 
   Two controls are told apart today only by attributes `describeFocus` ignores, so:
   - `["side", "data-side"]` joins `RELATED_KEYS` in `src/ui.mjs`, so Office and Cases in the switch are told apart;
@@ -122,4 +134,4 @@ N/A. This is a front-end change only, with no migration, no RPC and no hosted de
 
 ## Open Questions
 
-None. The plan review settled D2, D5, D6 and D6a (brainstorm Q11–Q15).
+None. The plan review settled D2, D5, D6 and D6a (brainstorm Q11–Q16). The final whole-branch review added `continue-add-case`, the case id on `leave-add-case`'s confirm, the `#main` fallback and the exits module. Hailey agreed to each one before it was made.

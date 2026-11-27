@@ -30,7 +30,16 @@
   - Switch to Cases on the Overview, then Leave and discard: the volunteer case page opens, and pressing Office again shows an empty note box.
   - On the volunteer case page with nothing typed, My profile opens with no dialog.
 
-## 6. Checks
+## 6. Final review fixes
 
-- [x] 6.1 `npm test` and `npx openspec validate --all` pass locally
-- [ ] 6.2 Push the branch and run CI. The story legs run the new browser test, and every job passes
+- [ ] 6.1 Guard "Continue in Add a case" (`continue-add-case`) through `leaveFirst`, with an `EXITS` entry
+- [ ] 6.2 Carry the case id through `leave-add-case`'s context and confirm; its id and words are unchanged
+- [ ] 6.3 Add the `#main` fallback in `closeDialog()` for `leave-case` and `leave-add-case`, and update any test that pins focus after Keep editing on Add a case
+- [ ] 6.4 Fix the stale comment above the exits and the divider width
+- [ ] 6.5 Move the exits into `src/leave-exits.mjs` (`createExits`) as a pure move, with `tests/leave-exits.test.mjs` asserting for each exit that the drafts are cleared before the controller call
+- [ ] 6.6 For each negative regex assertion whose backslashes were doubled, break the code briefly, confirm the test fails, then restore it
+
+## 7. Checks
+
+- [ ] 7.1 `npm test` and `npx openspec validate --all` pass locally
+- [ ] 7.2 Push the branch and run CI. The story legs run the new browser test, and every job passes
