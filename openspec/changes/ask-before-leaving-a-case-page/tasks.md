@@ -11,10 +11,10 @@
 
 ## 3. One guard, screen first
 
-- [ ] 3.1 Rename `leaveAddCaseFirst` to `leaveFirst` in `src/app.mjs`, keep the Add a case branch unchanged, and add the `staff-case` branch that opens `leave-case` with `{ to, side, caseId }` (design D1, D4)
-- [ ] 3.2 Move the `open-case` body into `EXITS["open-case"]`, and guard `open-case` for any case, including the one already open (design D6)
-- [ ] 3.3 Add the `confirm-leave-case` handler, which closes the dialog and runs `EXITS[to](side, caseId)`
-- [ ] 3.4 Update the source-pinned wiring assertions in `tests/shell.test.mjs` for the rename. Add assertions for the `staff-case` branch, `confirm-leave-case`, the `open-case` guard, and Sign out staying unguarded
+- [x] 3.1 Rename `leaveAddCaseFirst` to `leaveFirst` in `src/app.mjs`, keep the Add a case branch unchanged, and add the `staff-case` branch that opens `leave-case` with `{ to, side, caseId }` (design D1, D4)
+- [x] 3.2 Move the `open-case` body into `EXITS["open-case"]`, and guard `open-case` for any case, including the one already open (design D6)
+- [x] 3.3 Add the `confirm-leave-case` handler, which closes the dialog and runs `EXITS[to](side, caseId)`
+- [x] 3.4 Update the source-pinned wiring assertions in `tests/shell.test.mjs` for the rename. Add assertions for the `staff-case` branch, `confirm-leave-case`, the `open-case` guard, and Sign out staying unguarded
 
 ## 4. Keep editing finds the pressed control again
 
