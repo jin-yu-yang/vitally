@@ -727,6 +727,15 @@ test("the leave dialog asks before discarding the answers on Add a case", () => 
   assert.match(html, /<button type="button" class="btn text" data-action="close-dialog"[^>]*>Keep editing<\/button>/);
 });
 
+test("the leave dialog asks before discarding what was typed on a case", () => {
+  const html = dialog({ dialog: "leave-case", dialogContext: { to: "open-board" } });
+  assert.match(html, /<h2 id="modal-title">Leave without saving\?<\/h2>/);
+  assert.match(html, /<p>What you typed on this case is not saved yet\. If you leave now, it is lost\.<\/p>/);
+  assert.match(html, /<button type="button" class="btn primary full" data-action="confirm-leave-case"[^>]*>Leave and discard<\/button>/);
+  assert.match(html, /<button type="button" class="btn text" data-action="close-dialog"[^>]*>Keep editing<\/button>/);
+  assert.doesNotMatch(html, /Nothing has been sent to the office/);
+});
+
 test("app.mjs wires the version-2 Add a case", () => {
   const read = (file) => readFileSync(fileURLToPath(new URL(file, import.meta.url)), "utf8");
   const app = read("../src/app.mjs");
