@@ -2129,10 +2129,10 @@ if (!config) {
     }
   }
 
-  // ---- leaving Add a case or a case page ----------------------------------------------
+  // ---- leaving Add a case or a case page --------------------------------
   //
-  // What each exit from Add a case does once it may go. The confirm in the
-  // leave dialog runs these directly, past the guard.
+  // What each exit from Add a case or a case page does once it may go. The
+  // confirm in either leave dialog runs these directly, past the guard.
   const EXITS = Object.freeze({
     "open-board": () => {
       formDrafts.clear();
