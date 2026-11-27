@@ -2190,6 +2190,11 @@ if (!config) {
       }
       await controller.selectCase(caseId);
     },
+    // "Continue in Add a case" on an office draft's Overview: that draft, fresh.
+    "continue-add-case": async (_side, caseId) => {
+      formDrafts.clear();
+      await controller.openAddCase({ caseId });
+    },
   });
 
   // An exit that would lose typed input asks first, on two screens. On Add a
@@ -2600,8 +2605,8 @@ if (!config) {
         break;
       }
       case "continue-add-case":
-        formDrafts.clear();
-        await controller.openAddCase({ caseId: target.dataset.caseId });
+        if (leaveFirst("continue-add-case", target)) break;
+        await EXITS["continue-add-case"](undefined, target.dataset.caseId);
         break;
       case "toggle-add-substep": {
         const id = target.dataset.substep ?? "";

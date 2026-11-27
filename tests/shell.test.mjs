@@ -763,7 +763,8 @@ test("app.mjs wires the version-2 Add a case", () => {
   assert.match(app, /"open-board": \(\) => \{\s+formDrafts\.clear\(\);\s+controller\.navigate\("staff"\);/);
   assert.match(app, /"open-cases": \(\) => \{\s+formDrafts\.clear\(\);\s+controller\.navigate\("office-cases"\);/);
   assert.match(app, /"open-add-case": async \(\) => \{\s+formDrafts\.clear\(\);\s+await controller\.openAddCase\(\);/);
-  assert.match(handler("continue-add-case"), /controller\.openAddCase\(\{ caseId: target\.dataset\.caseId \}\)/);
+  assert.match(app, /"continue-add-case": async \(_side, caseId\) => \{\s+formDrafts\.clear\(\);\s+await controller\.openAddCase\(\{ caseId \}\);/);
+  assert.match(handler("continue-add-case"), /if \(leaveFirst\("continue-add-case", target\)\) break;\s+await EXITS\["continue-add-case"\]\(undefined, target\.dataset\.caseId\);/);
   // Pressing the pressed side does nothing: no leave dialog, no draft clear.
   const sw = handler("set-workspace-side");
   assert.match(sw, /if \(target\.getAttribute\("aria-pressed"\) === "true"\) break;\s+if \(leaveFirst\("set-workspace-side", target\)\) break;/);
@@ -1790,7 +1791,7 @@ test("app.mjs asks before leaving a case page with unsaved input", () => {
   // the guard has no same-case exception (design D6).
   assert.doesNotMatch(guard, /savedCase\?\.id|selectedCaseId/);
   for (const action of ["open-board", "open-cases", "open-my-profile", "open-volunteers", "open-post-update",
-    "open-season-settings", "open-schedule", "open-add-case", "set-workspace-side", "open-case"])
+    "open-season-settings", "open-schedule", "open-add-case", "set-workspace-side", "open-case", "continue-add-case"])
     assert.match(handler(action), new RegExp(`if \\(leaveFirst\\("${action}", target\\)\\) break;`), action);
   // The pressed side still does nothing: its check comes before the guard.
   assert.match(handler("set-workspace-side"), /aria-pressed"\) === "true"\) break;\s+if \(leaveFirst\("set-workspace-side", target\)\) break;/);
@@ -1800,7 +1801,7 @@ test("app.mjs asks before leaving a case page with unsaved input", () => {
   // Leave and discard drops the case's drafts: every exit clears them first (design D6a).
   const exits = app.slice(app.indexOf("const EXITS = Object.freeze({"), app.indexOf("function leaveFirst("));
   for (const action of ["open-board", "open-cases", "open-my-profile", "open-volunteers", "open-post-update",
-    "open-season-settings", "open-schedule", "open-add-case", "set-workspace-side", "open-case"])
+    "open-season-settings", "open-schedule", "open-add-case", "set-workspace-side", "open-case", "continue-add-case"])
     assert.match(exits, new RegExp(`"${action}": (async )?\\([^)]*\\) => \\{\\s+formDrafts\\.clear\\(\\);`), action);
   assert.doesNotMatch(handler("sign-out"), /leaveFirst/);
   assert.equal(app.includes("leaveAddCaseFirst"), false);
