@@ -2211,7 +2211,7 @@ if (!config) {
         ? Object.values(state.draftAnswers ?? {}).some(isAnswered)
         : Boolean(state.savedCase) && Boolean(state.dirty);
       if (!loses) return false;
-      openDialog("leave-add-case", { to: action, side: target?.dataset?.side }, describeFocus(target));
+      openDialog("leave-add-case", { to: action, side: target?.dataset?.side, caseId: target?.dataset?.caseId }, describeFocus(target));
       return true;
     }
     if (screen === "staff-case") {
@@ -2593,7 +2593,7 @@ if (!config) {
         const exit = EXITS[state.dialogContext?.to] ?? EXITS["open-board"];
         const side = state.dialogContext?.side;
         closeDialog();
-        await exit(side);
+        await exit(side, state.dialogContext?.caseId);
         break;
       }
       case "confirm-leave-case": {

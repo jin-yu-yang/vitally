@@ -769,11 +769,11 @@ test("app.mjs wires the version-2 Add a case", () => {
   const sw = handler("set-workspace-side");
   assert.match(sw, /if \(target\.getAttribute\("aria-pressed"\) === "true"\) break;\s+if \(leaveFirst\("set-workspace-side", target\)\) break;/);
   assert.match(sw, /EXITS\["set-workspace-side"\]\(target\.dataset\.side\)/);
-  // The confirm hands the pressed side on to the exit.
-  assert.match(handler("confirm-leave-add-case"), /const side = state\.dialogContext\?\.side;[\s\S]*await exit\(side\);/);
+  // The confirm hands the pressed side and the case id on to the exit.
+  assert.match(handler("confirm-leave-add-case"), /const side = state\.dialogContext\?\.side;[\s\S]*await exit\(side, state\.dialogContext\?\.caseId\);/);
   const confirm = handler("confirm-leave-add-case");
   assert.match(confirm, /EXITS\[state\.dialogContext\?\.to\]/);
-  assert.match(app, /openDialog\("leave-add-case", \{ to: action, side: target\?\.dataset\?\.side \}, describeFocus\(target\)\)/);
+  assert.match(app, /openDialog\("leave-add-case", \{ to: action, side: target\?\.dataset\?\.side, caseId: target\?\.dataset\?\.caseId \}, describeFocus\(target\)\)/);
   // Both version-2 forms share the wiring; each control selector names its form.
   assert.match(app, /const V2_FORMS = "#intake-v2-form, #add-case-v2-form";/);
   assert.match(app, /const V2_CONTROLS = "#intake-v2-form \[data-control\]\[data-q\], #add-case-v2-form \[data-control\]\[data-q\]";/);
