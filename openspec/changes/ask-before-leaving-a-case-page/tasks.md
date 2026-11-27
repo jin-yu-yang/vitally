@@ -1,13 +1,13 @@
 ## 1. The unsaved-input rule
 
-- [ ] 1.1 Add `holdsUnsavedInput(drafts)` to `src/form-values.mjs` (design D2): true when any draft is not `""`, `null` or `undefined`
-- [ ] 1.2 Unit tests in `tests/form-values.test.mjs`: an empty map, only `""`, text, `{ value: "x" }`, `{ value: "" }`, `{ checked: false }` and `{ checked: true }`. Through `textDraft`, "emptied a saved value" counts and "typed back to the saved value" does not
+- [x] 1.1 Add `holdsUnsavedInput(drafts)` to `src/form-values.mjs` (design D2): true when any draft is not `""`, `null` or `undefined`
+- [x] 1.2 Unit tests in `tests/form-values.test.mjs`: an empty map, only `""`, text, `{ value: "x" }`, `{ value: "" }`, `{ checked: false }` and `{ checked: true }`. Through `textDraft`, "emptied a saved value" counts and "typed back to the saved value" does not
 
 ## 2. The leave-case dialog
 
-- [ ] 2.1 Add the `leave-case` dialog to `dialog()` in `src/views.mjs`, built with `confirmBody` (design D3)
-- [ ] 2.2 Add `leave-case` to `NO_CAPABILITY_DIALOGS` in `src/role-gates.mjs`
-- [ ] 2.3 Unit test for the dialog body in `tests/shell.test.mjs`, a `leaveCase` state in `tests/confirm-dialogs.states.mjs`, and its golden in `tests/fixtures/confirm-dialogs.json`
+- [x] 2.1 Add the `leave-case` dialog to `dialog()` in `src/views.mjs`, built with `confirmBody` (design D3)
+- [x] 2.2 Add `leave-case` to `NO_CAPABILITY_DIALOGS` in `src/role-gates.mjs`
+- [x] 2.3 Unit test for the dialog body in `tests/shell.test.mjs`, a `leaveCase` state in `tests/confirm-dialogs.states.mjs`, and its golden in `tests/fixtures/confirm-dialogs.json`
 
 ## 3. One guard, screen first
 
