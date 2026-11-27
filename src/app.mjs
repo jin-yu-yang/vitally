@@ -65,6 +65,7 @@ import { STORAGE_KEY, createLanguageRequests, isLang, loadHantWithin, viewLang }
 import { createHantLoader, hantReady } from "./hant.mjs";
 import { t, SENTENCES } from "./client-text.mjs";
 import { createToastTimer } from "./toast.mjs";
+import { createExits } from "./leave-exits.mjs";
 import { contactEntryFromForm, contactSummary, contactSummaries } from "./contact-log.mjs";
 import { decorateStaffCase, outcomeGroup, staffEligibility } from "./staff-views.mjs";
 import { volunteerFromForm, volunteerFormChanged, roleBoxesToUntick, untickedRolesMessage, rosterCsv, rosterCsvFilename, filterVolunteers } from "./volunteer-roster.mjs";
@@ -2135,67 +2136,12 @@ if (!config) {
   //
   // What each exit from Add a case or a case page does once it may go. The
   // confirm in either leave dialog runs these directly, past the guard.
-  const EXITS = Object.freeze({
-    "open-board": () => {
-      formDrafts.clear();
-      controller.navigate("staff");
-    },
-    "open-cases": () => {
-      formDrafts.clear();
-      controller.navigate("office-cases");
-    },
-    // navigate() reads nothing; the Roster's list is read on arrival.
-    "open-volunteers": () => {
-      formDrafts.clear();
-      controller.navigate("office-volunteers");
-      void controller.loadVolunteers();
-    },
-    // Likewise Post an update's table (change add-posted-updates).
-    "open-post-update": () => {
-      formDrafts.clear();
-      controller.navigate("office-updates");
-      void controller.loadPostedUpdates();
-    },
-    // My profile (change add-my-profile): read when it opens.
-    "open-my-profile": () => {
-      formDrafts.clear();
-      void controller.navigate("my-profile");
-    },
-    // And Season settings (change add-season-settings).
-    "open-season-settings": () => {
-      formDrafts.clear();
-      controller.navigate("office-settings");
-      void controller.loadSeasonSettings();
-    },
-    // And the Schedule, on today (change add-volunteer-schedule).
-    "open-schedule": () => {
-      formDrafts.clear();
-      void controller.openSchedule();
-    },
-    // The Office / Cases switch (change add-workspace-switch).
-    "set-workspace-side": async (side) => {
-      formDrafts.clear();
-      await controller.setWorkspaceSide(side);
-    },
-    // Pressed again while on the page: a fresh draft, which is what it asks for.
-    "open-add-case": async () => {
-      formDrafts.clear();
-      await controller.openAddCase();
-    },
-    // Another case is another set of forms; nothing half-typed follows it.
-    "open-case": async (_side, caseId) => {
-      formDrafts.clear();
-      // From inside a drawer: the drawer must not stay open over the case.
-      if (controller.getState().dialog) {
-        focusBeforeDialog = null;
-        controller.closeDialog();
-      }
-      await controller.selectCase(caseId);
-    },
-    // "Continue in Add a case" on an office draft's Overview: that draft, fresh.
-    "continue-add-case": async (_side, caseId) => {
-      formDrafts.clear();
-      await controller.openAddCase({ caseId });
+  const EXITS = createExits({
+    formDrafts,
+    controller,
+    closeOpenDialog: () => {
+      focusBeforeDialog = null;
+      controller.closeDialog();
     },
   });
 

@@ -760,10 +760,11 @@ test("app.mjs wires the version-2 Add a case", () => {
     assert.match(handler(action), new RegExp(`EXITS\\["${action}"\\]\\(\\)`), action);
   }
   // Each exit's body, which the confirm runs past the guard.
-  assert.match(app, /"open-board": \(\) => \{\s+formDrafts\.clear\(\);\s+controller\.navigate\("staff"\);/);
-  assert.match(app, /"open-cases": \(\) => \{\s+formDrafts\.clear\(\);\s+controller\.navigate\("office-cases"\);/);
-  assert.match(app, /"open-add-case": async \(\) => \{\s+formDrafts\.clear\(\);\s+await controller\.openAddCase\(\);/);
-  assert.match(app, /"continue-add-case": async \(_side, caseId\) => \{\s+formDrafts\.clear\(\);\s+await controller\.openAddCase\(\{ caseId \}\);/);
+  const exits = read("../src/leave-exits.mjs");
+  assert.match(exits, /"open-board": \(\) => \{\s+formDrafts\.clear\(\);\s+controller\.navigate\("staff"\);/);
+  assert.match(exits, /"open-cases": \(\) => \{\s+formDrafts\.clear\(\);\s+controller\.navigate\("office-cases"\);/);
+  assert.match(exits, /"open-add-case": async \(\) => \{\s+formDrafts\.clear\(\);\s+await controller\.openAddCase\(\);/);
+  assert.match(exits, /"continue-add-case": async \(_side, caseId\) => \{\s+formDrafts\.clear\(\);\s+await controller\.openAddCase\(\{ caseId \}\);/);
   assert.match(handler("continue-add-case"), /if \(leaveFirst\("continue-add-case", target\)\) break;\s+await EXITS\["continue-add-case"\]\(undefined, target\.dataset\.caseId\);/);
   // Pressing the pressed side does nothing: no leave dialog, no draft clear.
   const sw = handler("set-workspace-side");
@@ -860,6 +861,8 @@ const STAFF_ONLY_TOASTS = Object.freeze([
 ]);
 
 const appSource = () => readFileSync(fileURLToPath(new URL("../src/app.mjs", import.meta.url)), "utf8");
+// The exits app.mjs builds with createExits (change ask-before-leaving-a-case-page).
+const exitsSource = () => readFileSync(fileURLToPath(new URL("../src/leave-exits.mjs", import.meta.url)), "utf8");
 
 // Each notify(…) call's argument, up to its matching parenthesis.
 function notifyArguments(source) {
@@ -1444,7 +1447,7 @@ test("an Edit button on the Roster is found again by its volunteer", () => {
 
 test("app.mjs opens the Roster and loads it, behind the Add a case guard", () => {
   const app = appSource();
-  const exits = app.slice(app.indexOf("const EXITS = Object.freeze({"), app.indexOf("function leaveFirst("));
+  const exits = exitsSource();
   assert.match(
     exits,
     /"open-volunteers": \(\) => \{\s*formDrafts\.clear\(\);\s*controller\.navigate\("office-volunteers"\);\s*void controller\.loadVolunteers\(\);\s*\}/,
@@ -1799,10 +1802,14 @@ test("app.mjs asks before leaving a case page with unsaved input", () => {
   assert.match(confirm, /EXITS\[state\.dialogContext\?\.to\] \?\? EXITS\["open-board"\]/);
   assert.match(confirm, /closeDialog\(\);[\s\S]*await exit\(state\.dialogContext\?\.side, state\.dialogContext\?\.caseId\)|closeDialog\(\);[\s\S]*await exit\(side, caseId\)/);
   // Leave and discard drops the case's drafts: every exit clears them first (design D6a).
-  const exits = app.slice(app.indexOf("const EXITS = Object.freeze({"), app.indexOf("function leaveFirst("));
+  // tests/leave-exits.test.mjs drives each exit; this pins the source shape.
+  const exits = exitsSource();
   for (const action of ["open-board", "open-cases", "open-my-profile", "open-volunteers", "open-post-update",
     "open-season-settings", "open-schedule", "open-add-case", "set-workspace-side", "open-case", "continue-add-case"])
     assert.match(exits, new RegExp(`"${action}": (async )?\\([^)]*\\) => \\{\\s+formDrafts\\.clear\\(\\);`), action);
+  // app.mjs builds the table once; the drawer close is the only piece of the page it needs.
+  assert.match(app, /const EXITS = createExits\(\{\s+formDrafts,\s+controller,\s+closeOpenDialog: \(\) => \{\s+focusBeforeDialog = null;\s+controller\.closeDialog\(\);\s+\},\s+\}\);/);
+  assert.equal(app.includes("const EXITS = Object.freeze({"), false, "the exits live in src/leave-exits.mjs");
   assert.doesNotMatch(handler("sign-out"), /leaveFirst/);
   assert.equal(app.includes("leaveAddCaseFirst"), false);
   // Keep editing on either leave dialog falls back to #main when the pressed
