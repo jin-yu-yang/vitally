@@ -1805,6 +1805,15 @@ test("app.mjs asks before leaving a case page with unsaved input", () => {
     assert.match(exits, new RegExp(`"${action}": (async )?\\([^)]*\\) => \\{\\s+formDrafts\\.clear\\(\\);`), action);
   assert.doesNotMatch(handler("sign-out"), /leaveFirst/);
   assert.equal(app.includes("leaveAddCaseFirst"), false);
+  // Keep editing on either leave dialog falls back to #main when the pressed
+  // control has gone, not to <body> (design D5).
+  const closeStart = app.indexOf("function closeDialog(fallbackFocusSelector)");
+  assert.ok(closeStart >= 0, "closeDialog is there");
+  const fallbackStart = app.indexOf("const fallback =", closeStart);
+  const fallbackEnd = app.indexOf("controller.closeDialog();", fallbackStart);
+  assert.ok(fallbackStart > closeStart && fallbackEnd > fallbackStart, "closeDialog's fallback is there");
+  const fallback = app.slice(fallbackStart, fallbackEnd);
+  assert.match(fallback, /\(dialog === "leave-case" \|\| dialog === "leave-add-case" \|\|[^?]*\?\s*"#main"/);
 });
 
 test("Keep editing can tell the Office side from the Cases side", () => {

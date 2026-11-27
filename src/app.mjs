@@ -1109,10 +1109,12 @@ if (!config) {
     }
     // The volunteer and assign drawers open from the Volunteers page, and the
     // shift drawer from the Schedule, which have no queue; the Notifications
-    // panel from the sidebar.
+    // panel from the sidebar. A leave dialog's Keep editing goes to the page
+    // when the pressed control has gone.
     const fallback =
       fallbackFocusSelector ??
-      (dialog === "shift" || dialog === "remove-shift" || dialog === "check-in" || dialog === "remove-check-in" || dialog === "assign" || dialog === "volunteer"
+      (dialog === "leave-case" || dialog === "leave-add-case" ||
+      dialog === "shift" || dialog === "remove-shift" || dialog === "check-in" || dialog === "remove-check-in" || dialog === "assign" || dialog === "volunteer"
         ? "#main"
         : dialog === "notifications"
           ? '[data-action="open-notifications"]'
