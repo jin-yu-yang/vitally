@@ -32,14 +32,14 @@
 
 ## 6. Final review fixes
 
-- [ ] 6.1 Guard "Continue in Add a case" (`continue-add-case`) through `leaveFirst`, with an `EXITS` entry
-- [ ] 6.2 Carry the case id through `leave-add-case`'s context and confirm; its id and words are unchanged
-- [ ] 6.3 Add the `#main` fallback in `closeDialog()` for `leave-case` and `leave-add-case`, and update any test that pins focus after Keep editing on Add a case
-- [ ] 6.4 Fix the stale comment above the exits and the divider width
-- [ ] 6.5 Move the exits into `src/leave-exits.mjs` (`createExits`) as a pure move, with `tests/leave-exits.test.mjs` asserting for each exit that the drafts are cleared before the controller call
-- [ ] 6.6 For each negative regex assertion whose backslashes were doubled, break the code briefly, confirm the test fails, then restore it
+- [x] 6.1 Guard "Continue in Add a case" (`continue-add-case`) through `leaveFirst`, with an `EXITS` entry
+- [x] 6.2 Carry the case id through `leave-add-case`'s context and confirm; its id and words are unchanged
+- [x] 6.3 Add the `#main` fallback in `closeDialog()` for `leave-case` and `leave-add-case`, and update any test that pins focus after Keep editing on Add a case
+- [x] 6.4 Fix the stale comment above the exits and the divider width
+- [x] 6.5 Move the exits into `src/leave-exits.mjs` (`createExits`) as a pure move, with `tests/leave-exits.test.mjs` asserting for each exit that the drafts are cleared before the controller call
+- [x] 6.6 For each negative regex assertion whose backslashes were doubled, break the code briefly, confirm the test fails, then restore it
 
 ## 7. Checks
 
-- [ ] 7.1 `npm test` and `npx openspec validate --all` pass locally
+- [x] 7.1 `npm test` and `npx openspec validate --all` pass locally
 - [ ] 7.2 Push the branch and run CI. The story legs run the new browser test, and every job passes
