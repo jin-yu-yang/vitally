@@ -756,7 +756,7 @@ test("app.mjs wires the version-2 Add a case", () => {
     return app.slice(start, app.indexOf("\n      case ", start + 1));
   };
   for (const action of ["open-board", "open-cases", "open-add-case"]) {
-    assert.match(handler(action), new RegExp(`if \\(leaveAddCaseFirst\\("${action}", target\\)\\) break;`), action);
+    assert.match(handler(action), new RegExp(`if \\(leaveFirst\\("${action}", target\\)\\) break;`), action);
     assert.match(handler(action), new RegExp(`EXITS\\["${action}"\\]\\(\\)`), action);
   }
   // Each exit's body, which the confirm runs past the guard.
@@ -766,7 +766,7 @@ test("app.mjs wires the version-2 Add a case", () => {
   assert.match(handler("continue-add-case"), /controller\.openAddCase\(\{ caseId: target\.dataset\.caseId \}\)/);
   // Pressing the pressed side does nothing: no leave dialog, no draft clear.
   const sw = handler("set-workspace-side");
-  assert.match(sw, /if \(target\.getAttribute\("aria-pressed"\) === "true"\) break;\s+if \(leaveAddCaseFirst\("set-workspace-side", target\)\) break;/);
+  assert.match(sw, /if \(target\.getAttribute\("aria-pressed"\) === "true"\) break;\s+if \(leaveFirst\("set-workspace-side", target\)\) break;/);
   assert.match(sw, /EXITS\["set-workspace-side"\]\(target\.dataset\.side\)/);
   // The confirm hands the pressed side on to the exit.
   assert.match(handler("confirm-leave-add-case"), /const side = state\.dialogContext\?\.side;[\s\S]*await exit\(side\);/);
@@ -1443,14 +1443,14 @@ test("an Edit button on the Roster is found again by its volunteer", () => {
 
 test("app.mjs opens the Roster and loads it, behind the Add a case guard", () => {
   const app = appSource();
-  const exits = app.slice(app.indexOf("const EXITS = Object.freeze({"), app.indexOf("function leaveAddCaseFirst("));
+  const exits = app.slice(app.indexOf("const EXITS = Object.freeze({"), app.indexOf("function leaveFirst("));
   assert.match(
     exits,
     /"open-volunteers": \(\) => \{\s*formDrafts\.clear\(\);\s*controller\.navigate\("office-volunteers"\);\s*void controller\.loadVolunteers\(\);\s*\}/,
   );
   assert.match(
     app,
-    /case "open-volunteers":\s*if \(leaveAddCaseFirst\("open-volunteers", target\)\) break;\s*EXITS\["open-volunteers"\]\(\);/,
+    /case "open-volunteers":\s*if \(leaveFirst\("open-volunteers", target\)\) break;\s*EXITS\["open-volunteers"\]\(\);/,
   );
 });
 
@@ -1772,4 +1772,36 @@ test("issue 147: a wide Follow-ups card puts its actions at the right", () => {
   assert.ok(start > 0, "the wide-card block is there");
   const block = css.slice(start, css.indexOf("\n}\n", start));
   assert.match(block, /\.office-queue \.queue-table \.queue-action\s*\{[^}]*text-align:\s*right/);
+});
+
+test("app.mjs asks before leaving a case page with unsaved input", () => {
+  const app = appSource();
+  const handler = (action) => {
+    const start = app.indexOf(`case "${action}":`);
+    assert.ok(start >= 0, action);
+    return app.slice(start, app.indexOf("\n      case ", start + 1));
+  };
+  const guard = app.slice(app.indexOf("function leaveFirst("), app.indexOf("function closeLabelMenu("));
+  assert.match(guard, /screen === "office-add-case"/);
+  assert.match(guard, /screen === "staff-case"/);
+  assert.match(guard, /holdsUnsavedInput\(formDrafts\)/);
+  assert.match(guard, /openDialog\("leave-case", \{ to: action, side: target\?\.dataset\?\.side, caseId: target\?\.dataset\?\.caseId \}, describeFocus\(target\)\)/);
+  // Opening the case already open drops its drafts today, so it asks too:
+  // the guard has no same-case exception (design D6).
+  assert.doesNotMatch(guard, /savedCase\?\.id|selectedCaseId/);
+  for (const action of ["open-board", "open-cases", "open-my-profile", "open-volunteers", "open-post-update",
+    "open-season-settings", "open-schedule", "open-add-case", "set-workspace-side", "open-case"])
+    assert.match(handler(action), new RegExp(`if \\(leaveFirst\\("${action}", target\\)\\) break;`), action);
+  // The pressed side still does nothing: its check comes before the guard.
+  assert.match(handler("set-workspace-side"), /aria-pressed"\) === "true"\) break;\s+if \(leaveFirst\("set-workspace-side", target\)\) break;/);
+  const confirm = handler("confirm-leave-case");
+  assert.match(confirm, /EXITS\[state\.dialogContext\?\.to\] \?\? EXITS\["open-board"\]/);
+  assert.match(confirm, /closeDialog\(\);[\s\S]*await exit\(state\.dialogContext\?\.side, state\.dialogContext\?\.caseId\)|closeDialog\(\);[\s\S]*await exit\(side, caseId\)/);
+  // Leave and discard drops the case's drafts: every exit clears them first (design D6a).
+  const exits = app.slice(app.indexOf("const EXITS = Object.freeze({"), app.indexOf("function leaveFirst("));
+  for (const action of ["open-board", "open-cases", "open-my-profile", "open-volunteers", "open-post-update",
+    "open-season-settings", "open-schedule", "open-add-case", "set-workspace-side", "open-case"])
+    assert.match(exits, new RegExp(`"${action}": (async )?\\([^)]*\\) => \\{\\s+formDrafts\\.clear\\(\\);`), action);
+  assert.doesNotMatch(handler("sign-out"), /leaveFirst/);
+  assert.equal(app.includes("leaveAddCaseFirst"), false);
 });

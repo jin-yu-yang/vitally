@@ -4,7 +4,7 @@ import { createController } from "./controller.mjs";
 import { CASE_ACTIONS, ASSISTANCE_ACTIONS, SHADED_EDITOR, SHADED_UPLOAD, isStaffWindow } from "./contracts.mjs";
 import { payloadFor } from "./case-actions.mjs";
 import { demoToolsFromConfig, demoToolsOn, fillForm } from "./demo-fill.mjs";
-import { checkDrafts, clearableFields, forgetDrafts, formValuesWithLists, isCheckable, groupsToOpen, restoreDraft, textDraft } from "./form-values.mjs";
+import { checkDrafts, clearableFields, forgetDrafts, formValuesWithLists, holdsUnsavedInput, isCheckable, groupsToOpen, restoreDraft, textDraft } from "./form-values.mjs";
 import { sampleAnswersFor, fictionalAnswers } from "./sample-data.mjs";
 import { checkValue, findQuestion, findSubstep, isAnswered, spouseShown, visibleAnswers } from "./intake-catalogue.mjs";
 import {
@@ -2129,7 +2129,7 @@ if (!config) {
     }
   }
 
-  // ---- leaving Add a case ----------------------------------------------
+  // ---- leaving Add a case or a case page ----------------------------------------------
   //
   // What each exit from Add a case does once it may go. The confirm in the
   // leave dialog runs these directly, past the guard.
@@ -2180,22 +2180,41 @@ if (!config) {
       formDrafts.clear();
       await controller.openAddCase();
     },
+    // Another case is another set of forms; nothing half-typed follows it.
+    "open-case": async (_side, caseId) => {
+      formDrafts.clear();
+      // From inside a drawer: the drawer must not stay open over the case.
+      if (controller.getState().dialog) {
+        focusBeforeDialog = null;
+        controller.closeDialog();
+      }
+      await controller.selectCase(caseId);
+    },
   });
 
-  // On Add a case, an exit that would lose typed answers asks first: a new
-  // office draft with any answer, or a saved draft with unsaved edits. True
-  // when it asked (the exit then waits for the dialog). Sign out leaves
-  // without asking.
-  function leaveAddCaseFirst(action, target) {
-    if (controller.getState().screen !== "office-add-case") return false;
-    sweepV2Form();
-    const state = controller.getState();
-    const loses = state.officeDraft
-      ? Object.values(state.draftAnswers ?? {}).some(isAnswered)
-      : Boolean(state.savedCase) && Boolean(state.dirty);
-    if (!loses) return false;
-    openDialog("leave-add-case", { to: action, side: target?.dataset?.side }, describeFocus(target));
-    return true;
+  // An exit that would lose typed input asks first, on two screens. On Add a
+  // case: a new office draft with any answer, or a saved draft with unsaved
+  // edits. On a case page: any unsent input in the form drafts (no exception
+  // for opening the case already open, which drops them too). True when it
+  // asked (the exit then waits for the dialog). Sign out leaves without asking.
+  function leaveFirst(action, target) {
+    const screen = controller.getState().screen;
+    if (screen === "office-add-case") {
+      sweepV2Form();
+      const state = controller.getState();
+      const loses = state.officeDraft
+        ? Object.values(state.draftAnswers ?? {}).some(isAnswered)
+        : Boolean(state.savedCase) && Boolean(state.dirty);
+      if (!loses) return false;
+      openDialog("leave-add-case", { to: action, side: target?.dataset?.side }, describeFocus(target));
+      return true;
+    }
+    if (screen === "staff-case") {
+      if (!holdsUnsavedInput(formDrafts)) return false;
+      openDialog("leave-case", { to: action, side: target?.dataset?.side, caseId: target?.dataset?.caseId }, describeFocus(target));
+      return true;
+    }
+    return false;
   }
 
   // Close the label menu; the keyboard returns to the button that opened it.
@@ -2214,42 +2233,36 @@ if (!config) {
         controller.navigate("progress");
         break;
       case "open-case":
-        // Another case is another set of forms; nothing half-typed follows it.
-        formDrafts.clear();
-        // From inside a drawer: the drawer must not stay open over the case.
-        if (state.dialog) {
-          focusBeforeDialog = null;
-          controller.closeDialog();
-        }
-        await controller.selectCase(target.dataset.caseId);
+        if (leaveFirst("open-case", target)) break;
+        await EXITS["open-case"](undefined, target.dataset.caseId);
         break;
       case "open-board":
-        if (leaveAddCaseFirst("open-board", target)) break;
+        if (leaveFirst("open-board", target)) break;
         EXITS["open-board"]();
         break;
       case "open-cases":
-        if (leaveAddCaseFirst("open-cases", target)) break;
+        if (leaveFirst("open-cases", target)) break;
         EXITS["open-cases"]();
         break;
       case "open-my-profile":
-        if (leaveAddCaseFirst("open-my-profile", target)) break;
+        if (leaveFirst("open-my-profile", target)) break;
         EXITS["open-my-profile"]();
         break;
       case "open-volunteers":
-        if (leaveAddCaseFirst("open-volunteers", target)) break;
+        if (leaveFirst("open-volunteers", target)) break;
         EXITS["open-volunteers"]();
         break;
       case "open-post-update":
-        if (leaveAddCaseFirst("open-post-update", target)) break;
+        if (leaveFirst("open-post-update", target)) break;
         EXITS["open-post-update"]();
         break;
       case "open-season-settings":
-        if (leaveAddCaseFirst("open-season-settings", target)) break;
+        if (leaveFirst("open-season-settings", target)) break;
         EXITS["open-season-settings"]();
         break;
       // ---- the Schedule (change add-volunteer-schedule) ----
       case "open-schedule":
-        if (leaveAddCaseFirst("open-schedule", target)) break;
+        if (leaveFirst("open-schedule", target)) break;
         EXITS["open-schedule"]();
         break;
       case "schedule-prev":
@@ -2564,11 +2577,11 @@ if (!config) {
       case "set-workspace-side":
         // The pressed side is already where the person is: nothing happens.
         if (target.getAttribute("aria-pressed") === "true") break;
-        if (leaveAddCaseFirst("set-workspace-side", target)) break;
+        if (leaveFirst("set-workspace-side", target)) break;
         await EXITS["set-workspace-side"](target.dataset.side);
         break;
       case "open-add-case":
-        if (leaveAddCaseFirst("open-add-case", target)) break;
+        if (leaveFirst("open-add-case", target)) break;
         await EXITS["open-add-case"]();
         break;
       case "confirm-leave-add-case": {
@@ -2576,6 +2589,14 @@ if (!config) {
         const side = state.dialogContext?.side;
         closeDialog();
         await exit(side);
+        break;
+      }
+      case "confirm-leave-case": {
+        const exit = EXITS[state.dialogContext?.to] ?? EXITS["open-board"];
+        const side = state.dialogContext?.side;
+        const caseId = state.dialogContext?.caseId;
+        closeDialog();
+        await exit(side, caseId);
         break;
       }
       case "continue-add-case":
