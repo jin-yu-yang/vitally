@@ -18,9 +18,9 @@
 
 ## 4. Keep editing finds the pressed control again
 
-- [ ] 4.1 Add `["side", "data-side"]` to `RELATED_KEYS` in `src/ui.mjs`, and `id="switch-to-cases"` to the Switch to Cases button in `src/admin-views.mjs` (design D5)
-- [ ] 4.2 Unit tests: `focusSelectors(describeFocus(...))` tells Office from Cases, and finds the hint by its id
-- [ ] 4.3 Update what finds the hint by its old selector: the `tests/browser.mjs` switch test's step 4 locator becomes `#switch-to-cases`. The `tests/admin-views.test.mjs:1857` regex still matches; the search found nothing else
+- [x] 4.1 Add `["side", "data-side"]` to `RELATED_KEYS` in `src/ui.mjs`, and `id="switch-to-cases"` to the Switch to Cases button in `src/admin-views.mjs` (design D5)
+- [x] 4.2 Unit tests: `focusSelectors(describeFocus(...))` tells Office from Cases, and finds the hint by its id
+- [x] 4.3 Update what finds the hint by its old selector: the `tests/browser.mjs` switch test's step 4 locator becomes `#switch-to-cases`. The `tests/admin-views.test.mjs:1857` regex still matches; the search found nothing else
 
 ## 5. Browser test
 
