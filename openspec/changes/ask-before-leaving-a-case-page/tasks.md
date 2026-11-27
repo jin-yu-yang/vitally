@@ -24,7 +24,7 @@
 
 ## 5. Browser test
 
-- [ ] 5.1 Add a standalone top-level test to `tests/browser.mjs` (not part of the story):
+- [x] 5.1 Add a standalone top-level test to `tests/browser.mjs` (not part of the story):
   - On the office case page's Contacts tab, half a contact note, then Cases: the dialog opens, and Keep editing keeps the side, the tab and the text, with focus back on Cases.
   - The sidebar Follow-ups link: the dialog opens, then Keep editing.
   - Switch to Cases on the Overview, then Leave and discard: the volunteer case page opens, and pressing Office again shows an empty note box.
@@ -32,5 +32,5 @@
 
 ## 6. Checks
 
-- [ ] 6.1 `npm test` and `npx openspec validate --all` pass locally
+- [x] 6.1 `npm test` and `npx openspec validate --all` pass locally
 - [ ] 6.2 Push the branch and run CI. The story legs run the new browser test, and every job passes
