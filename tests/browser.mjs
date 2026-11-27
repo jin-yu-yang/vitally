@@ -11883,7 +11883,7 @@ test(
       //    hint is gone, and Cases is pressed and remembered for this user.
       await waitForQuiet(page);
       await page
-        .locator('#main [data-action="set-workspace-side"][data-side="cases"]')
+        .locator('#switch-to-cases')
         .click({ timeout: CLICK_MS });
       await waitFor(
         page,

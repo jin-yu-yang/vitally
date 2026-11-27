@@ -1805,3 +1805,15 @@ test("app.mjs asks before leaving a case page with unsaved input", () => {
   assert.doesNotMatch(handler("sign-out"), /leaveFirst/);
   assert.equal(app.includes("leaveAddCaseFirst"), false);
 });
+
+test("Keep editing can tell the Office side from the Cases side", () => {
+  const side = (value) => ({ id: "", name: "", tagName: "BUTTON", dataset: { action: "set-workspace-side", side: value } });
+  const cases = focusSelectors(describeFocus(side("cases")));
+  assert.ok(cases.some((s) => s.includes('data-action="set-workspace-side"') && s.includes('data-side="cases"')), cases.join(" | "));
+  assert.ok(!cases.some((s) => s === '[data-action="set-workspace-side"]'), "the bare action could land on Office");
+});
+
+test("Keep editing finds Switch to Cases by its id, not the sidebar's Cases", () => {
+  const hint = { id: "switch-to-cases", name: "", tagName: "BUTTON", dataset: { action: "set-workspace-side", side: "cases" } };
+  assert.equal(focusSelectors(describeFocus(hint))[0], '[id="switch-to-cases"]');
+});
