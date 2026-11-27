@@ -119,6 +119,8 @@ The review settled them as follows:
 
 **Q12 — The unsaved rule, in one line.** An entry counts if it is non-empty, or if it is empty and the field has a saved value. Add unit tests for "emptied a saved value" (counts) and "typed back to the saved value" (does not count).
 
+**Q16 — The rule restated (second review).** That wording contradicted the typed-back test: a value typed back is non-empty, so it would count. The rule is now: an entry counts if it differs from the field's saved value (blank when nothing is saved). Ticks follow the same rule. The three unit tests stay. The review also asked for two things: proposal.md must say the focus fix applies after every redraw, and the plan must update everything that finds Switch to Cases by its old selector.
+
 **Q13 — Focus after Keep editing.** `#main` is the last resort only. First find the control again by its action and target after the re-render, as leave-add-case does. Checked against the code: `describeFocus` ignores `data-side`, and the hint's button has the same action and side as the sidebar's Cases. So `data-side` joins `RELATED_KEYS`, and the hint's button gets an id.
 
 **Q14 — Leave and discard clears the case's drafts.** Assert that switching back does not bring back the half note, either in the browser test or in a unit test.

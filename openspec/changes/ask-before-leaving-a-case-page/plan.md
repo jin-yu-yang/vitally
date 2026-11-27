@@ -68,8 +68,8 @@ test("a case page holds unsaved input unless every draft is an emptied box", () 
   assert.equal(holdsUnsavedInput(new Map([["a", null], ["b", undefined]])), false);
 });
 
-// The rule: an entry counts if it is non-empty, or if it is empty and the
-// field has a saved value (design D2). Drafts are built the way app.mjs's
+// The rule: an entry counts if it differs from the field's saved value
+// (blank when nothing is saved) (design D2). Drafts are built the way app.mjs's
 // keepDraft builds them: a null draft deletes the entry.
 const draftsAfter = (field) => {
   const drafts = new Map();
@@ -210,6 +210,10 @@ test("app.mjs asks before leaving a case page with unsaved input", () => {
 - Modify: `src/ui.mjs`: add `["side", "data-side"]` to `RELATED_KEYS` (around line 269), with a comment naming the workspace switch.
 - Modify: `src/admin-views.mjs:1177`: the Switch to Cases button's extra attributes become `data-side="cases" id="switch-to-cases"`.
 - Test: `tests/shell.test.mjs`, which already imports `describeFocus` and `focusSelectors`.
+- Modify: everything that finds the hint by its old selector. This was searched on 2026-11-27 across `src`, `tests`, `tools`, `docs`, `.github` and `openspec/specs`:
+  - `tests/browser.mjs:11886` ("one person switches between Office and Cases", step 4): `#main [data-action="set-workspace-side"][data-side="cases"]` becomes `#switch-to-cases`. The old selector still matches, but the id is the exact handle.
+  - `tests/admin-views.test.mjs:1857`: `/data-action="set-workspace-side" data-side="cases"[^>]*>[^<]*Switch to Cases/` keeps matching, because the id comes after `data-side`. Leave it, and add the id assertion below.
+  - Nothing else. `src/views.mjs` builds the sidebar's side buttons, not the hint. `tests/workspace-switch.test.mjs` checks only the sidebar buttons. `docs/developer/frontend.md:167` describes the sidebar switch. `openspec/specs` names the hint only by its words.
 
 **Interfaces:**
 - Consumes: `closeDialog()`'s existing `findField(focusBeforeDialog)`. It is unchanged. It is what leave-add-case uses, and `#main` stays the last resort (design D5).
@@ -233,7 +237,7 @@ test("Keep editing finds Switch to Cases by its id, not the sidebar's Cases", ()
 
   In `tests/admin-views.test.mjs`, next to the line-1857 assertion, add `assert.match(overview, /id="switch-to-cases"/, line);`.
 - [ ] **Step 2: Run the tests.** `timeout 300 node --test tests/shell.test.mjs tests/admin-views.test.mjs`. Expected: the new assertions fail.
-- [ ] **Step 3: Implement.** Make the two one-line changes listed under Files.
+- [ ] **Step 3: Implement.** Make the two one-line changes listed under Files. Then update the `tests/browser.mjs:11886` locator to `#switch-to-cases`, and run `timeout 60 node --check tests/browser.mjs`.
 - [ ] **Step 4: Run the full unit suite.** `timeout 600 npm test`. Expected: PASS. If a test pins a `set-workspace-side` selector without `data-side`, update it only after you have checked that the stricter selector is what that test means.
 - [ ] **Step 5: Commit:** `git commit -am "Focus returns to the exact side or Switch to Cases after a dialog (#283)"`
 

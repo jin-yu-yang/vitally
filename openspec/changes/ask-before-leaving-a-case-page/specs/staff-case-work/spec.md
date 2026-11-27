@@ -24,7 +24,7 @@ On a staff case page, on either side, every way out that would drop unsaved inpu
 - **THEN** Sign out leaves without asking: no dialog opens, and they are signed out
 
 ### Requirement: Unsaved input on a case page is what was typed and not sent
-Unsaved input on a case page SHALL be any entry on that case that was typed but not sent and differs from what is saved. An entry SHALL count if it is non-empty, or if it is empty and the field has a saved value. A tick or untick not yet sent SHALL count. A blank box typed into and emptied again, or a saved value typed back as it was, SHALL NOT count. With no unsaved input, every way out SHALL leave at once, without the dialog.
+Unsaved input on a case page SHALL be any entry on that case that was typed or ticked but not sent. An entry SHALL count if it differs from the field's saved value (blank when nothing is saved); a box SHALL count if its tick differs from its saved state. A blank box typed into and emptied again, a saved value typed back as it was, or a tick undone SHALL NOT count. With no unsaved input, every way out SHALL leave at once, without the dialog.
 
 #### Scenario: Nothing typed
 - **WHEN** a staff member on a case page has typed nothing and presses My profile

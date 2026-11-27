@@ -50,12 +50,12 @@ Constraints:
   - A `beforeunload`-style global hook. Rejected: these exits are in-app actions, not page unloads, and refresh/close is out of scope.
 
 ### D2: What counts as unsaved
-- **Rule:** An entry counts if it is non-empty, or if it is empty and the field has a saved value.
+- **Rule:** An entry counts if it differs from the field's saved value (blank when nothing is saved).
 - **Choice:** A pure `holdsUnsavedInput(drafts)` in `src/form-values.mjs` implements the rule on the draft shapes:
   - `textDraft` records a blank box as a plain string, so `""` is the only empty entry with no saved value;
   - it records an edit to a saved value as `{ value }`, so `{ value: "" }` is an emptied saved value and counts;
   - typing back to the saved value records no draft at all (`textDraft` returns `null`, and `keepDraft` deletes the entry), so it does not count;
-  - `{ checked }` always counts.
+  - a tick follows the same rule. `checkDrafts` records `{ checked }` only when the box differs from how it was drawn (its saved state), and drops the entry when it is ticked back, so an unsent tick counts and a tick undone does not.
 
   The guard calls the check only when the screen is `staff-case`. The version-2 `editAnswers` controls are not on case pages, so they play no part.
 - **Why:** A blank box emptied again has nothing to lose. An emptied saved value would erase that value if it were sent. This differs on purpose from `groupsToOpen`, which treats `{ value: "" }` as empty because it only decides which Exit Form groups to unfold. A pure function also lets the rule be unit-tested without a DOM.

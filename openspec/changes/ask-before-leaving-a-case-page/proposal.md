@@ -30,7 +30,7 @@ None.
 - `src/form-values.mjs`: a pure check for whether the drafts hold unsaved input, so it can be unit-tested.
 - `src/views.mjs`: the `leave-case` dialog body, built with `confirmBody`.
 - `src/role-gates.mjs`: `leave-case` in `NO_CAPABILITY_DIALOGS`.
-- `src/ui.mjs`: `data-side` joins the attributes that find a focused control again.
+- `src/ui.mjs`: `data-side` joins the attributes that find a focused control again. This changes where focus lands after every redraw, not only after Keep editing. A focused Office or Cases button, or Switch to Cases, is found again exactly; before, the first control with the same action was taken.
 - `src/admin-views.mjs`: the Switch to Cases button gets an id, so Keep editing can return focus to it.
 - Tests: unit tests (`tests/form-values.test.mjs`, `tests/shell.test.mjs`, the confirm-dialog fixture), plus a new standalone test in `tests/browser.mjs`, outside the story.
 - No migration, no RPC, no catalogue or client-text change.
