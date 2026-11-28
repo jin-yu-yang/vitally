@@ -42,4 +42,4 @@
 ## 7. Checks
 
 - [x] 7.1 `npm test` and `npx openspec validate --all` pass locally
-- [ ] 7.2 Push the branch and run CI. The story legs run the new browser test, and every job passes
+- [x] 7.2 Push the branch and run CI. The story legs run the new browser test, and every job passes
