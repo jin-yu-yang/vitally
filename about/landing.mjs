@@ -1,5 +1,7 @@
 import TEXT from "./text.mjs";
-const chapters = [["Clients", "Client intake", "The client submits Form 13614-C information.", "Intake received", "Prepare the return"], ["Volunteers", "Preparation and review", "A volunteer prepares the return. A different volunteer checks it before signing.", "Ready for review", "Assign an independent reviewer"], ["Site coordinators", "Signing and filing", "The site tracks signatures and records when the return is e-filed and accepted.", "Ready to sign", "Record the filing outcome"]];
+// The app's own language choice (same key, same browser-language default), so a
+// language picked here is the one the app opens in after Sign in, and back.
+import { readLanguage, writeLanguage } from "../src/language.mjs";
 const locale = document.querySelector('.locale');
 const summary = locale.querySelector('summary');
 const languages = Array.from(locale.querySelectorAll('[data-language]'));
@@ -20,6 +22,8 @@ const story = document.querySelector('.story-grid');
 const chapterItems = Array.from(story.querySelectorAll('.chapter'));
 const storyWindow = story.querySelector('.story-window');
 const storyShots = Array.from(storyWindow.children);
+// Reading localStorage can throw (blocked or private storage); then the choice lasts for this page only.
+const storage = (() => { try { return window.localStorage; } catch { return null; } })();
 let language = 'en';
 let demoIndex = 0;
 let chapterIndex = -1;
@@ -167,7 +171,7 @@ function setLanguage(newLanguage) {
 for (const button of languages) {
   button.addEventListener('click', () => {
     setLanguage(button.dataset.language);
-    try { localStorage.setItem('vitally-landing-language', language); } catch {}
+    writeLanguage(language, { storage });
     locale.open = false;
     summary.focus();
   });
@@ -230,7 +234,5 @@ if ('IntersectionObserver' in window) {
   document.querySelectorAll('.section-head,.chapter > *,.program-grid,.program-links,.trust > div,.faq-intro,.faq-group,.closing').forEach(item => observer.observe(item));
 }
 
-let saved;
-try { saved = localStorage.getItem('vitally-landing-language'); } catch {}
-setLanguage(languages.some(button => button.dataset.language === saved) ? saved : 'en');
+setLanguage(readLanguage({ storage, languages: navigator.languages }));
 
