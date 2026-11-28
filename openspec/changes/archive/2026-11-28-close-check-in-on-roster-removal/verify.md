@@ -29,7 +29,7 @@ Other checks, by what the change touches:
   - [46013928584](https://github.com/jin-yu-yang/vitally/actions/runs/46013928584) on `fffeaca`: passed;
   - [46016703963](https://github.com/jin-yu-yang/vitally/actions/runs/46016703963) on `441486e`: passed. It ran `database-remove-from-roster`, `database-check-in` and `database-catalog`.
 - `npm run build:hant -- --check`: passed. There is no Chinese text in this change; the check was run as the plan says.
-- 062 only adds a column with a default and replaces a function, so it changes no existing rows. The CLAUDE.md rule that a migration changing existing rows needs a local run on a stack with `main`'s migrations does not apply.
+- 063 only adds a column with a default and replaces a function, so it changes no existing rows. The CLAUDE.md rule that a migration changing existing rows needs a local run on a stack with `main`'s migrations does not apply.
 
 ---
 
@@ -78,7 +78,7 @@ totals: items 27, passed 27, failed 0 (change 1/1, spec 26/26)
 
 **Drift warnings** (non-blocking):
 - None between design and specs.
-- The implementation also matches. The final whole-branch review found 062's step 13 predicate and its SET list identical to `open_check_in` and `vitally_save_check_in`.
+- The implementation also matches. The final whole-branch review found 063's step 13 predicate and its SET list identical to `open_check_in` and `vitally_save_check_in`.
 
 ---
 
@@ -111,7 +111,7 @@ plan.md has no `[~]` rows, so this section is empty.
 
 Not part of this verify, and recorded as open before merge:
 - Zeye's scratch-database deadlock check (design acceptance list; the 060 shapes are in #305).
-- Applying 062 to the hosted database, which Hailey does at merge time.
+- Applying 063 to the hosted database, which Hailey does at merge time.
 
 ---
 

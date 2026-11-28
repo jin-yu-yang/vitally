@@ -64,22 +64,22 @@ The agreed decisions are in `brainstorm.md` (Hailey, cloud session). This docume
 - **Choice:** `roster_removals.check_in_closed boolean not null default false`. The default keeps earlier rows valid, and the removal always writes the value.
 - **Proposer's call:** the RPC answer stays `{actionId, volunteerId, revision, accountDeactivated, shiftsRemoved}`. No screen uses the fact, and new fields are out of scope. `tests/support/rpc-signatures.mjs` is not affected, because the signature is unchanged.
 
-### D5: Lock order (step numbers in 062)
-- **Choice:** the workspace lock, the membership, the profile, the entry, the shifts, **the check-in**, then the account. The new step sits between the shift update (059 step 12) and the account (059 step 13). 062's header documents the order.
+### D5: Lock order (step numbers in 063)
+- **Choice:** the workspace lock, the membership, the profile, the entry, the shifts, **the check-in**, then the account. The new step sits between the shift update (059 step 12) and the account (059 step 13). 063's header documents the order.
 - **Why:** every other writer of `check_ins` takes the workspace lock first: `vitally_check_in`, `vitally_check_out`, `vitally_save_check_in` and `vitally_remove_check_in`. The removal holds that lock throughout, so it waits on no check-in row that another holder of the workspace lock could hold. Zeye will check for deadlocks on a scratch database, as for 059.
 
 ### D6: ADMIN_ROLE after the receipt (#300)
 - **Choice:** reorder the checks to: FORBIDDEN, VALIDATION, SELF, the workspace lock, the membership, **the receipt**, **ADMIN_ROLE**, then the rest unchanged.
 - **Why:** this is the volunteer-roster rule that a repeated action id returns its stored result, and the order Save has had since 061.
 - A refusal raises in the transaction that reserved the receipt, so no receipt is stored and the "no receipt stored" wording in the spec still holds.
-- The comment is corrected in 062's function body: "Refused before the receipt is reserved, as Save does" becomes the 061 wording.
+- The comment is corrected in 063's function body: "Refused before the receipt is reserved, as Save does" becomes the 061 wording.
 
 ### D7: How the migration is written
-- **Choice:** `062_close_check_in_on_roster_removal.sql`, hand-written. Its sections:
+- **Choice:** `063_close_check_in_on_roster_removal.sql`, hand-written. Its sections:
   - §1 alters `roster_removals`;
-  - §2 is `create or replace function public.vitally_remove_from_roster`, copied from 059 §2, with each changed or added line marked `-- 062`, as 061 marks its lines;
+  - §2 is `create or replace function public.vitally_remove_from_roster`, copied from 059 §2, with each changed or added line marked `-- 063`, as 061 marks its lines;
   - the same revoke and grant lines.
-- **Why:** the convention 061 set. A reviewer can diff 062 §2 against 059 §2.
+- **Why:** the convention 061 set. A reviewer can diff 063 §2 against 059 §2.
 
 ### D8: The confirmation line
 - **Choice:** in `removeFromRosterDialogBody`, an always-present line goes after the conditional shifts line and before the cases line: "If they are checked in now, they are checked out at this moment."
@@ -100,7 +100,7 @@ The agreed decisions are in `brainstorm.md` (Hailey, cloud session). This docume
 
 ## Migration Plan
 
-- **Deploy:** apply 062 after 061, by the usual hosted migration at merge time (by Hailey, outside this change). It needs no data migration: existing `roster_removals` rows get `check_in_closed = false`, which is true of them.
+- **Deploy:** apply 063 after 061, by the usual hosted migration at merge time (by Hailey, outside this change). It needs no data migration: existing `roster_removals` rows get `check_in_closed = false`, which is true of them.
 - **Rollback:** a further migration re-creating 059's function body and dropping the column. Nothing else depends on it.
 - **Acceptance:**
   - `npm test` passes, including the new view test;
@@ -111,5 +111,5 @@ The agreed decisions are in `brainstorm.md` (Hailey, cloud session). This docume
 
 ## Open Questions
 
-- **Deadlock check on a scratch database**, owner Zeye (Hailey to ask). It can affect the lock-order comment and, if a new shape is found, the step order in 062 before merge.
+- **Deadlock check on a scratch database**, owner Zeye (Hailey to ask). It can affect the lock-order comment and, if a new shape is found, the step order in 063 before merge.
 - **The two 060 lock shapes (Risks 2 and 3)** are left to the follow-up issue (#305). The site coordinator race is a gap in #277: it can leave an open check-in for someone off the roster.

@@ -24,7 +24,7 @@ Separately (#300), a replayed removal can be refused with `ADMIN_ROLE` instead o
 - To: it is checked after the lookup, as Save has done since 061. A refusal still stores no receipt.
 - Impact: non-breaking. Only a replay of a removal that had already landed answers differently.
 
-**Migration 062** replaces `vitally_remove_from_roster` and adds the column. It corrects 059's comment about the order. 059 itself is not edited.
+**Migration 063** replaces `vitally_remove_from_roster` and adds the column. It corrects 059's comment about the order. 059 itself is not edited.
 
 **Out of scope:** check-ins from earlier days; letting admins correct the check-ins of people who are off the roster; any new tag or read field.
 
@@ -45,11 +45,11 @@ None.
 
 ## Impact
 
-- **Database:** new migration `supabase/migrations/062_close_check_in_on_roster_removal.sql`. It adds `roster_removals.check_in_closed`, which defaults to false for existing rows. It re-creates `vitally_remove_from_roster` with the same signature and grants. No RLS, realtime or read RPC changes. The closed check-in is an UPDATE on `check_ins`, which is already in the realtime publication, so open Schedule windows re-read it.
+- **Database:** new migration `supabase/migrations/063_close_check_in_on_roster_removal.sql`. It adds `roster_removals.check_in_closed`, which defaults to false for existing rows. It re-creates `vitally_remove_from_roster` with the same signature and grants. No RLS, realtime or read RPC changes. The closed check-in is an UPDATE on `check_ins`, which is already in the realtime publication, so open Schedule windows re-read it.
 - **Browser:** `src/volunteer-views.mjs` (`removeFromRosterDialogBody`). Staff screen, English only, so no 简体 or 繁體 text.
 - **Tests:**
   - `tests/database-remove-from-roster.mjs`: check-in closing, the record column, and the #300 replay;
   - `tests/volunteer-views.test.mjs`: the confirmation line;
   - the story, if it asserts the confirmation's text.
 - **Docs:** `docs/developer/database.md` (the migration row, the `roster_removals` columns and the removal section).
-- **Hosted:** 062 has to be applied to the hosted database at merge time. That is not part of this change's work.
+- **Hosted:** 063 has to be applied to the hosted database at merge time. That is not part of this change's work.

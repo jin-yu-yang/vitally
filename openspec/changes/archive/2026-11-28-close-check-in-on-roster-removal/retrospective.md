@@ -4,12 +4,14 @@
 > Commit range: `d2514c1..c3baceb` (archive commit to follow)
 > Worktree: D:/dev/vitally-close-check-in
 
+> **Update 2026-11-28**: the migration was renumbered from 062 to 063, because #256 (season export) takes 062. References below say 063. Commit subjects quoted from history keep their original wording.
+
 ---
 
 ## 0. Evidence
 
 - **Commit range**: `d2514c1..c3baceb`, 11 commits before archive.
-- **Diff size**: +1366 / −20 lines across 15 files. Most of it is planning artifacts. The code is migration 062 (one file), `tests/database-remove-from-roster.mjs`, one line in `src/volunteer-views.mjs` with its unit tests, and two developer docs.
+- **Diff size**: +1366 / −20 lines across 15 files. Most of it is planning artifacts. The code is migration 063 (one file), `tests/database-remove-from-roster.mjs`, one line in `src/volunteer-views.mjs` with its unit tests, and two developer docs.
 - **Tasks done**: 13/13.
 - **Active hours**: about 3 h. Planning was about 1 h on 2026-11-27, with review and edits by Hailey. Apply and fixes took about 1.5 h. CI and verify took about 0.5 h on 2026-11-28.
 - **Subagent dispatches**: 9.
@@ -51,7 +53,7 @@ c3baceb Verify close-check-in-on-roster-removal: CI 46017153600 green on 441486e
   - 060's `can_check_in`-before-lock race is a gap in #277 itself. It went to follow-up #305.
 
   Both were found before any code was written.
-- **Copying 059 §2 and marking the changes with `-- 062` made review cheap.** Both the task reviewer and the final reviewer diffed 062 §2 against 059 §2 and confirmed that only the intended lines changed (`cec314e`, `441486e`).
+- **Copying 059 §2 and marking the changes with `-- 063` made review cheap.** Both the task reviewer and the final reviewer diffed 063 §2 against 059 §2 and confirmed that only the intended lines changed (`cec314e`, `441486e`).
 - **The RED test worked and caught a real bug.** Run 46012855562 failed on the missing column. Run 46013586590 then caught a same-instant test bug: JS `Date` drops microseconds. `fffeaca` moved the comparison into SQL, and the migration was unchanged.
 - **The midnight-safe "today" rows** (`todayAgo`, `TODAY_START`), added after Hailey's review, removed a real flake window in the first minutes after New York midnight.
 
@@ -70,7 +72,7 @@ c3baceb Verify close-check-in-on-roster-removal: CI 46017153600 green on 441486e
 | 1 (one commit) | Three commits: tests, migration, test fix | RED needed the tests pushed before the migration. The same-instant fix came after GREEN showed the Date-precision bug. |
 | 3 | Also updated `docs/developer/frontend.md`'s confirmation bullet | The Task 2 implementer found stale copy describing the same dialog (ledger ruling). |
 | 3.3 | No push in Task 3; ticked at verify | Hailey's push limit. The full CI was dispatched on the already-pushed `441486e`. |
-| (none) | Final fix wave: `-- 062` on the moved ADMIN_ROLE lines, the lock-order sentence corrected, re-wraps, and a new site-coordinator-checked-in subtest | Final whole-branch review findings (minor) |
+| (none) | Final fix wave: `-- 063` on the moved ADMIN_ROLE lines, the lock-order sentence corrected, re-wraps, and a new site-coordinator-checked-in subtest | Final whole-branch review findings (minor) |
 
 ## 4. Skill / workflow compliance
 
@@ -119,7 +121,7 @@ c3baceb Verify close-check-in-on-roster-removal: CI 46017153600 green on 441486e
 7. Step 13 has no season filter, matching `open_check_in`. An earlier-season open check-in on the day the next season starts is also closed, which is the outcome #277 wants.
 
 **Deferred minor findings, and what happened to them:**
-- Task 1: the moved ADMIN_ROLE lines were not marked `-- 062`. Fixed in `441486e`.
+- Task 1: the moved ADMIN_ROLE lines were not marked `-- 063`. Fixed in `441486e`.
 - Task 1: the test header line was too long. Re-wrapped in `441486e`.
 - Task 1: the hours subtest compares JS-Date minutes. Accepted, because the risk is about nil.
 - Task 1: three commits instead of one. Accepted.
@@ -131,4 +133,4 @@ c3baceb Verify close-check-in-on-roster-removal: CI 46017153600 green on 441486e
 
 **Open before merge (not findings):**
 - Zeye's scratch-database deadlock check (#305 tracks the 060 shapes).
-- Applying 062 to the hosted database at merge time (Hailey).
+- Applying 063 to the hosted database at merge time (Hailey).

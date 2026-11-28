@@ -1,4 +1,4 @@
--- 062: Remove from roster checks out today's open check-in, and a replay returns
+-- 063: Remove from roster checks out today's open check-in, and a replay returns
 -- its stored result before the Admin role is checked (OpenSpec change
 -- close-check-in-on-roster-removal, design D1-D8; #277, #300).
 --
@@ -6,7 +6,7 @@
 --   §1 roster_removals.check_in_closed: whether the removal checked a person
 --      out (design D4);
 --   §2 vitally_remove_from_roster, re-created from 059 §2 with each changed or
---      new line marked -- 062, as 061 marks its lines, so a reviewer can diff
+--      new line marked -- 063, as 061 marks its lines, so a reviewer can diff
 --      it against 059 (design D7). The changes:
 --      - the volunteer's open check-in from today is checked out at the
 --        removal, as the remover's correction (design D1-D3);
@@ -71,7 +71,7 @@ declare v_member public.memberships;
  v_open_work jsonb;
  v_deactivated boolean=false;
  v_shifts_removed integer=0;
- v_check_ins_closed integer=0; -- 062
+ v_check_ins_closed integer=0; -- 063
  v_result jsonb;
 begin
  -- 1. A workspace admin: a site coordinator, or the Admin role this season,
@@ -91,7 +91,7 @@ begin
   raise sqlstate 'VT007' using message='VALIDATION',detail='SELF';
  end if;
  -- 3. The workspace lock, which Save, the account RPCs and Start next season
- -- take first too. Then the person's membership, if step 14 will deactivate -- 062
+ -- take first too. Then the person's membership, if step 14 will deactivate -- 063
  -- it, before their profile, as their own writes take them (see the header).
  perform pg_catalog.pg_advisory_xact_lock(pg_catalog.hashtextextended(v_member.workspace_id::text,0));
  perform 1 from public.memberships m
@@ -99,29 +99,29 @@ begin
   where m.workspace_id=v_member.workspace_id and a.person_id=p_volunteer_id
    and a.status in ('invited','active') and not a.is_site_coordinator
   for update of m;
- -- 4. The receipt, before the revision is compared: a repeated action id -- 062
- -- returns the stored answer although its revision is now stale. -- 062
+ -- 4. The receipt, before the revision is compared: a repeated action id -- 063
+ -- returns the stored answer although its revision is now stale. -- 063
  v_digest=encode(extensions.digest(jsonb_build_object('operation','REMOVE_FROM_ROSTER','volunteerId',p_volunteer_id,
   'expectedRevision',p_expected_revision,'personId',v_person.id)::text,'sha256'),'hex');
  v_receipt=vitally_private.reserve_receipt(v_member,p_action_id,'REMOVE_FROM_ROSTER',v_digest,v_person.id);
  if v_receipt.receipt is not null then
   return v_receipt.receipt;
  end if;
- -- 5. Removal takes the Admin role away, which only a site coordinator may do -- 062
- -- (052 rule 3, design D3). Refused after the receipt lookup, as Save is since -- 062
- -- 061, so a replay of a landed removal returns its stored result although the -- 062
- -- stored roles have changed since (#300). The refusal rolls the reserved -- 062
- -- receipt back with the rest, so none is stored. From the stored roles of the -- 062
- -- current-season entry. -- 062
- select r.roles into v_stored_roles from public.roster_entries r -- 062
-  join public.workspaces w on w.id=r.workspace_id and w.current_season=r.season -- 062
-  where r.workspace_id=v_member.workspace_id and r.person_id=p_volunteer_id; -- 062
- if 'admin'=any(coalesce(v_stored_roles,'{}'::text[])) -- 062
-  and not vitally_private.is_site_coordinator(v_member.workspace_id,v_person.id) then -- 062
-  raise sqlstate 'VT001' using message='ADMIN_ROLE'; -- 062
- end if; -- 062
+ -- 5. Removal takes the Admin role away, which only a site coordinator may do -- 063
+ -- (052 rule 3, design D3). Refused after the receipt lookup, as Save is since -- 063
+ -- 061, so a replay of a landed removal returns its stored result although the -- 063
+ -- stored roles have changed since (#300). The refusal rolls the reserved -- 063
+ -- receipt back with the rest, so none is stored. From the stored roles of the -- 063
+ -- current-season entry. -- 063
+ select r.roles into v_stored_roles from public.roster_entries r -- 063
+  join public.workspaces w on w.id=r.workspace_id and w.current_season=r.season -- 063
+  where r.workspace_id=v_member.workspace_id and r.person_id=p_volunteer_id; -- 063
+ if 'admin'=any(coalesce(v_stored_roles,'{}'::text[])) -- 063
+  and not vitally_private.is_site_coordinator(v_member.workspace_id,v_person.id) then -- 063
+  raise sqlstate 'VT001' using message='ADMIN_ROLE'; -- 063
+ end if; -- 063
  -- 6. An invitation past its expiry is cancelled first, as the other account
- -- RPCs do, so step 14 sees the account as it now stands. -- 062
+ -- RPCs do, so step 14 sees the account as it now stands. -- 063
  perform vitally_private.expire_invitations(v_member.workspace_id);
  -- 7. The profile, whose revision the Edit drawer holds (design D5).
  select * into v_profile from public.volunteer_profiles
@@ -169,22 +169,22 @@ begin
   where workspace_id=v_member.workspace_id and person_id=p_volunteer_id and season=v_entry.season
    and removed_at is null and shift_date>=(now() at time zone 'America/New_York')::date;
  get diagnostics v_shifts_removed=row_count;
- -- 13. The person's open check-in from today, checked out at this moment as the -- 062
- -- remover's correction (design D1-D3), so it doesn't stay open with nobody -- 062
- -- able to close it. The predicate is open_check_in's: a live row, no -- 062
- -- check-out, on today's America/New_York date. An earlier day's open row stays, -- 062
- -- missed to its day's end, as it already counts. The check-out is the -- 062
- -- later of now and a microsecond after the check-in, as vitally_check_out -- 062
- -- has it, for check_ins_out_after_in. The row reads as Corrected with the -- 062
- -- remover's name, and the UPDATE is a Realtime event, so open Schedules -- 062
- -- re-read. The workspace lock is held, as every writer of check_ins takes -- 062
- -- it first (design D5). -- 062
- update public.check_ins set checked_out_at=greatest(now(),checked_in_at+interval '1 microsecond'), -- 062
-  revision=revision+1,updated_at=now(),updated_by_person_id=v_person.id,corrected_by_person_id=v_person.id -- 062
-  where workspace_id=v_member.workspace_id and person_id=p_volunteer_id and removed_at is null -- 062
-   and checked_out_at is null and check_in_date=(now() at time zone 'America/New_York')::date; -- 062
- get diagnostics v_check_ins_closed=row_count; -- 062
- -- 14. The account, as Deactivate does (design D1, D2). Skipped with no -- 062
+ -- 13. The person's open check-in from today, checked out at this moment as the -- 063
+ -- remover's correction (design D1-D3), so it doesn't stay open with nobody -- 063
+ -- able to close it. The predicate is open_check_in's: a live row, no -- 063
+ -- check-out, on today's America/New_York date. An earlier day's open row stays, -- 063
+ -- missed to its day's end, as it already counts. The check-out is the -- 063
+ -- later of now and a microsecond after the check-in, as vitally_check_out -- 063
+ -- has it, for check_ins_out_after_in. The row reads as Corrected with the -- 063
+ -- remover's name, and the UPDATE is a Realtime event, so open Schedules -- 063
+ -- re-read. The workspace lock is held, as every writer of check_ins takes -- 063
+ -- it first (design D5). -- 063
+ update public.check_ins set checked_out_at=greatest(now(),checked_in_at+interval '1 microsecond'), -- 063
+  revision=revision+1,updated_at=now(),updated_by_person_id=v_person.id,corrected_by_person_id=v_person.id -- 063
+  where workspace_id=v_member.workspace_id and person_id=p_volunteer_id and removed_at is null -- 063
+   and checked_out_at is null and check_in_date=(now() at time zone 'America/New_York')::date; -- 063
+ get diagnostics v_check_ins_closed=row_count; -- 063
+ -- 14. The account, as Deactivate does (design D1, D2). Skipped with no -- 063
  -- account, or one already deactivated (design D6): deactivate_account would
  -- raise INVALID_TRANSITION there, and a Remove racing a Deactivate in another
  -- window must either succeed or get CONFLICT. If Deactivate ran first, this
@@ -199,16 +199,16 @@ begin
   perform vitally_private.deactivate_account(v_member.workspace_id,v_account.user_id,v_person.id);
   v_deactivated=true;
  end if;
- -- 15. The profile revision (design D5). Save inserts or updates the -- 062
+ -- 15. The profile revision (design D5). Save inserts or updates the -- 063
  -- current-season entry, so without this a second admin's open drawer could
  -- save afterwards and quietly put the person back. With it, that save gets
  -- CONFLICT.
  update public.volunteer_profiles set revision=revision+1,updated_at=now()
   where workspace_id=v_member.workspace_id and person_id=p_volunteer_id;
- -- 16. The record (design D7, D12, D4). -- 062
- insert into public.roster_removals(workspace_id,season,person_id,removed_by_person_id,account_deactivated,shifts_removed,check_in_closed) -- 062
-  values(v_member.workspace_id,v_entry.season,p_volunteer_id,v_person.id,v_deactivated,v_shifts_removed,v_check_ins_closed>0); -- 062
- -- 17. The receipt. -- 062
+ -- 16. The record (design D7, D12, D4). -- 063
+ insert into public.roster_removals(workspace_id,season,person_id,removed_by_person_id,account_deactivated,shifts_removed,check_in_closed) -- 063
+  values(v_member.workspace_id,v_entry.season,p_volunteer_id,v_person.id,v_deactivated,v_shifts_removed,v_check_ins_closed>0); -- 063
+ -- 17. The receipt. -- 063
  v_result=jsonb_build_object('actionId',p_action_id,'volunteerId',p_volunteer_id,
   'revision',v_profile.revision+1,'accountDeactivated',v_deactivated,'shiftsRemoved',v_shifts_removed);
  update public.action_receipts set target_id=p_volunteer_id,receipt=v_result where id=v_receipt.id;

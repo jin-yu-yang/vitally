@@ -5,7 +5,7 @@
 **Goal:** `vitally_remove_from_roster` checks out the volunteer's open check-in from today, marked as the remover's correction and recorded in `roster_removals.check_in_closed`. A replayed removal gets its stored result before the `ADMIN_ROLE` check. The confirmation says so.
 
 **Architecture:**
-- A new hand-written migration 062 adds one column. It re-creates `vitally_remove_from_roster` from 059 §2 with three changes: the receipt moves before `ADMIN_ROLE`; a check-in update goes between the shift update and the account step; the record gets the new column.
+- A new hand-written migration 063 adds one column. It re-creates `vitally_remove_from_roster` from 059 §2 with three changes: the receipt moves before `ADMIN_ROLE`; a check-in update goes between the shift update and the account step; the record gets the new column.
 - One sentence is added to `removeFromRosterDialogBody`.
 - No read, answer, tag or RLS changes.
 
@@ -15,7 +15,7 @@
 
 ## Global Constraints
 
-- **Never edit an applied migration.** 059, 060 and 061 stay byte-for-byte. The new file is `supabase/migrations/062_close_check_in_on_roster_removal.sql`.
+- **Never edit an applied migration.** 059, 060 and 061 stay byte-for-byte. The new file is `supabase/migrations/063_close_check_in_on_roster_removal.sql`.
 - **Same signature.** The function keeps `vitally_remove_from_roster(p_action_id uuid,p_volunteer_id uuid,p_expected_revision bigint)`, the same revoke and grant lines, and the answer `{actionId, volunteerId, revision, accountDeactivated, shiftsRemoved}`. `tests/support/rpc-signatures.mjs` and `tests/database-catalog.mjs` do not change.
 - **Exact copy:** the confirmation line is `If they are checked in now, they are checked out at this moment.`
 - **Fictional data only:** use names such as Nadia Kerr, Ines Dalton and Rowan Pike, and emails `@example.org` or `@example.test`.
@@ -40,15 +40,15 @@
 
 ---
 
-### Task 1: Migration 062 and its database tests
+### Task 1: Migration 063 and its database tests
 
 **Files:**
-- Create: `supabase/migrations/062_close_check_in_on_roster_removal.sql`
+- Create: `supabase/migrations/063_close_check_in_on_roster_removal.sql`
 - Modify: `tests/database-remove-from-roster.mjs` (helpers near lines 70–115; new subtests inside `test("removing a volunteer from this season's roster", …)`, before the `finally`, at about line 629; header comment lines 6–16)
 
 **Interfaces:**
 - Consumes: the fixture API already used in the file: `f.staff({key,name,capabilities})` returns `{client, userId, personId}`; `f.sql`, `f.receiptsFor`, `sc`, `admin` (Ines Dalton, not a site coordinator), `removeNow`, `remove`, `refused`, `rpc`, `volunteer`, `profileOf`, `currentEntry`.
-- Produces: the column `public.roster_removals.check_in_closed boolean not null default false`, and the 062 behaviour that Task 3 documents.
+- Produces: the column `public.roster_removals.check_in_closed boolean not null default false`, and the 063 behaviour that Task 3 documents.
 
 - [ ] **Step 1: Add the helpers and extend `removalsOf` and `stateOf`**
 
@@ -139,7 +139,7 @@ Then find the run with `gh run list --workflow database-quick.yml --branch close
 
 Expected: FAIL. `removalsOf` errors on the missing column `check_in_closed`; the check-in assertions fail; the #300 subtest fails with `VT001 ADMIN_ROLE`. All the earlier subtests that don't touch `removalsOf` pass.
 
-- [ ] **Step 5: Write migration 062**
+- [ ] **Step 5: Write migration 063**
 
 The header names change `close-check-in-on-roster-removal` and #277 and #300. It states:
 - the new lock order: the workspace lock, the membership, the profile, the entry, the shifts, the check-in, then the account (design D5);
@@ -149,7 +149,7 @@ The header names change `close-check-in-on-roster-removal` and #277 and #300. It
 
 §1: `alter table public.roster_removals add column check_in_closed boolean not null default false;`
 
-§2: `create or replace function public.vitally_remove_from_roster(...)`. Copy the body from 059 lines 91–228 and mark every changed or new line `-- 062`, as 061 does. The changes:
+§2: `create or replace function public.vitally_remove_from_roster(...)`. Copy the body from 059 lines 91–228 and mark every changed or new line `-- 063`, as 061 does. The changes:
 - Declare `v_check_ins_closed integer=0;`.
 - Move step 4 (the stored-roles select and the `ADMIN_ROLE` raise) to directly after the receipt's `return`. Its comment says that it is refused after the receipt lookup, so a replay returns its stored result although the roles changed since, and that the refusal rolls the reserved receipt back. Use 061's wording.
 - After the shift update's `get diagnostics`, before the account select, add this step:
@@ -170,10 +170,10 @@ The header names change `close-check-in-on-roster-removal` and #277 and #300. It
 Run the quick workflow with `-f files="tests/database-remove-from-roster.mjs tests/database-check-in.mjs tests/database-catalog.mjs"` and watch it as in step 4.
 Expected: PASS for all three files. On a failure, read `--log-failed` first.
 
-- [ ] **Step 7: Update the test file's header comment** to name this change, migration 062, and the check-in and replay behaviour. Commit:
+- [ ] **Step 7: Update the test file's header comment** to name this change, migration 063, and the check-in and replay behaviour. Commit:
 
 ```bash
-git add supabase/migrations/062_close_check_in_on_roster_removal.sql tests/database-remove-from-roster.mjs
+git add supabase/migrations/063_close_check_in_on_roster_removal.sql tests/database-remove-from-roster.mjs
 git commit -m "Remove from roster checks out today's open check-in; replay before ADMIN_ROLE (#277, #300)"
 ```
 
@@ -225,8 +225,8 @@ git commit -m "Removal confirmation: say an open check-in is checked out (#277)"
 
 **Files:**
 - Modify: `docs/developer/database.md`:
-  - the migrations table, at about line 93 (add a 062 row after 061's, and change 061's "keeps its order" to "until 062");
-  - the function index, at about line 144 (`059`, `062`);
+  - the migrations table, at about line 93 (add a 063 row after 061's, and change 061's "keeps its order" to "until 063");
+  - the function index, at about line 144 (`059`, `063`);
   - the `roster_removals` row, at about line 258 (add `check_in_closed`);
   - "Removing a volunteer from the roster", from about line 569: add a **Check-ins** bullet after **Shifts**; move the receipt to before `ADMIN_ROLE` in the order of checks; add the check-in to the lock order.
 
@@ -239,7 +239,7 @@ git commit -m "Removal confirmation: say an open check-in is checked out (#277)"
 
 ```bash
 git add docs/developer/database.md
-git commit -m "Database docs: 062, check-ins on removal, receipt before ADMIN_ROLE"
+git commit -m "Database docs: 063, check-ins on removal, receipt before ADMIN_ROLE"
 timeout 60 git push
 ```
 

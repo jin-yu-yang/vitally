@@ -13,7 +13,7 @@ import { openDatabase } from "../tools/admin/database.mjs";
 // Specs: volunteer-roster, sign-in-accounts, site-coordinators and
 // volunteer-clearance.
 // OpenSpec change close-check-in-on-roster-removal (#277, #300), migration
-// 062: the volunteer's open check-in from today is checked out at the removal
+// 063: the volunteer's open check-in from today is checked out at the removal
 // as the remover's correction, and roster_removals.check_in_closed records it
 // (an earlier day's open check-in stays missed); and a replayed removal
 // returns its stored result although the volunteer has since gained the Admin

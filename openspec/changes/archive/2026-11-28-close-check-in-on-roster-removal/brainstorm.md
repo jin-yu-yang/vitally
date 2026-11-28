@@ -67,7 +67,7 @@ shown every time: "If they are checked in now, they are checked out at this mome
   removal time.
 
 **Q10. Logistics.**
-- The change is named `close-check-in-on-roster-removal`. The migration is 062: no open PR adds a migration (checked 2026-11-27
+- The change is named `close-check-in-on-roster-removal`. The migration was 062 when planned: no open PR added a migration (checked 2026-11-27
   against PRs #281, #299, #302).
 - No Docker or local stack. Iterate with `gh workflow run database-quick.yml --ref <branch> -f files="tests/database-remove-from-roster.mjs"`.
   The PR's full CI stands in for the database, sign-in and story runs.
@@ -121,3 +121,7 @@ spec rule hold.
    - tasks.md and plan.md now match, and `npm run build:hant -- --check` is run;
    - Zeye's scratch-database check is in design's acceptance list;
    - "today" test rows always fall on today's New York date.
+
+## Renumbered to 063 (Hailey, 2026-11-28)
+
+Migration 062 is taken by `062_season_export.sql` on `add-season-export` (Cody, #256). Neither branch is on `main` yet. This change's migration is now `063_close_check_in_on_roster_removal.sql`, and every reference to it says 063. This PR must merge after season export (#256). If it merges first, the two numbers have to be swapped.
