@@ -3715,6 +3715,9 @@ export function createController({
   }
 
   function closeDialog() {
+    // A season export that is running keeps its dialog: Cancel and × are
+    // disabled, and Escape is ignored the same way (review of #306).
+    if (state.dialog === "export-season" && state.seasonSettingsUi?.exportBusy) return;
     state.removeFromRosterError = null;
     // Keeping the shift goes back to its drawer; closing the drawer drops its draft.
     if (state.dialog === "remove-shift" && state.schedule.drawer) {

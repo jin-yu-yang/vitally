@@ -12,10 +12,11 @@ The dialog SHALL list what is included: cases and intake answers, household memb
 - the roster and certificates, with "use Roster → Export CSV";
 - the 13614-C PDFs, "rebuilt from the answers".
 
-It SHALL warn: "Messages, notes and call log entries are exported as staff and clients wrote them. Notes must not hold amounts or ID numbers." It SHALL have Cancel and "Download ZIP". While the export runs, "Download ZIP" SHALL be disabled and read "Preparing…".
+It SHALL warn: "Messages, notes and call log entries are exported as staff and clients wrote them. Notes must not hold amounts or ID numbers." It SHALL have Cancel and "Download ZIP". While the export runs, "Download ZIP" SHALL be disabled and read "Preparing…", and the dialog SHALL stay open: Cancel and × SHALL be disabled, and Escape SHALL not close it.
 
 The database call SHALL be `vitally_export_season`, with no arguments.
 - It SHALL refuse with `FORBIDDEN`, as its first check, anyone who is not active staff whose acting person is a site coordinator of the workspace (capability `site-coordinators`). A refused call SHALL return no case data and record nothing.
+- It SHALL then refuse with `NOT_CLEARED` a site coordinator who is not cleared for the current season (capability `volunteer-clearance`). The refused call SHALL return no case data and record nothing.
 - It SHALL export only the workspace's current season. It SHALL take no season argument.
 - It SHALL NOT be refused for open work. Open cases, open follow-ups and claimed help requests SHALL be exported as they stand.
 
@@ -34,6 +35,10 @@ On `FORBIDDEN`, the page SHALL read Season settings again.
 #### Scenario: An admin who is not a site coordinator calls the export
 - **WHEN** a staff member with the Admin role who is not a site coordinator calls `vitally_export_season` directly
 - **THEN** it is refused with `FORBIDDEN`, the answer holds no case data, and no export is recorded
+
+#### Scenario: An uncleared site coordinator calls the export
+- **WHEN** a site coordinator whose SC certificate is not confirmed this season calls `vitally_export_season`
+- **THEN** it is refused with `NOT_CLEARED`, the answer holds no case data, and no export is recorded
 
 #### Scenario: A preparer or a client calls the export
 - **WHEN** a staff member with only the Preparer role, or a signed-in client, calls `vitally_export_season`
@@ -107,7 +112,7 @@ Each CSV SHALL have English Title Case headers, in this order:
 - **Times:** `YYYY-MM-DD HH:MM` in America/New_York.
 - **People:** named by their name.
 - **Questions and answers:** in English. Option answers SHALL use their English option labels, and several options SHALL be joined with "; ".
-- **Status history `Detail`:** compact JSON.
+- **Status history `Detail`:** compact JSON. People SHALL be named there too: a `personId` key, or a key ending in `PersonId`, SHALL be given as `personName` (or the same key ending in `PersonName`) holding that person's name, and no person's id SHALL appear in any file.
 - **`messages.csv` `Kind`:** "Document request" or "Client history". A client history line's From SHALL be "PCDC", and its Title and Status SHALL be empty.
 - **A help request with no case:** an empty Client Number.
 - **Submitted At:** the case's first submission.

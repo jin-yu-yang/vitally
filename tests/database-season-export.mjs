@@ -4,11 +4,14 @@ import { createDatabaseFixture, TEST_SITE_NUMBER } from "./support/database-fixt
 
 // OpenSpec change add-season-export (design D1-D4), migration 062: the export
 // RPC (site coordinators only, current season only, one record per call), its
-// private record table, and Last export in the Season settings read.
+// private record table, and Last export in the Season settings read. Migration
+// 064 (review of #306): NOT_CLEARED for an uncleared site coordinator, and
+// people by name in status history details.
 // Specs: season-export, season-settings.
 
 const one = async (f, text, values) => (await f.sql(text, values)).rows[0];
 const FORBIDDEN = "VT001";
+const NOT_CLEARED = "VT009";
 const CASE_KEYS = [
   "id", "clientNumber", "reference", "origin", "stage", "closingReason", "submittedAt",
   "preparerName", "reviewerName", "intakeVersion", "answers",
@@ -42,11 +45,11 @@ test("Season export against real Supabase", async (t) => {
       "select current_season from public.workspaces where id=$1",
       [f.workspaceId],
     );
-    const refused = async (client, label) => {
+    const refused = async (client, label, [code, message] = [FORBIDDEN, "FORBIDDEN"]) => {
       const before = await exportCount();
       const { data, error } = await client.rpc("vitally_export_season");
-      assert.equal(error?.code, FORBIDDEN, `${label}: ${error?.code} ${error?.message}`);
-      assert.equal(error.message, "FORBIDDEN");
+      assert.equal(error?.code, code, `${label}: ${error?.code} ${error?.message}`);
+      assert.equal(error.message, message);
       assert.equal(data, null, `${label}: no data`);
       assert.equal(await exportCount(), before, `${label}: nothing recorded`);
     };
@@ -59,6 +62,17 @@ test("Season export against real Supabase", async (t) => {
       await t.test("refusal: a preparer and a client", async () => {
         await refused(f.preparer, "preparer");
         await refused(f.applicantA, "client");
+      });
+
+      await t.test("refusal: an uncleared site coordinator", async () => {
+        const uncleared = await f.staff({
+          key: "orla_export",
+          name: "Orla Fenwick",
+          capabilities: ["admin", "assist", "followup", "receive_documents"],
+          siteCoordinator: true,
+          cleared: false,
+        });
+        await refused(uncleared.client, "uncleared site coordinator", [NOT_CLEARED, "NOT_CLEARED"]);
       });
 
       // Two submitted cases, a draft, and a submitted case moved to last season.
@@ -142,6 +156,37 @@ test("Season export against real Supabase", async (t) => {
         assert.ok(!Number.isNaN(Date.parse(answer.exportedAt)));
         for (const c of answer.cases) assert.deepEqual(Object.keys(c).sort(), [...CASE_KEYS].sort());
         assert.ok(!JSON.stringify(answer).includes(TEST_SITE_NUMBER));
+        // No person's id anywhere in the answer, details included.
+        const people = (await f.sql("select id from public.people where workspace_id=$1", [f.workspaceId])).rows;
+        const text = JSON.stringify(answer);
+        for (const { id } of people) assert.ok(!text.includes(id), `person id ${id} in the answer`);
+        for (const e of answer.events)
+          if (e.detail && typeof e.detail === "object")
+            for (const key of Object.keys(e.detail)) assert.doesNotMatch(key, /(^p|P)ersonId$/);
+      });
+
+      await t.test("a detail's person ids become names", async () => {
+        const detail = {
+          slot: "preparer",
+          personId: f.siteCoordinatorId,
+          previousPersonId: null,
+          assigneePersonId: "00000000-0000-4000-8000-000000000000",
+          requestId: "r1",
+        };
+        const { out } = await one(f, "select vitally_private.export_event_detail($1,$2::jsonb) as out", [
+          f.workspaceId,
+          JSON.stringify(detail),
+        ]);
+        assert.deepEqual(out, {
+          slot: "preparer",
+          personName: "Avery Lin",
+          previousPersonName: null,
+          assigneePersonName: null,
+          requestId: "r1",
+        });
+        const kept = await one(f, "select vitally_private.export_event_detail($1,null) as a, vitally_private.export_event_detail($1,'[1]'::jsonb) as b", [f.workspaceId]);
+        assert.equal(kept.a, null);
+        assert.deepEqual(kept.b, [1]);
       });
 
       await t.test("lastExport is the latest of the current season", async () => {

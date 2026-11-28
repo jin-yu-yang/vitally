@@ -1095,6 +1095,8 @@ if (!config) {
   // (another window resolved the task), so a drawer always has one: the queue.
   function closeDialog(fallbackFocusSelector) {
     const dialog = controller.getState().dialog;
+    // A running season export keeps its dialog and the keyboard (Escape too).
+    if (dialog === "export-season" && controller.getState().seasonSettingsUi?.exportBusy) return;
     // Keeping a shift goes back to its drawer, at its Remove shift.
     if (dialog === "remove-shift" && controller.getState().schedule?.drawer) {
       controller.closeDialog();

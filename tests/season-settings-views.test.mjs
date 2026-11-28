@@ -448,6 +448,15 @@ test("another admin sees the export line and no button", () => {
   assert.doesNotMatch(html, /open-export-season/);
 });
 
+test("an uncleared site coordinator sees why there is no export button", () => {
+  const html = renderSeasonSettings(view({ lastExport: null }), { canEdit: true, cleared: false, ui: {} });
+  assert.match(html, /No export yet this season\./);
+  assert.match(html, /Finish your setup for this season to export\./);
+  assert.doesNotMatch(html, /open-export-season/);
+  // The other controls stay (spec: the page opens with its controls).
+  assert.match(html, /data-action="open-start-season"|Start next season…/);
+});
+
 test("a missing lastExport reads as none", () => {
   const html = renderSeasonSettings(view(), { canEdit: true, ui: {} });
   assert.match(html, /No export yet this season\./);

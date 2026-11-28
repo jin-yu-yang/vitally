@@ -462,6 +462,7 @@ const seasonSettingsPage = (state) =>
     "",
     renderSeasonSettings(state.seasonSettings ?? null, {
       canEdit: state.seasonSettings?.canEdit === true,
+      cleared: !awaitingClearance(state),
       selfId: state.principal?.personId ?? null,
       list: state.lists?.seasonSettings ?? "loading",
       ui: { ...(state.seasonSettingsUi ?? {}), busy: state.busy === true },

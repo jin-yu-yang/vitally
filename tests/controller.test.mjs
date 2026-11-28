@@ -13701,6 +13701,35 @@ test("season export: leaving Season settings and returning keeps the busy flag",
   controller.stop();
 });
 
+test("season export: Escape (closeDialog) keeps the dialog while the export runs", async () => {
+  const { store, controller } = await onExportSeason();
+  let release;
+  store.exportGate = new Promise((resolve) => (release = resolve));
+  const pending = controller.exportSeason();
+  await new Promise((resolve) => setImmediate(resolve));
+  controller.closeDialog();
+  assert.equal(controller.getState().dialog, "export-season");
+  release();
+  assert.ok(await pending);
+  controller.openDialog("export-season");
+  controller.closeDialog();
+  assert.equal(controller.getState().dialog, null, "closes again once it is done");
+  controller.stop();
+});
+
+test("season export: NOT_CLEARED shows the setup screen and downloads nothing", async () => {
+  const { store, controller } = await onExportSeason();
+  store.nextClearance = async () => ({ ...UNCLEARED });
+  store.exportFailure = settingsRefusal("NOT_CLEARED");
+  assert.equal(await controller.exportSeason(), null);
+  await controller.checkClearance();
+  const state = controller.getState();
+  assert.equal(state.principal.clearance.cleared, false);
+  assert.equal(state.seasonSettingsUi?.exportBusy ?? false, false);
+  assert.equal(state.error, null);
+  controller.stop();
+});
+
 test("season export: a second press while one is in flight sends nothing", async () => {
   const { store, controller } = await onExportSeason();
   let release;

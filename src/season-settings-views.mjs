@@ -227,13 +227,17 @@ export function lastExportLine(lastExport) {
   return `Last export: ${lastExport.name} · ${moment}`;
 }
 
-// The card: one ZIP of CSVs, the Last export line, and for a site coordinator
-// the button. Any other workspace admin reads the line.
-function exportCard(view, canEdit, ui) {
+// The card: one ZIP of CSVs, the Last export line, and for a cleared site
+// coordinator the button. An uncleared one reads why there is none (the export
+// refuses NOT_CLEARED, review of #306); any other workspace admin reads the line.
+export const EXPORT_NOT_CLEARED = "Finish your setup for this season to export.";
+function exportCard(view, canEdit, ui, cleared) {
   const busy = ui?.busy === true;
-  const open = canEdit
-    ? `<div class="settings-actions">${button("Export this season…", "open-export-season", "secondary", `aria-describedby="season-export-title"${disabled(busy)}`)}</div>`
-    : "";
+  const open = !canEdit
+    ? ""
+    : cleared
+      ? `<div class="settings-actions">${button("Export this season…", "open-export-season", "secondary", `aria-describedby="season-export-title"${disabled(busy)}`)}</div>`
+      : `<p class="field-note" id="season-export-setup">${esc(EXPORT_NOT_CLEARED)}</p>`;
   return `<section class="panel settings-card" aria-labelledby="season-export-title"><div class="card-head"><h2 id="season-export-title">Season export</h2><span class="muted small">${esc(
     seasonLabel(view.season),
   )}</span></div><p>One ZIP of CSVs for PCDC's archive.</p><p class="field-note" id="season-export-last">${esc(lastExportLine(view.lastExport))}</p>${open}</section>`;
@@ -349,13 +353,13 @@ function coordinatorsCard(view, { canEdit, selfId, ui }) {
  * before any answer landed; `ui` is `{notice: {place, text}, fieldErrors,
  * busy}`.
  */
-export function renderSeasonSettings(view, { canEdit = false, selfId = null, list = "ready", ui = {} } = {}) {
+export function renderSeasonSettings(view, { canEdit = false, cleared = true, selfId = null, list = "ready", ui = {} } = {}) {
   if (!view) {
     if (list === "failed") return unloadedLine("Season settings couldn't load.");
     return loadingLine("Loading Season settings…");
   }
   const readOnly = canEdit ? "" : `<p class="notice settings-readonly" role="note">${esc(READ_ONLY_NOTE)}</p>`;
-  return `<div class="season-settings">${readOnly}${seasonCard(view, canEdit, ui)}${siteHoursCard(view, canEdit, ui)}${exportCard(view, canEdit, ui)}${nextSeasonCard(view, canEdit, ui)}${coordinatorsCard(view, { canEdit, selfId, ui })}</div>`;
+  return `<div class="season-settings">${readOnly}${seasonCard(view, canEdit, ui)}${siteHoursCard(view, canEdit, ui)}${exportCard(view, canEdit, ui, cleared)}${nextSeasonCard(view, canEdit, ui)}${coordinatorsCard(view, { canEdit, selfId, ui })}</div>`;
 }
 
 /** The Change the SIDN dialog's body: one field, Save and Cancel. */
