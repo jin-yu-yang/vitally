@@ -363,6 +363,8 @@ Result uses, so a value left in a hidden field is never sent.
   the sidebar's Work board and All cases, or the Office / Cases switch) asks "Leave without saving?" first; Sign out leaves
   without asking. The guard also covers `open-add-case`, though that button
   isn't shown on the page. A conflict with another window shows the shared reconcile choice.
+  Every way out of Add a case or a case page is registered in
+  [`src/leave-exits.mjs`](../../src/leave-exits.mjs), and `tests/leave-exits.test.mjs` covers each one.
 - The same redraw rules as the client's form bind `#add-case-v2-form`.
 
 ## The shaded section of the 13614-C
