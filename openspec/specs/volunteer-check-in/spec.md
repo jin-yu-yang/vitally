@@ -73,7 +73,9 @@ A check-in SHALL be in one of three states:
 - **open**: it has no check-out, and its date is today in New York. The end SHALL be the earlier of now and the day's end. With no day's end, it SHALL count 0 minutes.
 - **missed**: it has no check-out, and its date is before today. The end SHALL be the day's end. With no day's end, it SHALL count 0 minutes.
 
-An end before the check-in SHALL count 0 minutes. Nothing SHALL write a check-out on the volunteer's behalf. An admin's check-out (see below) SHALL replace a derived end.
+An end before the check-in SHALL count 0 minutes. Only two things SHALL write a check-out on the volunteer's behalf:
+- an admin's check-out (see below), which SHALL replace a derived end;
+- removing the volunteer from the roster, which checks out their open check-in from today at the removal time (see "A check-in closed by a roster removal is the remover's correction"). It SHALL leave a missed check-in from an earlier date as it is.
 
 #### Scenario: A missed check-out with a shift
 - **WHEN** a volunteer with a Preparer shift from 10 to 1 on Saturday checked in at 9:55 am that Saturday and never checked out, and it is now Sunday
@@ -98,6 +100,10 @@ An end before the check-in SHALL count 0 minutes. Nothing SHALL write a check-ou
 #### Scenario: Staying late and checking out
 - **WHEN** that volunteer checks out at 8:40 pm
 - **THEN** the check-in counts 220 minutes
+
+#### Scenario: A missed check-in from an earlier date stays missed after a removal
+- **WHEN** a volunteer checked in yesterday, never checked out, and is removed from the roster today
+- **THEN** yesterday's check-in is still missed and still counts to yesterday's day's end
 
 ### Requirement: Workspace admins correct check-ins
 `vitally_save_check_in(p_action_id, p_check_in_id, p_expected_revision, p_check_in)` SHALL add a check-in when both ids are null and edit one when both are given. `vitally_remove_check_in(p_action_id, p_check_in_id, p_expected_revision)` SHALL remove one. Both SHALL be allowed for a workspace admin (capability `volunteer-roster`), cleared or not. Anyone else SHALL be refused with `FORBIDDEN` before any other check, and that refusal SHALL write nothing and store no receipt.
@@ -204,3 +210,14 @@ An uncleared window, the setup screen and client screens SHALL have no strip. At
 #### Scenario: An uncleared volunteer
 - **WHEN** a staff member who is not cleared signs in and sees the setup screen
 - **THEN** there is no check-in strip
+
+### Requirement: A check-in closed by a roster removal is the remover's correction
+When a volunteer is removed from the roster while checked in today (capability `volunteer-roster`), their check-in SHALL read as checked out at the removal time and corrected by the admin who removed them. Every read that shows corrections SHALL show it as one, with that admin's name. It SHALL count like any check-in that has a check-out: to its check-out, the removal time. Hours this week (capability `volunteer-workload`) SHALL count it the same way.
+
+#### Scenario: Shown as corrected by the remover
+- **WHEN** an admin removes Nadia Kerr from the roster while she is checked in today, and another admin opens the Schedule for today
+- **THEN** her check-in shows as out at the removal time, tagged "Corrected", with the removing admin's name
+
+#### Scenario: Hours this week counts to the removal time
+- **WHEN** a volunteer checked in at 10:00 am today, is removed from the roster at 11:45 am, and an admin then reads Hours this week at 2:00 pm
+- **THEN** that check-in counts 105 minutes
