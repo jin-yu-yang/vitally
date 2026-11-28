@@ -32,9 +32,9 @@ let timer;
 let scrollFrame;
 let storyAnimation;
 
+// English is the key itself; a missing entry falls back to the English.
 function tr(key) {
-  const index = language === 'zh-Hans' ? 0 : language === 'zh-Hant' ? 1 : -1;
-  return Object.hasOwn(TEXT, key) ? TEXT[key][index] ?? key : key;
+  return (language !== 'en' && Object.hasOwn(TEXT, key) && TEXT[key][language]) || key;
 }
 
 function renderDemo(animate) {
