@@ -12,7 +12,9 @@ CSE 416 Final Project Group
 By Cody, Hailey, Jinyu, Kelvin, Manqi
 
 **Try it:** [govitally.org](https://govitally.org) (test
-environment with fictional data; sign-in is by invitation only).
+environment with fictional data; sign-in is by invitation only). What ViTally is, for
+clients, volunteers and PCDC: [govitally.org/about/](https://govitally.org/about/)
+(the static page in `about/`; its 繁體 is generated with `npm run build:landing-text`).
 
 What is built and what comes next: **[docs/roadmap.md](docs/roadmap.md)**.
 
