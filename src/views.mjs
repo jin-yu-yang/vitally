@@ -754,6 +754,14 @@ export function dialog(state) {
       keep: "Keep editing",
     });
   }
+  if (state.dialog === "leave-case") {
+    title = "Leave without saving?";
+    body = confirmBody({
+      lead: "What you typed on this case is not saved yet. If you leave now, it is lost.",
+      confirm: button("Leave and discard", "confirm-leave-case", "primary full"),
+      keep: "Keep editing",
+    });
+  }
   if (state.dialog === "deactivate-account") {
     const volunteerId = state.dialogContext?.volunteerId ?? null;
     const volunteer = (state.volunteers ?? []).find((entry) => entry?.id === volunteerId) ?? null;

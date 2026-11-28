@@ -75,6 +75,7 @@ export const STATES = Object.freeze({
   regenerateEn: ["dialog", { dialog: "regenerate" }],
   regenerateZh: ["dialog", { dialog: "regenerate", lang: "zh-Hans" }],
   leaveAddCase: ["dialog", { dialog: "leave-add-case", dialogContext: { to: "open-board" } }],
+  leaveCase: ["dialog", { dialog: "leave-case", dialogContext: { to: "open-board" } }],
   // Posted updates (change add-posted-updates): new confirmations, captured
   // from the code that added them. The title carries HTML and quotes.
   unpublishUpdate: [

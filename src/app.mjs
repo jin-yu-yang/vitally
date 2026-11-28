@@ -4,7 +4,7 @@ import { createController } from "./controller.mjs";
 import { CASE_ACTIONS, ASSISTANCE_ACTIONS, SHADED_EDITOR, SHADED_UPLOAD, isStaffWindow } from "./contracts.mjs";
 import { payloadFor } from "./case-actions.mjs";
 import { demoToolsFromConfig, demoToolsOn, fillForm } from "./demo-fill.mjs";
-import { checkDrafts, clearableFields, forgetDrafts, formValuesWithLists, isCheckable, groupsToOpen, restoreDraft, textDraft } from "./form-values.mjs";
+import { checkDrafts, clearableFields, forgetDrafts, formValuesWithLists, holdsUnsavedInput, isCheckable, groupsToOpen, restoreDraft, textDraft } from "./form-values.mjs";
 import { sampleAnswersFor, fictionalAnswers } from "./sample-data.mjs";
 import { checkValue, findQuestion, findSubstep, isAnswered, spouseShown, visibleAnswers } from "./intake-catalogue.mjs";
 import {
@@ -65,6 +65,7 @@ import { STORAGE_KEY, createLanguageRequests, isLang, loadHantWithin, viewLang }
 import { createHantLoader, hantReady } from "./hant.mjs";
 import { t, SENTENCES } from "./client-text.mjs";
 import { createToastTimer } from "./toast.mjs";
+import { createExits } from "./leave-exits.mjs";
 import { contactEntryFromForm, contactSummary, contactSummaries } from "./contact-log.mjs";
 import { decorateStaffCase, outcomeGroup, staffEligibility } from "./staff-views.mjs";
 import { volunteerFromForm, volunteerFormChanged, roleBoxesToUntick, untickedRolesMessage, rosterCsv, rosterCsvFilename, filterVolunteers } from "./volunteer-roster.mjs";
@@ -1109,10 +1110,12 @@ if (!config) {
     }
     // The volunteer and assign drawers open from the Volunteers page, and the
     // shift drawer from the Schedule, which have no queue; the Notifications
-    // panel from the sidebar.
+    // panel from the sidebar. A leave dialog's Keep editing goes to the page
+    // when the pressed control has gone.
     const fallback =
       fallbackFocusSelector ??
-      (dialog === "shift" || dialog === "remove-shift" || dialog === "check-in" || dialog === "remove-check-in" || dialog === "assign" || dialog === "volunteer"
+      (dialog === "leave-case" || dialog === "leave-add-case" ||
+      dialog === "shift" || dialog === "remove-shift" || dialog === "check-in" || dialog === "remove-check-in" || dialog === "assign" || dialog === "volunteer"
         ? "#main"
         : dialog === "notifications"
           ? '[data-action="open-notifications"]'
@@ -2159,73 +2162,42 @@ if (!config) {
     }
   }
 
-  // ---- leaving Add a case ----------------------------------------------
+  // ---- leaving Add a case or a case page --------------------------------
   //
-  // What each exit from Add a case does once it may go. The confirm in the
-  // leave dialog runs these directly, past the guard.
-  const EXITS = Object.freeze({
-    "open-board": () => {
-      formDrafts.clear();
-      controller.navigate("staff");
-    },
-    "open-cases": () => {
-      formDrafts.clear();
-      controller.navigate("office-cases");
-    },
-    // navigate() reads nothing; the Roster's list is read on arrival.
-    "open-volunteers": () => {
-      formDrafts.clear();
-      controller.navigate("office-volunteers");
-      void controller.loadVolunteers();
-    },
-    // Likewise Post an update's table (change add-posted-updates).
-    "open-post-update": () => {
-      formDrafts.clear();
-      controller.navigate("office-updates");
-      void controller.loadPostedUpdates();
-    },
-    // My profile (change add-my-profile): read when it opens.
-    "open-my-profile": () => {
-      formDrafts.clear();
-      void controller.navigate("my-profile");
-    },
-    // And Season settings (change add-season-settings).
-    "open-season-settings": () => {
-      formDrafts.clear();
-      controller.navigate("office-settings");
-      void controller.loadSeasonSettings();
-    },
-    // And the Schedule, on today (change add-volunteer-schedule).
-    "open-schedule": () => {
-      formDrafts.clear();
-      void controller.openSchedule();
-    },
-    // The Office / Cases switch (change add-workspace-switch).
-    "set-workspace-side": async (side) => {
-      formDrafts.clear();
-      await controller.setWorkspaceSide(side);
-    },
-    // Pressed again while on the page: a fresh draft, which is what it asks for.
-    "open-add-case": async () => {
-      formDrafts.clear();
-      await controller.openAddCase();
+  // What each exit from Add a case or a case page does once it may go. The
+  // confirm in either leave dialog runs these directly, past the guard.
+  const EXITS = createExits({
+    formDrafts,
+    controller,
+    closeOpenDialog: () => {
+      focusBeforeDialog = null;
+      controller.closeDialog();
     },
   });
 
-  // On Add a case, an exit that would lose typed answers asks first: a new
-  // office draft with any answer, or a saved draft with unsaved edits. True
-  // when it asked (the exit then waits for the dialog). Sign out leaves
-  // without asking.
-  function leaveAddCaseFirst(action, target) {
-    if (controller.getState().screen !== "office-add-case") return false;
-    sweepV2Form();
-    const state = controller.getState();
-    const loses = state.officeDraft
-      ? Object.values(state.draftAnswers ?? {}).some(isAnswered)
-      : Boolean(state.savedCase) && Boolean(state.dirty);
-    if (!loses) return false;
-    openDialog("leave-add-case", { to: action, side: target?.dataset?.side }, describeFocus(target));
-    return true;
+  // An exit that would lose typed input asks first, on two screens. On Add a
+  // case: a new office draft with any answer, or a saved draft with unsaved
+  // edits. On a case page: any unsent input in the form drafts (no exception
+  // for opening the case already open, which drops them too). True when it
+  // asked (the exit then waits for the dialog). Sign out leaves without asking.
+  function leaveFirst(action, target) {
+    const screen = controller.getState().screen;
+    if (screen === "office-add-case") {
+      sweepV2Form();
+      const state = controller.getState();
+      const loses = state.officeDraft
+        ? Object.values(state.draftAnswers ?? {}).some(isAnswered)
+        : Boolean(state.savedCase) && Boolean(state.dirty);
+      if (!loses) return false;
+      openDialog("leave-add-case", { to: action, side: target?.dataset?.side, caseId: target?.dataset?.caseId }, describeFocus(target));
+      return true;
+    }
+    if (screen === "staff-case") {
+      if (!holdsUnsavedInput(formDrafts)) return false;
+      openDialog("leave-case", { to: action, side: target?.dataset?.side, caseId: target?.dataset?.caseId }, describeFocus(target));
+      return true;
+    }
+    return false;
   }
 
   // Close the label menu; the keyboard returns to the button that opened it.
@@ -2244,42 +2216,36 @@ if (!config) {
         controller.navigate("progress");
         break;
       case "open-case":
-        // Another case is another set of forms; nothing half-typed follows it.
-        formDrafts.clear();
-        // From inside a drawer: the drawer must not stay open over the case.
-        if (state.dialog) {
-          focusBeforeDialog = null;
-          controller.closeDialog();
-        }
-        await controller.selectCase(target.dataset.caseId);
+        if (leaveFirst("open-case", target)) break;
+        await EXITS["open-case"](undefined, target.dataset.caseId);
         break;
       case "open-board":
-        if (leaveAddCaseFirst("open-board", target)) break;
+        if (leaveFirst("open-board", target)) break;
         EXITS["open-board"]();
         break;
       case "open-cases":
-        if (leaveAddCaseFirst("open-cases", target)) break;
+        if (leaveFirst("open-cases", target)) break;
         EXITS["open-cases"]();
         break;
       case "open-my-profile":
-        if (leaveAddCaseFirst("open-my-profile", target)) break;
+        if (leaveFirst("open-my-profile", target)) break;
         EXITS["open-my-profile"]();
         break;
       case "open-volunteers":
-        if (leaveAddCaseFirst("open-volunteers", target)) break;
+        if (leaveFirst("open-volunteers", target)) break;
         EXITS["open-volunteers"]();
         break;
       case "open-post-update":
-        if (leaveAddCaseFirst("open-post-update", target)) break;
+        if (leaveFirst("open-post-update", target)) break;
         EXITS["open-post-update"]();
         break;
       case "open-season-settings":
-        if (leaveAddCaseFirst("open-season-settings", target)) break;
+        if (leaveFirst("open-season-settings", target)) break;
         EXITS["open-season-settings"]();
         break;
       // ---- the Schedule (change add-volunteer-schedule) ----
       case "open-schedule":
-        if (leaveAddCaseFirst("open-schedule", target)) break;
+        if (leaveFirst("open-schedule", target)) break;
         EXITS["open-schedule"]();
         break;
       case "schedule-prev":
@@ -2594,23 +2560,31 @@ if (!config) {
       case "set-workspace-side":
         // The pressed side is already where the person is: nothing happens.
         if (target.getAttribute("aria-pressed") === "true") break;
-        if (leaveAddCaseFirst("set-workspace-side", target)) break;
+        if (leaveFirst("set-workspace-side", target)) break;
         await EXITS["set-workspace-side"](target.dataset.side);
         break;
       case "open-add-case":
-        if (leaveAddCaseFirst("open-add-case", target)) break;
+        if (leaveFirst("open-add-case", target)) break;
         await EXITS["open-add-case"]();
         break;
       case "confirm-leave-add-case": {
         const exit = EXITS[state.dialogContext?.to] ?? EXITS["open-board"];
         const side = state.dialogContext?.side;
         closeDialog();
-        await exit(side);
+        await exit(side, state.dialogContext?.caseId);
+        break;
+      }
+      case "confirm-leave-case": {
+        const exit = EXITS[state.dialogContext?.to] ?? EXITS["open-board"];
+        const side = state.dialogContext?.side;
+        const caseId = state.dialogContext?.caseId;
+        closeDialog();
+        await exit(side, caseId);
         break;
       }
       case "continue-add-case":
-        formDrafts.clear();
-        await controller.openAddCase({ caseId: target.dataset.caseId });
+        if (leaveFirst("continue-add-case", target)) break;
+        await EXITS["continue-add-case"](undefined, target.dataset.caseId);
         break;
       case "toggle-add-substep": {
         const id = target.dataset.substep ?? "";

@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { checkDrafts, clearableFields, forgetDrafts, formValuesWithLists, groupsToOpen, restoreDraft, textDraft } from "../src/form-values.mjs";
+import { checkDrafts, clearableFields, forgetDrafts, formValuesWithLists, groupsToOpen, holdsUnsavedInput, restoreDraft, textDraft } from "../src/form-values.mjs";
 
 // A form is only read through `new FormData(form)` and `querySelectorAll`, so
 // a tiny stand-in with a real FormData is enough (node has no DOM).
@@ -199,3 +199,36 @@ test("Clear this section leaves a hidden fixed method alone", () => {
   assert.deepEqual(clearableFields(fields).map((f) => f.type), ["text", "radio", "date"]);
 });
 
+
+test("a case page holds unsaved input unless every draft is an emptied box", () => {
+  assert.equal(holdsUnsavedInput(new Map()), false);
+  assert.equal(holdsUnsavedInput(new Map([["a", ""], ["b", ""]])), false);
+  assert.equal(holdsUnsavedInput(new Map([["a", ""], ["b", "Half a note"]])), true);
+  assert.equal(holdsUnsavedInput(new Map([["a", { value: "x" }]])), true);
+  assert.equal(holdsUnsavedInput(new Map([["a", { value: "" }]])), true); // a saved value emptied
+  assert.equal(holdsUnsavedInput(new Map([["a", { checked: false }]])), true);
+  assert.equal(holdsUnsavedInput(new Map([["a", { checked: true }]])), true);
+  assert.equal(holdsUnsavedInput(new Map([["a", null], ["b", undefined]])), false);
+});
+
+// The rule: an entry counts if it differs from the field's saved value
+// (blank when nothing is saved) (design D2). Drafts are built the way app.mjs's
+// keepDraft builds them: a null draft deletes the entry.
+const draftsAfter = (field) => {
+  const drafts = new Map();
+  const draft = textDraft(field);
+  if (draft !== null) drafts.set("f", draft);
+  return drafts;
+};
+
+test("emptying a saved value is unsaved input", () => {
+  assert.equal(holdsUnsavedInput(draftsAfter({ defaultValue: "Text after 6 pm", value: "" })), true);
+});
+
+test("typing back to the saved value is not unsaved input", () => {
+  assert.equal(holdsUnsavedInput(draftsAfter({ defaultValue: "Text after 6 pm", value: "Text after 6 pm" })), false);
+});
+
+test("a blank box typed into and emptied again is not unsaved input", () => {
+  assert.equal(holdsUnsavedInput(draftsAfter({ defaultValue: "", value: "" })), false);
+});
