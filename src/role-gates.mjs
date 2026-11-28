@@ -52,6 +52,8 @@ export const NO_CAPABILITY_DIALOGS = Object.freeze([
   "print",
   "withdraw",
   "leave-add-case",
+  // Ask-before-leaving-a-case-page change: unsent case input.
+  "leave-case",
 ]);
 
 // The signed-in person's own entry in `people`: what the clearance re-read

@@ -12026,7 +12026,7 @@ test(
       //    hint is gone, and Cases is pressed and remembered for this user.
       await waitForQuiet(page);
       await page
-        .locator('#main [data-action="set-workspace-side"][data-side="cases"]')
+        .locator('#switch-to-cases')
         .click({ timeout: CLICK_MS });
       await waitFor(
         page,
@@ -12109,6 +12109,206 @@ test(
       step("8 intaker");
     } finally {
       t.diagnostic(`workspace-switch steps ${JSON.stringify(marks)}`);
+      await fixture.close();
+    }
+  },
+);
+
+// Ask before leaving a case page (change ask-before-leaving-a-case-page, #283)
+// has its own test, outside the story and its time limit. Chrome only, on a
+// fixture of its own. Mara, an Admin and a Reviewer, opens a Pending review
+// case from All cases and types half a contact note. The Office / Cases
+// switch, a sidebar link and Switch to Cases each ask "Leave without saving?";
+// Keep editing keeps the note and puts the keyboard back on the pressed
+// control; Leave and discard switches and drops the note. With nothing typed,
+// My profile opens without asking. Fictional people only.
+test(
+  "a case page asks before dropping a half-typed note",
+  { timeout: 300_000 },
+  async (t) => {
+    const fixture = await createBrowserFixture();
+    const db = fixture.database;
+    const LEAVE_TITLE = "Leave without saving?";
+    const NOTE = '[id="field-contact-new-note"]';
+    const KEEP = '.modal [data-action="close-dialog"]';
+    const marks = [];
+    const started = Date.now();
+    const step = (name) => marks.push(`${name} ${Date.now() - started}ms`);
+    // The switch's group: the sidebar <aside> is also labelled "Workspace",
+    // so the group is named by its role as well.
+    const SWITCH = '[role="group"][aria-label="Workspace"]';
+    const sideButton = (page, side) =>
+      page.locator(`${SWITCH} [data-action="set-workspace-side"][data-side="${side}"]`);
+    const pressedSides = (page) =>
+      page.evaluate(
+        (group) =>
+          Object.fromEntries(
+            [...document.querySelectorAll(`${group} [data-action="set-workspace-side"]`)].map((node) => [
+              node.dataset.side,
+              node.getAttribute("aria-pressed"),
+            ]),
+          ),
+        SWITCH,
+      );
+    // The dialog is open with its title.
+    const leaveAsked = (page) =>
+      waitFor(
+        page,
+        "the Leave without saving dialog",
+        (title) => document.querySelector(".modal #modal-title")?.textContent.trim() === title,
+        LEAVE_TITLE,
+        RENDER_MS,
+      );
+    // Keep editing (the dialog's text button, not its close cross, which
+    // shares the action), then the dialog is gone.
+    const keepEditing = async (page) => {
+      await page.locator(KEEP).filter({ hasText: "Keep editing" }).first().click({ timeout: CLICK_MS });
+      await page.locator(".modal").waitFor({ state: "detached", timeout: RENDER_MS });
+    };
+    // What holds the keyboard: its action, side and id, and where it sits.
+    const focused = (page) =>
+      page.evaluate((group) => {
+        const node = document.activeElement;
+        return {
+          action: node?.getAttribute("data-action") ?? null,
+          side: node?.getAttribute("data-side") ?? null,
+          id: node?.id || null,
+          inSwitch: Boolean(node?.closest(group)),
+          inSidebar: Boolean(node?.closest("#app-sidebar")),
+        };
+      }, SWITCH);
+    try {
+      // Setup: Mara (Admin and Reviewer) and a case the fixture's Preparer
+      // handed to review: Pending review, no reviewer.
+      const mara = await db.staff({
+        key: "leave_case_page",
+        name: "Mara Quill",
+        capabilities: ["admin", "followup", "prepare", "review"],
+      });
+      const caseId = await db.preparedCase();
+      const { reference, stage, preparer_id: preparerId } = await caseById(fixture, caseId);
+      assert.equal(stage, "review_ready", "the case Mara opens");
+      assert.notEqual(preparerId, mara.personId, "Mara prepared the case");
+
+      const engine = await fixture.launch("chrome");
+      const win = await engine.newPage({ viewport: DESKTOP });
+      const page = win.page;
+      await guardToast(page);
+      await loginTestUser({
+        page,
+        actor: { key: "leave_case_page", email: mara.email, userId: mara.userId },
+        fixture,
+        heading: OFFICE_BOARD_HEADING,
+      });
+      await watchAlerts(page);
+      await sideButton(page, "office").waitFor({ timeout: RENDER_MS });
+
+      await clickAction(page, "open-cases");
+      await page
+        .locator("button.board-reference")
+        .filter({ hasText: reference })
+        .first()
+        .waitFor({ timeout: ARRIVAL_MS });
+      await openCaseByReference(page, reference);
+      step("0 case open");
+
+      // 1. Half a note on the Contacts tab, then Cases: the dialog asks.
+      await openCaseTab(page, "contacts");
+      await waitForQuiet(page);
+      const note = page.locator(NOTE);
+      await note.click({ timeout: CLICK_MS });
+      await note.pressSequentially(HALF_CONTACT_NOTE, { timeout: CLICK_MS });
+      await waitForQuiet(page);
+      await sideButton(page, "cases").click({ timeout: CLICK_MS });
+      await leaveAsked(page);
+      step("1 asked on the switch");
+
+      // 2. Keep editing: no dialog, still Office, the note kept, and the
+      //    keyboard on the Cases button.
+      await keepEditing(page);
+      assert.equal(await page.locator(".modal").count(), 0, "the dialog after Keep editing");
+      assert.deepEqual(await pressedSides(page), { office: "true", cases: "false" }, "the sides after Keep editing");
+      assert.equal(await page.locator(NOTE).inputValue(), HALF_CONTACT_NOTE, "the note after Keep editing");
+      assert.deepEqual(
+        await focused(page),
+        { action: "set-workspace-side", side: "cases", id: null, inSwitch: true, inSidebar: true },
+        "the keyboard after Keep editing on the switch",
+      );
+      step("2 kept on the switch");
+
+      // 3. The sidebar's Follow-ups asks too; Keep editing goes back to it.
+      await waitForQuiet(page);
+      await page.locator('#app-sidebar [data-action="open-board"]').first().click({ timeout: CLICK_MS });
+      await leaveAsked(page);
+      await keepEditing(page);
+      assert.deepEqual(
+        await focused(page),
+        { action: "open-board", side: null, id: null, inSwitch: false, inSidebar: true },
+        "the keyboard after Keep editing on Follow-ups",
+      );
+      assert.equal(await page.locator(NOTE).inputValue(), HALF_CONTACT_NOTE, "the note after Follow-ups");
+      step("3 kept on Follow-ups");
+
+      // 4. Switch to Cases on the Overview tab asks; Keep editing goes back
+      //    to it; pressed again, Leave and discard switches to Cases.
+      await openCaseTab(page, "overview");
+      await waitForQuiet(page);
+      await page.locator("#switch-to-cases").click({ timeout: CLICK_MS });
+      await leaveAsked(page);
+      await keepEditing(page);
+      assert.equal(
+        await page.evaluate(() => document.activeElement?.id ?? null),
+        "switch-to-cases",
+        "the keyboard after Keep editing on Switch to Cases",
+      );
+      await waitForQuiet(page);
+      await page.locator("#switch-to-cases").click({ timeout: CLICK_MS });
+      await leaveAsked(page);
+      await page.locator('.modal [data-action="confirm-leave-case"]').click({ timeout: CLICK_MS });
+      await waitFor(
+        page,
+        "Claim review on the case page in Cases",
+        () => Boolean(document.querySelector('[data-case-action="CLAIM_REVIEW"]')),
+        undefined,
+        RENDER_MS,
+      );
+      assert.deepEqual(await pressedSides(page), { office: "false", cases: "true" }, "the sides after Leave and discard");
+      assert.equal(await page.locator(".modal").count(), 0, "the dialog after Leave and discard");
+      step("4 left and discarded");
+
+      // 4a. Office again, with nothing typed: no dialog, the office case page,
+      //     and an empty note box, since Leave and discard dropped the half
+      //     note (design D6a). Then Cases again, also without asking.
+      await waitForQuiet(page);
+      await sideButton(page, "office").click({ timeout: CLICK_MS });
+      await page.locator("#origin-title").waitFor({ timeout: RENDER_MS });
+      assert.deepEqual(await pressedSides(page), { office: "true", cases: "false" }, "the sides after Office");
+      assert.equal(await page.locator(".modal").count(), 0, "a dialog on Office with nothing typed");
+      await openCaseTab(page, "contacts");
+      assert.equal(await page.locator(NOTE).inputValue(), "", "the note after Leave and discard");
+      await waitForQuiet(page);
+      await sideButton(page, "cases").click({ timeout: CLICK_MS });
+      await waitFor(
+        page,
+        "Claim review on the case page in Cases again",
+        () => Boolean(document.querySelector('[data-case-action="CLAIM_REVIEW"]')),
+        undefined,
+        RENDER_MS,
+      );
+      assert.deepEqual(await pressedSides(page), { office: "false", cases: "true" }, "the sides after Cases again");
+      assert.equal(await page.locator(".modal").count(), 0, "a dialog on Cases with nothing typed");
+      step("4a empty note");
+
+      // 5. My profile from the volunteer case page, nothing typed: it opens
+      //    and no dialog appeared.
+      await clickAction(page, "open-my-profile");
+      await page.getByRole("heading", { name: "My profile", exact: true }).first().waitFor({ timeout: ARRIVAL_MS });
+      assert.equal(await page.locator(".modal").count(), 0, "a dialog on My profile with nothing typed");
+      step("5 my profile");
+
+      assert.deepEqual(win.pageErrors, [], "Mara's window threw in the page");
+    } finally {
+      t.diagnostic(`leave-case-page steps ${JSON.stringify(marks)}`);
       await fixture.close();
     }
   },

@@ -575,7 +575,9 @@ test("app.mjs handles every posted-update action", () => {
     "cancel-update-edit",
   ])
     assert.match(app, new RegExp(`case "${action}"`), action);
-  assert.match(app, /"open-post-update": \(\) => \{[\s\S]{0,120}controller\.navigate\("office-updates"\);[\s\S]{0,60}controller\.loadPostedUpdates\(\)/);
+  // The exit itself lives in the exits table (change ask-before-leaving-a-case-page).
+  const exits = readFileSync(new URL("../src/leave-exits.mjs", import.meta.url), "utf8");
+  assert.match(exits, /"open-post-update": \(\) => \{[\s\S]{0,120}controller\.navigate\("office-updates"\);[\s\S]{0,60}controller\.loadPostedUpdates\(\)/);
   assert.match(app, /form\.id === "update-form"/);
   assert.match(app, /controller\.openNotifications\(\)/);
   assert.match(app, /controller\.closeNotifications\(\)/);

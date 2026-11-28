@@ -256,7 +256,7 @@ Every confirmation dialog SHALL be built from one shared body. Its parts SHALL c
 - one confirm control, which sends the dialog's action;
 - one text button, outside any form, that closes the dialog without sending anything ("Keep it open", "Keep reviewing", "Keep them as they are", and so on).
 
-This SHALL hold for close case, ask the preparer for corrections, replace the fictional answers, leave Add a case without saving, ask for documents, put on hold, got in touch, and the client's withdraw. Building a dialog from the shared body SHALL NOT change its words, its action, the action's payload, or its controls' ids. The close-case dialog's own fields are set by capability `case-lifecycle` ("A closed case records why it closed").
+This SHALL hold for close case, ask the preparer for corrections, replace the fictional answers, leave Add a case without saving, leave a case page without saving, ask for documents, put on hold, got in touch, and the client's withdraw. Building a dialog from the shared body SHALL NOT change its words, its action, the action's payload, or its controls' ids. The close-case dialog's own fields are set by capability `case-lifecycle` ("A closed case records why it closed").
 
 #### Scenario: Close case keeps its action and payload
 - **WHEN** the office confirms Close this case with the reason Duplicate, no note, and the "I understand" box ticked
@@ -269,3 +269,7 @@ This SHALL hold for close case, ask the preparer for corrections, replace the fi
 #### Scenario: The keep button sends nothing
 - **WHEN** the office presses "Keep it open" in the close-case dialog
 - **THEN** the dialog closes, no action is sent, and the keyboard returns to "Close this case…"
+
+#### Scenario: Leaving a case page has the shared shape
+- **WHEN** the leave-a-case-page dialog is drawn
+- **THEN** it shows its sentence, then "Leave and discard", then the text button "Keep editing", and nothing else

@@ -1174,7 +1174,7 @@ const CASES_HINTS = [
 function casesHint(staffRights) {
   const found = CASES_HINTS.find(([key]) => staffRights?.[key]?.allowed);
   if (!found) return "";
-  return `<p class="field-note" role="note">${esc(found[1])}</p><p>${button("Switch to Cases", "set-workspace-side", "secondary", `data-side="cases"`)}</p>`;
+  return `<p class="field-note" role="note">${esc(found[1])}</p><p>${button("Switch to Cases", "set-workspace-side", "secondary", `data-side="cases" id="switch-to-cases"`)}</p>`;
 }
 
 /**
