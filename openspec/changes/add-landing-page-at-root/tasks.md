@@ -13,11 +13,11 @@
 
 ## 3. The landing page at the root
 
-- [ ] 3.1 `git mv` `about/index.html` to the root `index.html`, and `about/landing.css`, `about/landing.mjs`, `about/text.mjs`, `about/img/` to `landing/`; remove `about/` (design D1)
-- [ ] 3.2 In the root `index.html`: `./landing.css` → `./landing/landing.css`, `./landing.mjs` → `./landing/landing.mjs`, `img/…` → `landing/img/…`; the three Sign in links (`href="/"`) → `/signin/`. `landing/landing.mjs`'s `../src/language.mjs` import stays (same depth)
-- [ ] 3.3 Point `tools/build-landing-text.mjs` (`TEXT_FILE`, its comments and messages), `tests/landing-page.test.mjs` and `package.json`'s `build:landing-text` at `landing/` and the root `index.html` (design D6)
-- [ ] 3.4 Landing-page unit tests: the three Sign in links go to `/signin/`; no link points at `/` or `/app/`; the page and `landing/landing.mjs` load no Supabase module and read no Supabase storage key
-- [ ] 3.5 The FAQ line on federal + PA/NJ/DE state + Philadelphia-only city tax: keep it if Hailey has PCDC's confirmation, otherwise remove it and its text entry, and run `npm run build:landing-text`
+- [x] 3.1 `git mv` `about/index.html` to the root `index.html`, and `about/landing.css`, `about/landing.mjs`, `about/text.mjs`, `about/img/` to `landing/`; remove `about/` (design D1)
+- [x] 3.2 In the root `index.html`: `./landing.css` → `./landing/landing.css`, `./landing.mjs` → `./landing/landing.mjs`, `img/…` → `landing/img/…`; the three Sign in links (`href="/"`) → `/signin/`. `landing/landing.mjs`'s `../src/language.mjs` import stays (same depth)
+- [x] 3.3 Point `tools/build-landing-text.mjs` (`TEXT_FILE`, its comments and messages), `tests/landing-page.test.mjs` and `package.json`'s `build:landing-text` at `landing/` and the root `index.html` (design D6)
+- [x] 3.4 Landing-page unit tests: the three Sign in links go to `/signin/`; no link points at `/` or `/app/`; the page and `landing/landing.mjs` load no Supabase module and read no Supabase storage key
+- [x] 3.5 The FAQ line on federal + PA/NJ/DE state + Philadelphia-only city tax: keep it if Hailey has PCDC's confirmation, otherwise remove it and its text entry, and run `npm run build:landing-text`
 
 ## 4. The /signin/ redirect
 
