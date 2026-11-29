@@ -353,6 +353,18 @@ export async function loginTestUserById({ page, actor, fixture, otp }) {
   }
 }
 
+// Every response the site itself answered with a 4xx or 5xx, across every
+// fixture this test file creates (design D11). A fixture lives for one test,
+// so the record lives here, for the whole file: each browser file's last
+// top-level test asserts it is empty. Each test file runs in a process of its
+// own, so files never share it. A missing file the app asks for (a logo, a
+// stylesheet, a form) fails the run here even when the screen looks right.
+export const siteFailures = [];
+
+/** The list of site failures as one line each, for an assertion message. */
+export const describeSiteFailures = (failures = siteFailures) =>
+  failures.map(({ status, url }) => `${status} ${url}`).join("\n");
+
 export async function createBrowserFixture() {
   const target = await assertTestTarget();
   // The database fixture's default: the Site Coordinator is the default
@@ -387,6 +399,24 @@ export async function createBrowserFixture() {
 
   const appOrigin = `http://127.0.0.1:${server.address().port}`;
 
+  // The URLs a test of this fixture fails on purpose (a faked refusal). Only
+  // those are excused, and only for this fixture's contexts.
+  const expectedSiteFailures = new Set();
+  const watchSite = (context) => {
+    context.on("response", (response) => {
+      const url = response.url();
+      const status = response.status();
+      if (status < 400 || expectedSiteFailures.has(url)) return;
+      let origin = null;
+      try {
+        origin = new URL(url).origin;
+      } catch {
+        return;
+      }
+      if (origin === appOrigin) siteFailures.push({ url, status });
+    });
+  };
+
   const fixture = {
     // The guarded target's keys are deliberately not exposed: `anonClient` and
     // `generateLink` are the only ways in, and neither hands a caller a value
@@ -397,6 +427,16 @@ export async function createBrowserFixture() {
     authOrigin: target.apiUrl,
     sendPattern: `${target.apiUrl}${SEND_PATH}`,
     cooldownSeconds: APP_COOLDOWN_SECONDS,
+    // The site-response guard (design D11). `watchSite(context)` records every
+    // 4xx/5xx the site's own origin answers in that context; `newPage` calls
+    // it, and so must a test for any context it creates itself.
+    // `expectSiteFailure(url)` declares a URL the test fails on purpose,
+    // before it routes it. `siteFailures` is the file-wide record.
+    watchSite,
+    expectSiteFailure: (url) => {
+      expectedSiteFailures.add(url);
+    },
+    siteFailures,
     neutralSendMessage: NEUTRAL_SEND_MESSAGE,
     sessionStateKey,
   };
@@ -472,6 +512,7 @@ export async function createBrowserFixture() {
         initScript = null,
       } = {}) {
         const context = await browser.newContext({ viewport, locale });
+        watchSite(context);
         if (permissions.length) await context.grantPermissions(permissions, { origin: appOrigin });
         if (initScript) await context.addInitScript(initScript);
         const page = await context.newPage();
@@ -483,7 +524,7 @@ export async function createBrowserFixture() {
         page.on("console", (message) => {
           if (message.type() === "error") errors.push(message.text());
         });
-        await page.goto(appOrigin);
+        await page.goto(`${appOrigin}/app/`);
         return { context, page, errors, pageErrors };
       },
       close: () => browser.close(),

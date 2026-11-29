@@ -9,6 +9,8 @@ import {
   loginTestUser,
   submitVerificationCode,
   APP_COOLDOWN_SECONDS,
+  describeSiteFailures,
+  siteFailures,
 } from "./support/browser-fixture.mjs";
 import { assertInvitation, latestCode, latestInvitation } from "./support/mail-catcher.mjs";
 import { TEST_SITE_NUMBER } from "./support/database-fixture.mjs";
@@ -473,7 +475,7 @@ async function runEngineGate(t, engineName) {
           // gone (a completed sign-in drops it), and a fresh page gives the auth
           // module a fresh in-memory resend cooldown, so the return visit really
           // does send a request.
-          await main.page.goto(fixture.appOrigin);
+          await main.page.goto(`${fixture.appOrigin}/app/`);
           let otp = returnOtp;
           if (!otp) {
             // The configured interval plus a margin, and never more than the
@@ -517,7 +519,7 @@ async function runEngineGate(t, engineName) {
               page: invalid.page,
               actor: applicantB,
               fixture,
-              restart: () => invalid.page.goto(fixture.appOrigin),
+              restart: () => invalid.page.goto(`${fixture.appOrigin}/app/`),
             });
             observed.invalidCode = refusal.code;
             observed.codeSurvivedCountdownSeconds = refusal.survivedSeconds;
@@ -921,3 +923,9 @@ test(
   { timeout: ENGINE_TIMEOUT_MS },
   (t) => runEngineGate(t, "firefox"),
 );
+
+// The site-response guard (design D11), last in this file so it runs after
+// both engines' gates: a 404 or 500 the site answered in either fails here.
+test("no response from the site failed", () => {
+  assert.deepEqual(siteFailures, [], `the site answered:\n${describeSiteFailures()}`);
+});

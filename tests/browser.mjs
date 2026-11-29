@@ -8,9 +8,11 @@ import { fileURLToPath } from "node:url";
 import { PDFArray, PDFDict, PDFDocument, PDFName, PDFRawStream, PDFRef, decodePDFRawStream } from "pdf-lib";
 import {
   createBrowserFixture,
+  describeSiteFailures,
   loginTestUser,
   loginTestUserById,
   requestCode,
+  siteFailures,
   submitVerificationCode,
 } from "./support/browser-fixture.mjs";
 import { applyArgs } from "./support/database-fixture.mjs";
@@ -292,7 +294,7 @@ async function openTab(context, appOrigin) {
   page.on("console", (message) => {
     if (message.type() === "error") errors.push(message.text());
   });
-  await page.goto(appOrigin);
+  await page.goto(`${appOrigin}/app/`);
   return { page, errors, pageErrors };
 }
 
@@ -1118,7 +1120,7 @@ async function runPermutation(t, roles) {
       // the same no-access screen, which the last staff phase reads once more.
       await clickAction(noAccessPage, "sign-out");
       await waitForText(noAccessPage, "Sign in with your email", RENDER_MS);
-      await noAccessPage.goto(fixture.appOrigin);
+      await noAccessPage.goto(`${fixture.appOrigin}/app/`);
       await signInNoAccess({ page: noAccessPage, actor: unapproved, fixture });
       await assertNoAccessScreen(noAccessPage);
       for (const role of ROLES) {
@@ -1126,6 +1128,23 @@ async function runPermutation(t, roles) {
         await loginTestUser({ page, actor: fixture.actor(role), fixture, heading: roleHeading[role] });
         assert.equal(await readSignedInAs(page), ROLE_NAMES[role], `the ${role} window is signed in as someone else`);
       }
+      // The PCDC logo loads at /app/ in the staff sidebar and the client bar
+      // (design D8): the app reaches it at the site root, not beside its page.
+      const logoLoaded = async (page, selector, where) => {
+        await waitFor(
+          page,
+          `the logo in ${where} to finish loading`,
+          (sel) => document.querySelector(sel)?.complete === true,
+          selector,
+          RENDER_MS,
+        );
+        assert.ok(
+          await page.locator(selector).evaluate((img) => img.complete && img.naturalWidth > 0),
+          `the logo in ${where} did not load`,
+        );
+      };
+      await logoLoaded(roleWins[ROLES[0]].page, ".sidebar-brand img", `the ${ROLES[0]} window's sidebar`);
+      await logoLoaded(client, ".client-brand img", "the client bar");
       // From here on, every notice either window shows is recorded — including
       // the ones the next re-read erases before anybody could read them.
       await watchAlerts(client);
@@ -1402,6 +1421,7 @@ async function runPermutation(t, roles) {
         // The same case in a second admin window: it is already at screening,
         // so this open sends nothing, and nothing in it reports a problem.
         const adminContext = await staffEngine.browser.newContext({ viewport: DESKTOP, locale: "en-US" });
+        fixture.watchSite(adminContext);
         try {
           const second = await openTab(adminContext, fixture.appOrigin);
           await loginTestUser({
@@ -2754,7 +2774,7 @@ async function runPermutation(t, roles) {
           );
           // A fresh document, as after any sign-out: the auth module's resend
           // cooldown lives in the one it signed out of.
-          await shared.goto(fixture.appOrigin);
+          await shared.goto(`${fixture.appOrigin}/app/`);
           await loginTestUser({ page: shared, actor: fixture.actor("reviewer"), fixture, heading: WORK_BOARD_HEADING });
           await watchAlerts(shared);
           assert.equal(await readSignedInAs(shared), ROLE_NAMES.reviewer, "the switched window is signed in as someone else");
@@ -4523,7 +4543,7 @@ async function runPermutation(t, roles) {
       await waitForText(client, "Sign in with your email", RENDER_MS);
       // A fresh document, because the auth module's resend cooldown lives in
       // the one it signed out of (Task 5A, note 3).
-      await client.goto(fixture.appOrigin);
+      await client.goto(`${fixture.appOrigin}/app/`);
       await loginTestUser({ page: client, actor: applicantA, fixture });
       await watchAlerts(client);
       await waitForQuiet(client);
@@ -5294,6 +5314,7 @@ async function runPermutation(t, roles) {
     await phase("two windows of one staff account in one browser keep their own place", async () => {
       // English, as every context but the Chinese phase's (spec 2026-10-05 §6).
       const context = await staffEngine.browser.newContext({ viewport: DESKTOP, locale: "en-US" });
+      fixture.watchSite(context);
       try {
         const preparerActor = fixture.actor("preparer");
         const tabOne = await openTab(context, fixture.appOrigin);
@@ -7075,6 +7096,8 @@ async function runPermutation(t, roles) {
           // nothing else this check logs is (the retry logs nothing).
           const formUrl = `${fixture.appOrigin}/src/forms/f14446-pcdc-en.pdf`;
           const refusedForm = /^Failed to load resource: the server responded with a status of 500\b/;
+          // The site-response guard excuses this one refusal, and nothing else.
+          fixture.expectSiteFailure(formUrl);
           await page.route(formUrl, (route) => route.fulfill({ status: 500, body: "refused" }));
           const from = v2Win.errors.length;
           const logged = page.waitForEvent("console", {
@@ -12313,3 +12336,12 @@ test(
     }
   },
 );
+
+// The site-response guard (design D11), last in this file so it runs after
+// every other test, in both CI story legs (its name matches neither leg's
+// skip pattern). Every fixture records into the same file-wide list, so a
+// 404 or 500 the site answered in any test fails here, unless that test
+// declared it with `expectSiteFailure`.
+test("no response from the site failed", () => {
+  assert.deepEqual(siteFailures, [], `the site answered:\n${describeSiteFailures()}`);
+});
