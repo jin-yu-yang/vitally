@@ -38,9 +38,9 @@
 
 ## 7. Docs
 
-- [ ] 7.1 README: the landing page at govitally.org's root (not `/about/`), the app at `/app/`, sign-in links at `/signin/`; local `http://127.0.0.1:4173` opens the landing page and `/app/` the app
-- [ ] 7.2 `docs/setup.md`: local "Open …" lines point at `/app/`; hosted Auth Site URL `https://govitally.org/app/` and Redirect URLs; `VITALLY_SITE_URL` `https://govitally.org/signin/`; §7 Hosting describes the three pages; old invitations and bookmarks reach the landing page and need one more Sign in
-- [ ] 7.3 `docs/developer/` (`README.md` file map and diagram, `architecture.md`, `backend.md` allowlist and static files, `frontend.md`) and the other docs that mention govitally.org or the root page (`docs/roadmap.md`, `docs/design/README.md`): update where the page now lives; leave `docs/superpowers/` untouched
+- [x] 7.1 README: the landing page at govitally.org's root (not `/about/`), the app at `/app/`, sign-in links at `/signin/`; local `http://127.0.0.1:4173` opens the landing page and `/app/` the app
+- [x] 7.2 `docs/setup.md`: local "Open …" lines point at `/app/`; hosted Auth Site URL `https://govitally.org/app/` and Redirect URLs; `VITALLY_SITE_URL` `https://govitally.org/signin/`; §7 Hosting describes the three pages; old invitations and bookmarks reach the landing page and need one more Sign in
+- [x] 7.3 `docs/developer/` (`README.md` file map and diagram, `architecture.md`, `backend.md` allowlist and static files, `frontend.md`) and the other docs that mention govitally.org or the root page (`docs/roadmap.md`, `docs/design/README.md`): update where the page now lives; leave `docs/superpowers/` untouched
 - [x] 7.4 `server.mjs`'s start-up line names the landing page and `/app/`
 
 ## 8. Checks
