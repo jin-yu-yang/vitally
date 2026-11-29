@@ -1,7 +1,7 @@
 # Front end
 
 The browser app is plain JavaScript ES modules with no framework, no bundler and no build step.
-`index.html` loads [`src/app.mjs`](../../src/app.mjs) as a module, and the browser fetches the rest
+`app/index.html` loads [`src/app.mjs`](../../src/app.mjs) as a module, and the browser fetches the rest
 of `src/` directly. The only third-party code is the Supabase SDK, committed as a pinned bundle in
 [`src/vendor/supabase.mjs`](../../src/vendor/supabase.mjs).
 
@@ -82,7 +82,8 @@ Dependency rules that keep the pieces testable:
 
 ## Boot sequence
 
-1. `app.mjs` fetches `./public-config.json` (relative, so it works under a GitHub Pages subpath).
+1. `app.mjs` fetches `public-config.json` from the site root (`siteUrl()` in
+   [`src/site-root.mjs`](../../src/site-root.mjs), which resolves against the folder above `src/`, so it works from `/app/` and under a GitHub Pages subpath). The form PDFs and the PCDC logo load the same way.
 2. If the file is missing or says `{"configured": false}`, it renders the "ViTally is not configured
    yet" screen and stops before loading the SDK.
 3. Otherwise it imports the SDK bundle and creates the Supabase client with the URL and

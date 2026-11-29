@@ -12,7 +12,7 @@ Step-by-step setup is in [`docs/setup.md`](../setup.md); this page explains how 
 
 | Piece | Runs on | Talks to | Holds secrets? |
 | --- | --- | --- | --- |
-| Static files (`index.html`, `src/`) | Browser, from `server.mjs` or any static host | Supabase, with the publishable key | No |
+| Static files (`index.html`, `app/`, `signin/`, `landing/`, `src/`) | Browser, from `server.mjs` or any static host | Supabase, with the publishable key | No |
 | `server.mjs` | Developer machine, `127.0.0.1:4173` | Nothing; serves files and one JSON document | Reads `.env.local`, publishes only public values |
 | Supabase (Auth, PostgREST, Realtime, PostgreSQL) | Local Docker stack, or a hosted project | Browsers, and SMTP for sign-in email | Yes: service keys, database password, SMTP credentials |
 | `tools/admin/*` | Operator's machine | The database and Auth admin API directly | Uses `.env.test` or `.env.admin` |
@@ -24,12 +24,13 @@ Step-by-step setup is in [`docs/setup.md`](../setup.md); this page explains how 
 needed in production: any static host that serves the files plus a `public-config.json` does the
 same job.
 
-- **Allowlist, not a file server.** It serves exactly `/`, `/index.html`, `/src/<name>.mjs|css|svg|png`,
+- **Allowlist, not a file server.** It serves exactly `/` (the landing page), `/app/` and `/signin/` (each also with
+  `index.html`), the landing page's files under `/landing/`, `/src/<name>.mjs|css|svg|png`,
   `/src/vendor/<name>.mjs`, the PDF forms under `/src/forms/` by their exact names (`FORMS` in
   `server.mjs`; the list is in [HTTP headers on the static host](#operations-checklist-for-a-real-deployment)), and
   `/public-config.json`. A new form file is served only once it is added to that pattern. The check runs on the raw request path
   before any `..` or percent-escape is resolved, so path tricks cannot reach migrations, tools or
-  `.env` files. Everything else is 404.
+  `.env` files. Everything else is 404, except that `/app` and `/signin` get a 301 to the slash form.
 - **`GET` and `HEAD` only**, with `Cache-Control: no-store` and `X-Content-Type-Options: nosniff`.
 - **Port** 4173, or `PORT` from `.env.local`. It binds to `127.0.0.1` only.
 - Tests: [`tests/server.test.mjs`](../../tests/server.test.mjs) covers traversal attempts, methods,
@@ -37,7 +38,7 @@ same job.
 
 ### The public configuration contract
 
-The browser fetches `./public-config.json` at start-up. It is one of exactly three shapes:
+The browser fetches `public-config.json` from the site root (`siteUrl()`) at start-up. It is one of exactly three shapes:
 
 ```json
 {"configured": false}

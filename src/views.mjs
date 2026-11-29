@@ -1,5 +1,6 @@
 import { esc, icon, button, officeContact, formatClientNumber, loadingLine, confirmBody } from "./ui.mjs";
 import { viewLang } from "./language.mjs";
+import { siteUrl } from "./site-root.mjs";
 import { isStaffWindow, hasWorkspaceSwitch, workspaceSide } from "./contracts.mjs";
 import { withdrawDialogBody } from "./client-views.mjs";
 import { t, sentence } from "./client-text.mjs";
@@ -99,12 +100,14 @@ function seniorSwitch(pressed, lang = "en") {
   return `<button type="button" class="senior-switch" data-action="toggle-senior" aria-pressed="${pressed ? "true" : "false"}"><span class="switch-track" aria-hidden="true"><span class="switch-thumb"></span></span>${esc(t("frame.senior", {}, lang))}</button>`;
 }
 
+const LOGO_SRC = esc(siteUrl("src/pcdc-logo.png"));
+
 // The client frame's top bar (spec section 7): the logo takes you home, then
 // the language, help, Save & exit while a draft is open, and sign out.
 export function clientHeader(state) {
   const lang = viewLang(state);
   const onDraft = state?.screen === "intake" && state?.savedCase?.stage === "draft";
-  return `<header class="client-bar"><button class="client-brand" data-action="open-applications" aria-label="${esc(t("frame.home", {}, lang))}"><img src="src/pcdc-logo.png" alt="PCDC" width="32" height="32"><span class="client-wordmark">ViTally<span class="brand-dot">.</span></span></button><div class="client-bar-actions">${languageSwitch(lang)}${when(
+  return `<header class="client-bar"><button class="client-brand" data-action="open-applications" aria-label="${esc(t("frame.home", {}, lang))}"><img src="${LOGO_SRC}" alt="PCDC" width="32" height="32"><span class="client-wordmark">ViTally<span class="brand-dot">.</span></span></button><div class="client-bar-actions">${languageSwitch(lang)}${when(
     onDraft,
     seniorSwitch(state?.draftAnswers?.form_version === "senior", lang),
   )}${button(
@@ -368,7 +371,7 @@ export function staffSidebar(
       ? `<div class="workspace-switch" role="group" aria-label="Workspace">${sideButton("office", "Office")}${sideButton("cases", "Cases")}</div>`
       : "";
   const links = `${home}${pool}${roster}${scheduleLink}${postUpdate}${settings}${notifications}`;
-  return `<div class="sidebar-brand"><img src="src/pcdc-logo.png" alt="PCDC" width="36" height="36"><span class="sidebar-wordmark">ViTally<span class="brand-dot">.</span></span></div>${switcher}${when(links, `<nav class="sidebar-nav" aria-label="Main navigation">${links}</nav>`)}<div class="sidebar-account"><div class="account-row">${icon("user")}<span>${accountRow}</span></div>${button(
+  return `<div class="sidebar-brand"><img src="${LOGO_SRC}" alt="PCDC" width="36" height="36"><span class="sidebar-wordmark">ViTally<span class="brand-dot">.</span></span></div>${switcher}${when(links, `<nav class="sidebar-nav" aria-label="Main navigation">${links}</nav>`)}<div class="sidebar-account"><div class="account-row">${icon("user")}<span>${accountRow}</span></div>${button(
     `${icon("help")} Need help?`,
     "open-help",
     "text",

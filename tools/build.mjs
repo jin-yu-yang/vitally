@@ -8,7 +8,7 @@
 // The public demo is served from the repository root as plain static files,
 // with no build step at request time (Ruling R33). So each library is bundled
 // ahead of time into a file that is committed like any other source file, and
-// `index.html` keeps its relative `./src/...` paths. Nothing of this project is
+// `app/index.html` keeps its relative `../src/...` paths. Nothing of this project is
 // bundled: each entry only re-exports library names, and the application
 // modules take injected objects instead of importing the libraries.
 //

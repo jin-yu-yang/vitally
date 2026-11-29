@@ -53,7 +53,7 @@ flowchart LR
   PostgREST --> PG
   PG -- "INSERT/UPDATE events" --> Realtime
   Realtime -- "row ids only" --> Store
-  Server["server.mjs or any static host"] -. "index.html, src/*, public-config.json" .-> Browser
+  Server["server.mjs or any static host"] -. "index.html, app/, signin/, landing/, src/*, public-config.json" .-> Browser
   Tools["tools/admin (migrate, roster)"] -. "privileged, guarded" .-> PG
 ```
 
@@ -65,7 +65,10 @@ transaction. The database is the back end.
 ## Repository map
 
 ```text
-index.html                 The only page. Loads src/app.mjs.
+index.html                 The landing page (static; its files are in landing/).
+landing/                   The landing page's CSS, script, generated text and images.
+app/index.html             The app's page. Loads ../src/app.mjs.
+signin/index.html          Sends the visitor on to /app/, keeping the query and hash.
 server.mjs                 Local static server + /public-config.json (not needed on a static host).
 src/
   app.mjs                  Bootstrap and DOM event wiring. No state, no HTML, no queries.

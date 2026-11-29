@@ -12,8 +12,23 @@ import { isLoopbackUrl } from "./src/loopback.mjs";
 // The allowlist is matched against the **raw** request path, before any dot
 // segment or percent escape is resolved. Normalising first and then checking
 // would let `/src/vendor/../app.mjs` slip through as a tidy path; refusing
-// anything that is not literally one of these shapes cannot.
-const PAGE = "/index.html";
+// anything that is not literally one of these shapes cannot. The pages and
+// the landing files are exact strings or anchored patterns of the same kind,
+// and the redirect below is built only from the matched literal path.
+const PAGES = new Map([
+  ["/", "index.html"],
+  ["/index.html", "index.html"],
+  ["/app/", "app/index.html"],
+  ["/app/index.html", "app/index.html"],
+  ["/signin/", "signin/index.html"],
+  ["/signin/index.html", "signin/index.html"],
+  ["/landing/landing.css", "landing/landing.css"],
+  ["/landing/landing.mjs", "landing/landing.mjs"],
+  ["/landing/text.mjs", "landing/text.mjs"],
+]);
+const LANDING_IMAGE = /^\/landing\/img\/[a-z-]+\.webp$/;
+// These two answer a missing trailing slash with a redirect.
+const SLASHLESS = new Set(["/app", "/signin"]);
 const ASSET = /^\/src\/[a-z-]+\.(?:mjs|css|svg|png)$/;
 const VENDOR = /^\/src\/vendor\/[a-z-]+\.mjs$/;
 // The forms the drafts are built on, by their exact names: the IRS 13614-C in
@@ -31,6 +46,7 @@ const TYPES = {
   ".mjs": "text/javascript; charset=utf-8",
   ".svg": "image/svg+xml",
   ".png": "image/png",
+  ".webp": "image/webp",
   ".pdf": "application/pdf",
 };
 const JSON_TYPE = "application/json; charset=utf-8";
@@ -84,16 +100,18 @@ export function demoToolsIgnored(env) {
 }
 
 const served = (requested) =>
-  requested === PAGE ||
+  PAGES.has(requested) ||
   requested === CONFIG ||
+  LANDING_IMAGE.test(requested) ||
   ASSET.test(requested) ||
   VENDOR.test(requested) ||
   FORMS.test(requested);
 
 export function createAppServer({ env = process.env, root = DEFAULT_ROOT } = {}) {
   return http.createServer(async (req, res) => {
-    const requested = req.url.split("?", 1)[0];
-    const file = requested === "/" ? PAGE : requested;
+    const [requested, ...rest] = req.url.split("?");
+    const query = rest.length ? `?${rest.join("?")}` : "";
+    const file = PAGES.get(requested) ?? requested;
     const head = req.method === "HEAD";
     const send = (status, type, body, headers = {}) => {
       res.writeHead(status, {
@@ -105,14 +123,23 @@ export function createAppServer({ env = process.env, root = DEFAULT_ROOT } = {})
       res.end(head || body === undefined ? undefined : body);
     };
     const notFound = () => send(404, "text/plain; charset=utf-8", "Not found");
-    if (!served(file)) return notFound();
+    if (!served(requested)) {
+      if (!SLASHLESS.has(requested)) return notFound();
+      if (!(req.method === "GET" || head))
+        return send(405, "text/plain; charset=utf-8", "Method not allowed", {
+          Allow: "GET, HEAD",
+        });
+      return send(301, "text/plain; charset=utf-8", undefined, {
+        Location: `${requested}/${query}`,
+      });
+    }
     // A refused method on a served path says so; on any other path it still
     // says only that there is nothing there.
     if (!(req.method === "GET" || head))
       return send(405, "text/plain; charset=utf-8", "Method not allowed", {
         Allow: "GET, HEAD",
       });
-    if (file === CONFIG)
+    if (requested === CONFIG)
       return send(200, JSON_TYPE, JSON.stringify(publicConfig(env)));
     try {
       const body = await readFile(path.join(root, file));
@@ -130,6 +157,6 @@ if (import.meta.filename === process.argv[1]) {
       "VITALLY_DEMO_TOOLS is ignored: the Supabase URL is not on this machine.",
     );
   createAppServer().listen(port, "127.0.0.1", () =>
-    console.log(`ViTally demo ready: http://127.0.0.1:${port}`),
+    console.log(`ViTally demo ready: http://127.0.0.1:${port} (landing page), /app/ (the app)`),
   );
 }

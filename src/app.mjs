@@ -1,4 +1,5 @@
 import { createAuth } from "./auth.mjs";
+import { siteUrl } from "./site-root.mjs";
 import { createStore } from "./supabase-store.mjs";
 import { createController } from "./controller.mjs";
 import { CASE_ACTIONS, ASSISTANCE_ACTIONS, SHADED_EDITOR, SHADED_UPLOAD, isStaffWindow } from "./contracts.mjs";
@@ -85,11 +86,11 @@ const root = document.querySelector("#app");
 // hold, the sweep, the quiet edit and the in-place notes (spec §2.4).
 const V2_FORMS = "#intake-v2-form, #add-case-v2-form";
 
-// Relative on purpose: the same files are served from a project subfolder on
-// GitHub Pages, where an absolute path would leave the site (Ruling R33/R34).
+// The path is resolved against the site root (src/site-root.mjs), so it works
+// from /app/ and from a project subfolder on GitHub Pages (Ruling R33/R34).
 async function readConfig() {
   try {
-    const response = await fetch("./public-config.json", { cache: "no-store" });
+    const response = await fetch(siteUrl("public-config.json"), { cache: "no-store" });
     if (!response.ok) return null;
     const config = await response.json();
     return config?.configured ? config : null;
@@ -1754,7 +1755,7 @@ if (!config) {
   }
 
   async function fetchBytes(url) {
-    const response = await fetch(url);
+    const response = await fetch(siteUrl(url));
     if (!response.ok) throw new Error(`${url}: ${response.status}`);
     return new Uint8Array(await response.arrayBuffer());
   }

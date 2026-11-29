@@ -16,7 +16,7 @@ hold permanent fictional rehearsal accounts for signing in by hand
 
 **Hosted test environment (Nov 17, 2026):** running for invited testers with fictional data. The
 hosted Supabase project has the migrations, the `accounts` Edge Function and its secrets, custom
-SMTP through Resend (sender `help@govitally.org`), Auth URLs set and public sign-up off; the front
+SMTP through Resend (sender `help@govitally.org`), Auth URLs set (Site URL still the old `https://govitally.org`; on merge day it is changed by hand to `https://govitally.org/app/` with matching Redirect URLs, and the `VITALLY_SITE_URL` secret to `https://govitally.org/signin/`, #218) and public sign-up off; the front
 end is served on the `govitally.org` domain with `/public-config.json` (#212). The current state
 is kept in [`docs/roadmap.md`](roadmap.md#deployment). Every test described below runs against the
 isolated local stack; none of it exercises the hosted project or real mail delivery.
@@ -53,9 +53,10 @@ npm start
 ```
 
 This runs `node --env-file-if-exists=.env.local server.mjs`, so the server starts whether or not
-`.env.local` exists. Open <http://127.0.0.1:4173>.
+`.env.local` exists. Open <http://127.0.0.1:4173/app/> (the root, <http://127.0.0.1:4173>, is the
+landing page).
 
-- **No `.env.local`, or an incomplete one:** the app fetches `./public-config.json`, reads
+- **No `.env.local`, or an incomplete one:** the app fetches `public-config.json` from the site root (`siteUrl()`), reads
   `{"configured": false}`, and renders the **setup-needed** screen ("ViTally is not configured
   yet") instead of a sign-in form. (The local server builds this file from `.env.local`; the
   committed `public-config.json` that GitHub Pages serves for the hosted test project is not read
@@ -71,13 +72,14 @@ This runs `node --env-file-if-exists=.env.local server.mjs`, so the server start
   Only these three values ever reach the browser, and only through `GET /public-config.json`,
   which returns `{"configured":true,"supabaseUrl":…,"supabasePublishableKey":…,
   "authResendCooldownSeconds":<positive integer, default 65>}` when both required values are set,
-  and `{"configured":false}` otherwise. It contains nothing else. The app fetches it **relatively**
-  (`./public-config.json`), so a static host can ship a plain file in that path instead of running
+  and `{"configured":false}` otherwise. It contains nothing else. The app fetches it from the site root
+  (`public-config.json` through `siteUrl()`, so it works from `/app/`), so a static host can ship a plain file in that path instead of running
   this server (relevant to Task 10D). Administrative keys, database URLs and SMTP credentials
   belong in `.env.test` / `.env.admin` (below) and are never served.
 
-  `server.mjs`'s allowlist serves only the page, `/src/<name>.(mjs|css|svg)`,
-  `/src/vendor/<name>.mjs`, and `/public-config.json`; everything else — including `.env.local`,
+  `server.mjs`'s allowlist serves only the three pages (`/`, `/app/`, `/signin/`), the landing
+  page's files under `/landing/`, `/src/<name>.(mjs|css|svg)`, `/src/vendor/<name>.mjs`, and
+  `/public-config.json`; everything else — including `.env.local`,
   `.env.test`, migrations, and this documentation — is 404.
 
   If port 4173 is taken (`lsof -nP -iTCP:4173 -sTCP:LISTEN` shows by what, often an older
@@ -137,7 +139,7 @@ stack never sends real mail: every code lands in its local mailbox (Mailpit), a 
 **Sign in (every time).**
 
 1. Start the app with `PATH="$VITALLY_NODE_BIN:$PATH" npm start` and open
-   <http://127.0.0.1:4173>.
+   <http://127.0.0.1:4173/app/>.
 2. Type `site-coordinator@example.org` and press **Send verification code**.
 3. Open <http://127.0.0.1:54324> in another tab, open the newest message, and copy the code.
 4. Paste it into **Verification code** and press **Verify and continue**. You are signed in as
@@ -1035,7 +1037,14 @@ Set this up in this order, and never in the reverse order:
    | Secret | Value |
    | --- | --- |
    | `RESEND_API_KEY` | The send-only key from step 2. Never commit it or paste it into a chat. |
-   | `VITALLY_SITE_URL` | `https://govitally.org` |
+   | `VITALLY_SITE_URL` | `https://govitally.org/signin/` |
+
+   Also on the hosted project, Supabase, Authentication, URL Configuration: Site URL
+   `https://govitally.org/app/`, with the Redirect URLs matching it.
+
+   On a local stack or in CI, `VITALLY_SITE_URL` stays `http://127.0.0.1:4173`. Invitations there
+   link to the landing page and never pass through `/signin/`. The path from a real invitation
+   through `/signin/` to `/app/` can be checked only on govitally.org.
 
    Do not set `VITALLY_MAIL_CATCHER_URL` on the hosted project. The function needs exactly one of
    the two senders.
@@ -1043,8 +1052,10 @@ Set this up in this order, and never in the reverse order:
    function ignores the new secrets, so setting them first leaves no gap. Redeploying first would
    make the new function refuse every request.
 5. **Check it once.** Invite one team-owned client address and one volunteer address. Each email
-   has no code, links to the site and shows an expiry, and the invitee can sign in on the first
-   try by asking for a code.
+   has no code, links to the sign-in page and shows an expiry, and the invitee can sign in on the first
+   try by asking for a code. The email's link has no trailing slash (`https://govitally.org/signin`,
+   because the function strips trailing slashes), so GitHub Pages first answers with a 301 to
+   `/signin/`, which then redirects on to `/app/`. That extra hop is expected.
 
 **The startup check.** A `VITALLY_SITE_URL` without `https://` (for example `govitally.org`) is
 refused the same way, as is a catcher URL that is not an http(s) address. If `RESEND_API_KEY` or `VITALLY_SITE_URL` is missing, or both
@@ -1102,11 +1113,19 @@ unverified direct connection.
 from anywhere else. Publication (Task 10D) happens only with the user's explicit authorization and
 destination choice — this document does not invent or assume one. The built app is already
 designed for static hosting with no build step (the committed vendor bundle, and
-`/public-config.json` fetched relatively so a static host can ship a plain JSON file at that path
+`/public-config.json` resolved against the folder above `src/`, so it also works under a sub-path and so a static host can ship a plain JSON file at that path
 instead of running `server.mjs`). The GitHub Pages copy of `main`, served at <https://govitally.org>, ships the committed
 [`public-config.json`](../public-config.json) for the hosted test project (#212), so it shows the
-sign-in form. A static copy without a configured file shows the same "ViTally is not configured
+landing page; the sign-in form is at `/app/`. A static copy without a configured file shows the same "ViTally is not configured
 yet" screen a fresh local checkout does.
+
+The site has three pages. `/` is the landing page (`index.html`, with its files under `landing/`).
+`/app/` is the app (`app/index.html`, which loads `src/app.mjs`). `/signin/` (`signin/index.html`)
+only sends the visitor on to `/app/`, keeping any query and hash. The landing page's Sign in links
+point at `/signin/`, and the invitation email links there too (as `/signin`, without the slash: Pages answers with a
+301 to `/signin/` first). `/app/` and `/signin/` carry
+`noindex`; the landing page does not. Invitations sent before this change, and old bookmarks to
+`govitally.org`, now reach the landing page, and the person needs one more click on Sign in.
 
 Pages serves `main`'s root, so a deployed copy publishes every committed file, not only the page
 and its bundle: the migrations, the admin tooling, the tests and these documents are all fetchable

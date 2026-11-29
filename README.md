@@ -12,7 +12,11 @@ CSE 416 Final Project Group
 By Cody, Hailey, Jinyu, Kelvin, Manqi
 
 **Try it:** [govitally.org](https://govitally.org) (test
-environment with fictional data; sign-in is by invitation only).
+environment with fictional data; sign-in is by invitation only). The front page explains what
+ViTally is, for clients, volunteers and PCDC (the static page in `index.html` and `landing/`;
+its 繁體 is generated with `npm run build:landing-text`). The app itself is at
+[govitally.org/app/](https://govitally.org/app/). Its Sign in links go to `/signin/`, which
+sends the visitor on to `/app/`.
 
 What is built and what comes next: **[docs/roadmap.md](docs/roadmap.md)**.
 
@@ -54,8 +58,9 @@ from `help@govitally.org`. How to deploy:
 npm start
 ```
 
-Open [http://127.0.0.1:4173](http://127.0.0.1:4173). Without `.env.local` it shows the
-setup-needed screen. To sign in, first create the local Supabase stack, `.env.local`,
+Open [http://127.0.0.1:4173](http://127.0.0.1:4173) for the landing page and
+[http://127.0.0.1:4173/app/](http://127.0.0.1:4173/app/) for the app. Without `.env.local` the app
+shows the setup-needed screen. To sign in, first create the local Supabase stack, `.env.local`,
 `.env.test` and the rehearsal accounts by following [`docs/setup.md`](docs/setup.md) (the stack
 runs from its own folder, never from the repo root). Then:
 

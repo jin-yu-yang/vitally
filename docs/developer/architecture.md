@@ -23,7 +23,7 @@ foundation for production too; see [key decisions](#key-decisions-and-trade-offs
 
 | Component | Where | Responsibility |
 | --- | --- | --- |
-| Browser app | `index.html`, `src/` | Screens, navigation, forms, live updates. Predicts permissions to hide buttons; decides nothing. |
+| Browser app | `app/index.html`, `src/` (and the static landing page, `index.html` and `landing/`) | Screens, navigation, forms, live updates. Predicts permissions to hide buttons; decides nothing. |
 | Supabase Auth (GoTrue) | Supabase | Email one-time-code sign-in. Accounts exist only for approved addresses. |
 | PostgREST | Supabase | Exposes tables (read-only for browsers) and the forty-five RPC functions over HTTP. |
 | PostgreSQL | Supabase | Schema, row-level security, and all workflow logic in `SECURITY DEFINER` functions. |

@@ -10,6 +10,7 @@ import { TEXT, SENTENCES } from "../src/client-text.mjs";
 import { toggleLabel } from "../src/sidebar-peek.mjs";
 import { isStaffWindow } from "../src/contracts.mjs";
 import { cleared } from "./support/clearance.mjs";
+import { siteUrl } from "../src/site-root.mjs";
 
 // Phase 0 of the redesign adds the frame without moving any screen into it,
 // so the one thing that must hold today is that a page without a sidebar is
@@ -46,7 +47,8 @@ test("every named icon draws its own shape rather than the fallback", () => {
 test("the staff sidebar carries the logo, the one screen that exists, and the account", () => {
   const alex = { id: "alex", name: "Alex", capabilities: ["prepare"] };
   const html = staffSidebar({ screen: "staff" }, alex, false);
-  assert.match(html, /<img src="src\/pcdc-logo\.png" alt="PCDC"/);
+  assert.match(html, /<img src="[^"]*\/src\/pcdc-logo\.png" alt="PCDC"/);
+  assert.ok(html.includes(`src="${siteUrl("src/pcdc-logo.png")}"`));
   assert.match(html, /data-action="open-board"[^>]*aria-current="page"[^>]*>[\s\S]*Work board/);
   assert.match(html, /Alex/);
   assert.match(html, /data-action="open-help"/);
@@ -164,7 +166,7 @@ test("the client top bar: logo home, language, help, save on intake, sign out", 
   const signedIn = { principal: { access: "applicant" }, screen: "applications" };
   const html = clientHeader(signedIn);
   assert.match(html, /<button class="client-brand" data-action="open-applications" aria-label="ViTally home">/);
-  assert.match(html, /<img src="src\/pcdc-logo\.png" alt="PCDC"/);
+  assert.match(html, /<img src="[^"]*\/src\/pcdc-logo\.png" alt="PCDC"/);
   assert.match(html, /data-action="open-help"/);
   assert.match(html, /data-action="sign-out"[^>]*>[\s\S]*Sign out/);
   assert.doesNotMatch(html, /data-action="save-exit"/, "Save & exit belongs to the intake only");
@@ -992,11 +994,21 @@ test("app.mjs: the switch, the saved language, other tabs, and the document's la
   );
 });
 
-test("index.html keeps lang=\"en\" and today's title, which frame.title repeats", () => {
-  const html = readFileSync(fileURLToPath(new URL("../index.html", import.meta.url)), "utf8");
+test("app/index.html keeps lang=\"en\" and today's title, which frame.title repeats", () => {
+  const html = readFileSync(fileURLToPath(new URL("../app/index.html", import.meta.url)), "utf8");
   assert.match(html, /<html lang="en">/);
+  assert.match(html, /<meta name="robots" content="noindex">/);
   const title = html.match(/<title>([^<]*)<\/title>/)[1];
   assert.equal(TEXT["frame.title"].en, title);
+});
+
+test("src/ fetches site files through siteUrl, never page-relative", () => {
+  const app = appSource();
+  assert.doesNotMatch(app, /fetch\(\s*["']\.\//);
+  assert.match(app, /fetch\(siteUrl\("public-config\.json"\)/);
+  assert.match(app, /fetch\(siteUrl\(url\)\)/);
+  const views = readFileSync(fileURLToPath(new URL("../src/views.mjs", import.meta.url)), "utf8");
+  assert.doesNotMatch(views, /src="src\//);
 });
 
 // Cleanup (version-2 save path): a Save that saved nothing for the open case
