@@ -283,6 +283,9 @@ const RELATED_KEYS = Object.freeze([
   ["rowId", "data-row-id"],
   // The Schedule (change add-volunteer-schedule): one volunteer may have two shifts.
   ["shiftId", "data-shift-id"],
+  // The workspace switch: Office and Cases share one action, and the hint's
+  // Switch to Cases shares it and the side with the sidebar's Cases button.
+  ["side", "data-side"],
 ]);
 
 const attributeValue = (value) =>

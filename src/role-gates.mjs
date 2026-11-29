@@ -36,6 +36,7 @@ export const WORKSPACE_ADMIN_DIALOGS = Object.freeze([
   "delete-update",
   "change-sidn",
   "start-season",
+  "export-season",
   "notifications",
   // The Schedule's shift drawer and Remove shift (change add-volunteer-schedule).
   "shift",
@@ -52,6 +53,8 @@ export const NO_CAPABILITY_DIALOGS = Object.freeze([
   "print",
   "withdraw",
   "leave-add-case",
+  // Ask-before-leaving-a-case-page change: unsent case input.
+  "leave-case",
 ]);
 
 // The signed-in person's own entry in `people`: what the clearance re-read

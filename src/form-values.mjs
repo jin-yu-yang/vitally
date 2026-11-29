@@ -111,3 +111,19 @@ export function groupsToOpen(groups, drafts) {
     draft !== null && draft !== undefined && draft !== "" && !(typeof draft === "object" && draft.value === "");
   return groups.flatMap((ids, index) => (ids.some((id) => held(drafts.get(id))) ? [index] : []));
 }
+
+/**
+ * Whether the case page's drafts hold input that leaving would lose. An entry
+ * counts when it differs from the field's saved value (blank when nothing is
+ * saved), and textDraft/checkDrafts already drop entries that match. So here
+ * any value except "", null or undefined counts, including `{ value: "" }`:
+ * that is a saved value the user emptied, which is a real unsaved change.
+ * groupsToOpen ignores `{ value: "" }` because an emptied box is no reason to
+ * open a group again.
+ */
+export function holdsUnsavedInput(drafts) {
+  for (const draft of drafts.values()) {
+    if (draft !== null && draft !== undefined && draft !== "") return true;
+  }
+  return false;
+}

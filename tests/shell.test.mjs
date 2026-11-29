@@ -2,6 +2,8 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
+import { runInNewContext } from "node:vm";
+import { createDraftOffer, draftLink } from "../src/draft-pdf.mjs";
 import { appShell, checkInStrip, staffSidebar, staffScreen, noAccessScreen, showsNoAccess, page, clientHeader, languageSwitch, dialog, DRAWERS } from "../src/views.mjs";
 import { icon, ICON_NAMES, describeFocus, focusSelectors } from "../src/ui.mjs";
 import { TEXT, SENTENCES } from "../src/client-text.mjs";
@@ -115,7 +117,9 @@ test("app.mjs makes the Exit Form for a staff window only, and records nothing",
   const app = read("../src/app.mjs");
   assert.match(app, /case "view-exit-form":/);
   const body = app.slice(app.indexOf("async function viewExitForm"), app.indexOf("// ---- leaving Add a case"));
-  assert.match(body, /if \(!isStaffWindow\(state\.principal\)\) return;/);
+  assert.match(body, /if \(!isStaffWindow\(state\.principal\) \|\| by !== signedInUserId\(\)\) return;/);
+  assert.match(body, /if \(by !== signedInUserId\(\) \|\| !isStaffWindow\(controller\.getState\(\)\.principal\)\) \{\s*if \(tab && !tab.closed\) tab.close\(\);\s*return;\s*\}/);
+  assert.match(body, /draftOffers\.offer\(\{ url, fileName: marks\.fileName, caseId: record\.id, userId: by, kind: "exit-form", reviewId \}\)/);
   assert.match(body, /spouseShown\(visible\)/);
   // What it prints follows the rule in src/exit-form-source.mjs (#173).
   assert.match(app, /exitFormSource\(record, review\)/);
@@ -418,13 +422,15 @@ test("app.mjs handles every version-2 action and no longer moves the form by ste
   assert.ok(built > 0);
   assert.ok(draft.indexOf("draftOffers.offer(") > built, "the link is offered after the build");
   const show = app.slice(app.indexOf("function showDraftLink("), app.indexOf("async function viewDraft("));
-  assert.match(show, /draftLink\(document, offer, t\("draft\.link", \{\}, screenLang\(\)\)\)/);
+  assert.match(show, /draftLink\(document, offer, offer\.kind === "exit-form"\s*\? "Exit Form ready: download PDF"\s*:\s*t\("draft\.link", \{\}, screenLang\(\)\)\)/);
+  assert.match(show, /root\.querySelector\("#draft-ready"\)/);
+  assert.match(show, /root\.querySelectorAll\("\[data-exit-form-ready\]"\)/);
+  assert.match(show, /ready\.dataset\.exitFormReady === String\(offer\.reviewId\)/);
   // The offer is its maker's: any other principal (or none) ends it before
   // anything is drawn, and only that user's offer is ever drawn.
-  assert.match(show, /const userId = signedInUserId\(\);\s*draftOffers\.follow\(userId\);\s*const ready = root\.querySelector\("#draft-ready"\);/);
+  assert.match(show, /const userId = signedInUserId\(\);\s*draftOffers\.follow\(userId\);\s*const offer = draftOffers\.current\(state\.savedCase\?\.id \?\? null, userId\);/);
   assert.match(show, /draftOffers\.current\(state\.savedCase\?\.id \?\? null, userId\)/);
   assert.match(draft, /draftOffers\.offer\(\{ url, fileName: fields\.fileName, caseId, userId \}\)/);
-  assert.match(show, /addEventListener\("click", \(\) => draftOffers\.drop\(\)\)/, "an opened link is not drawn again");
   // Showing the link comes before the render's focus restore, so a keyboard
   // user on it stays on it (it has an id: draft-pdf.mjs draftLink).
   const renderBody = app.slice(app.indexOf("function render(focus = false) {"), app.indexOf("function v2OnPage("));
@@ -727,6 +733,15 @@ test("the leave dialog asks before discarding the answers on Add a case", () => 
   assert.match(html, /<button type="button" class="btn text" data-action="close-dialog"[^>]*>Keep editing<\/button>/);
 });
 
+test("the leave dialog asks before discarding what was typed on a case", () => {
+  const html = dialog({ dialog: "leave-case", dialogContext: { to: "open-board" } });
+  assert.match(html, /<h2 id="modal-title">Leave without saving\?<\/h2>/);
+  assert.match(html, /<p>What you typed on this case is not saved yet\. If you leave now, it is lost\.<\/p>/);
+  assert.match(html, /<button type="button" class="btn primary full" data-action="confirm-leave-case"[^>]*>Leave and discard<\/button>/);
+  assert.match(html, /<button type="button" class="btn text" data-action="close-dialog"[^>]*>Keep editing<\/button>/);
+  assert.doesNotMatch(html, /Nothing has been sent to the office/);
+});
+
 test("app.mjs wires the version-2 Add a case", () => {
   const read = (file) => readFileSync(fileURLToPath(new URL(file, import.meta.url)), "utf8");
   const app = read("../src/app.mjs");
@@ -747,23 +762,25 @@ test("app.mjs wires the version-2 Add a case", () => {
     return app.slice(start, app.indexOf("\n      case ", start + 1));
   };
   for (const action of ["open-board", "open-cases", "open-add-case"]) {
-    assert.match(handler(action), new RegExp(`if \\(leaveAddCaseFirst\\("${action}", target\\)\\) break;`), action);
+    assert.match(handler(action), new RegExp(`if \\(leaveFirst\\("${action}", target\\)\\) break;`), action);
     assert.match(handler(action), new RegExp(`EXITS\\["${action}"\\]\\(\\)`), action);
   }
   // Each exit's body, which the confirm runs past the guard.
-  assert.match(app, /"open-board": \(\) => \{\s+formDrafts\.clear\(\);\s+controller\.navigate\("staff"\);/);
-  assert.match(app, /"open-cases": \(\) => \{\s+formDrafts\.clear\(\);\s+controller\.navigate\("office-cases"\);/);
-  assert.match(app, /"open-add-case": async \(\) => \{\s+formDrafts\.clear\(\);\s+await controller\.openAddCase\(\);/);
-  assert.match(handler("continue-add-case"), /controller\.openAddCase\(\{ caseId: target\.dataset\.caseId \}\)/);
+  const exits = read("../src/leave-exits.mjs");
+  assert.match(exits, /"open-board": \(\) => \{\s+formDrafts\.clear\(\);\s+controller\.navigate\("staff"\);/);
+  assert.match(exits, /"open-cases": \(\) => \{\s+formDrafts\.clear\(\);\s+controller\.navigate\("office-cases"\);/);
+  assert.match(exits, /"open-add-case": async \(\) => \{\s+formDrafts\.clear\(\);\s+await controller\.openAddCase\(\);/);
+  assert.match(exits, /"continue-add-case": async \(_side, caseId\) => \{\s+formDrafts\.clear\(\);\s+await controller\.openAddCase\(\{ caseId \}\);/);
+  assert.match(handler("continue-add-case"), /if \(leaveFirst\("continue-add-case", target\)\) break;\s+await EXITS\["continue-add-case"\]\(undefined, target\.dataset\.caseId\);/);
   // Pressing the pressed side does nothing: no leave dialog, no draft clear.
   const sw = handler("set-workspace-side");
-  assert.match(sw, /if \(target\.getAttribute\("aria-pressed"\) === "true"\) break;\s+if \(leaveAddCaseFirst\("set-workspace-side", target\)\) break;/);
+  assert.match(sw, /if \(target\.getAttribute\("aria-pressed"\) === "true"\) break;\s+if \(leaveFirst\("set-workspace-side", target\)\) break;/);
   assert.match(sw, /EXITS\["set-workspace-side"\]\(target\.dataset\.side\)/);
-  // The confirm hands the pressed side on to the exit.
-  assert.match(handler("confirm-leave-add-case"), /const side = state\.dialogContext\?\.side;[\s\S]*await exit\(side\);/);
+  // The confirm hands the pressed side and the case id on to the exit.
+  assert.match(handler("confirm-leave-add-case"), /const side = state\.dialogContext\?\.side;[\s\S]*await exit\(side, state\.dialogContext\?\.caseId\);/);
   const confirm = handler("confirm-leave-add-case");
   assert.match(confirm, /EXITS\[state\.dialogContext\?\.to\]/);
-  assert.match(app, /openDialog\("leave-add-case", \{ to: action, side: target\?\.dataset\?\.side \}, describeFocus\(target\)\)/);
+  assert.match(app, /openDialog\("leave-add-case", \{ to: action, side: target\?\.dataset\?\.side, caseId: target\?\.dataset\?\.caseId \}, describeFocus\(target\)\)/);
   // Both version-2 forms share the wiring; each control selector names its form.
   assert.match(app, /const V2_FORMS = "#intake-v2-form, #add-case-v2-form";/);
   assert.match(app, /const V2_CONTROLS = "#intake-v2-form \[data-control\]\[data-q\], #add-case-v2-form \[data-control\]\[data-q\]";/);
@@ -834,6 +851,8 @@ test("app.mjs applies the sidebar peek in place after every render and feeds it 
 // Toasts on staff-only paths stay English (spec 2026-10-05 §2: staff screens
 // are always English). Each is listed with the path that raises it.
 const STAFF_ONLY_TOASTS = Object.freeze([
+  // the Season export card: the ZIP was downloaded (staff only)
+  "Season exported",
   // submitCloseUnsigned: the season-end close
   "The unsigned cases were closed as Dismissed.",
   // fillAssistedIntake: the office's fill on Add a case
@@ -850,6 +869,8 @@ const STAFF_ONLY_TOASTS = Object.freeze([
 ]);
 
 const appSource = () => readFileSync(fileURLToPath(new URL("../src/app.mjs", import.meta.url)), "utf8");
+// The exits app.mjs builds with createExits (change ask-before-leaving-a-case-page).
+const exitsSource = () => readFileSync(fileURLToPath(new URL("../src/leave-exits.mjs", import.meta.url)), "utf8");
 
 // Each notify(…) call's argument, up to its matching parenthesis.
 function notifyArguments(source) {
@@ -1434,14 +1455,14 @@ test("an Edit button on the Roster is found again by its volunteer", () => {
 
 test("app.mjs opens the Roster and loads it, behind the Add a case guard", () => {
   const app = appSource();
-  const exits = app.slice(app.indexOf("const EXITS = Object.freeze({"), app.indexOf("function leaveAddCaseFirst("));
+  const exits = exitsSource();
   assert.match(
     exits,
     /"open-volunteers": \(\) => \{\s*formDrafts\.clear\(\);\s*controller\.navigate\("office-volunteers"\);\s*void controller\.loadVolunteers\(\);\s*\}/,
   );
   assert.match(
     app,
-    /case "open-volunteers":\s*if \(leaveAddCaseFirst\("open-volunteers", target\)\) break;\s*EXITS\["open-volunteers"\]\(\);/,
+    /case "open-volunteers":\s*if \(leaveFirst\("open-volunteers", target\)\) break;\s*EXITS\["open-volunteers"\]\(\);/,
   );
 });
 
@@ -1702,6 +1723,155 @@ test("strip: the stylesheet wraps it and gives its button 44 px", () => {
   assert.match(css, /\.check-in-strip \.btn\s*\{[^}]*min-height:\s*44px/);
 });
 
+function downloadOfferHarness() {
+  const app = readFileSync(new URL("../src/app.mjs", import.meta.url), "utf8");
+  const timers = [];
+  const revoked = [];
+  const setTimeout = (run, delay = 0) => timers.push({ run, delay });
+  let userId = "user-1";
+  const state = { savedCase: { id: "case-1" }, principal: { access: "staff" } };
+  const downloadReady = (reviewId) => ({
+    dataset: { exitFormReady: reviewId },
+    isConnected: true,
+    children: [],
+    getClientRects: () => [1],
+    replaceChildren(...children) { this.children = children; },
+    contains(child) { return this.children.includes(child); },
+  });
+  const draft = downloadReady();
+  const review = downloadReady("review-1");
+  const otherReview = downloadReady("review-2");
+  const document = {
+    createElement: () => {
+      const link = new EventTarget();
+      link.click = () => link.dispatchEvent(new Event("click", { cancelable: true }));
+      return link;
+    },
+    createTextNode: (text) => text,
+  };
+  const offers = createDraftOffer({
+    revoke: (url) => revoked.push(url),
+    onExpire: () => show(),
+    setTimer: setTimeout,
+  });
+  const { showDraftLink: show, viewExitForm } = runInNewContext(
+    app.slice(app.indexOf("function showDraftLink()"), app.indexOf("const isoToday")) +
+    app.slice(app.indexOf("async function viewExitForm("), app.indexOf("// ---- leaving Add a case")) +
+    "({ showDraftLink, viewExitForm })",
+    {
+      controller: { getState: () => state },
+      signedInUserId: () => userId,
+      draftOffers: offers,
+      root: { querySelector: () => draft, querySelectorAll: () => [review, otherReview] },
+      draftLink, document, setTimeout, isStaffWindow, t: () => "Draft ready", screenLang: () => "en",
+    },
+  );
+  return {
+    show, viewExitForm, timers, revoked, draft, review, otherReview, state,
+    signIn(id) { userId = id; show(); },
+    offer(url, kind = "exit-form") {
+      offers.keep(url);
+      offers.offer({
+        url, fileName: kind === "exit-form" ? "exit-form-1234.pdf" : "13614-C-draft-1234.pdf",
+        caseId: "case-1", userId, kind, reviewId: "review-1",
+      });
+      show();
+    },
+  };
+}
+
+test("a clicked Exit Form link stays attached for the native default action", () => {
+  const { offer, review, timers, revoked, show } = downloadOfferHarness();
+  offer("blob:first");
+  const [link] = review.children;
+  assert.equal(link.id, "exit-form-ready-link");
+  assert.equal(link.download, "exit-form-1234.pdf");
+  assert.equal(link.click(), true);
+  assert.equal(review.children[0], link, "keep the anchor until the click completes");
+  assert.deepEqual(revoked, []);
+  const cleanup = timers.find(({ delay }) => delay === 0);
+  assert.ok(cleanup, "clear the used link in a later task");
+  cleanup.run();
+  assert.deepEqual(review.children, []);
+  show();
+  assert.deepEqual(review.children, [], "a redraw cannot restore the used link");
+  assert.deepEqual(revoked, []);
+  timers.find(({ delay }) => delay === 60_000).run();
+  assert.deepEqual(revoked, ["blob:first"]);
+});
+
+test("old Exit Form click and expiry cleanup leave a regenerated link intact", () => {
+  const { offer, timers, revoked, review } = downloadOfferHarness();
+  offer("blob:old");
+  const [oldLink] = review.children;
+  oldLink.click();
+  offer("blob:new");
+  const [newLink] = review.children;
+  assert.equal(oldLink.click(), false, "a stale anchor cannot start a download");
+  assert.equal(review.children[0], newLink);
+  timers.find(({ delay }) => delay === 0)?.run();
+  assert.equal(review.children[0], newLink);
+  timers.find(({ delay }) => delay === 60_000).run();
+  assert.equal(review.children[0], newLink);
+  assert.equal(newLink.href, "blob:new");
+  assert.deepEqual(revoked, ["blob:old"]);
+});
+
+test("an Exit Form offer is confined to its user, case and review and expires", () => {
+  const { offer, review, otherReview, draft, state, signIn, show, timers, revoked } = downloadOfferHarness();
+  offer("blob:first");
+  assert.equal(review.children[0].href, "blob:first");
+  assert.deepEqual(otherReview.children, []);
+  assert.deepEqual(draft.children, []);
+  state.savedCase = { id: "case-2" };
+  show();
+  assert.deepEqual(review.children, []);
+  state.savedCase = { id: "case-1" };
+  show();
+  assert.equal(review.children[0].href, "blob:first");
+  signIn("user-2");
+  assert.deepEqual(review.children, []);
+  assert.deepEqual(revoked, ["blob:first"]);
+  signIn("user-1");
+  assert.deepEqual(review.children, []);
+  offer("blob:second");
+  timers.filter(({ delay }) => delay === 60_000).at(-1).run();
+  assert.deepEqual(review.children, []);
+  assert.deepEqual(revoked, ["blob:first", "blob:second"]);
+  offer("blob:third");
+  assert.equal(review.children[0].href, "blob:third");
+});
+
+test("an Exit Form offer is hidden when its user loses staff access", () => {
+  const { state, offer, show, review } = downloadOfferHarness();
+  offer("blob:first");
+  const [link] = review.children;
+  state.principal = { access: "client" };
+  show();
+  assert.deepEqual(review.children, []);
+  assert.equal(link.click(), false);
+});
+
+test("a client cannot generate an Exit Form", async () => {
+  const { state, viewExitForm } = downloadOfferHarness();
+  state.principal = { access: "client" };
+  state.savedCase = { id: "case-1", get reviews() { assert.fail("a client cannot access review data"); } };
+  await viewExitForm("review-1", "user-1");
+});
+
+test("a clicked Draft 13614-C link keeps its native action and clears on redraw", () => {
+  const { offer, draft, review, revoked, show } = downloadOfferHarness();
+  offer("blob:draft", "13614c");
+  assert.deepEqual(review.children, []);
+  const [link] = draft.children;
+  assert.equal(link.download, "13614-C-draft-1234.pdf");
+  assert.equal(link.click(), true);
+  assert.equal(draft.children[0], link);
+  show();
+  assert.deepEqual(draft.children, []);
+  assert.deepEqual(revoked, []);
+});
+
 test("phone: the setup screen and the check-in drawer have their own block up to 800 px, after the rules it overrides", () => {
   const css = readFileSync(fileURLToPath(new URL("../src/styles.css", import.meta.url)), "utf8");
   const start = css.indexOf("/* The setup screen and the check-in drawer on a phone (issue 147).");
@@ -1764,6 +1934,63 @@ test("issue 147: a wide Follow-ups card puts its actions at the right", () => {
   assert.ok(start > 0, "the wide-card block is there");
   const block = css.slice(start, css.indexOf("\n}\n", start));
   assert.match(block, /\.office-queue \.queue-table \.queue-action\s*\{[^}]*text-align:\s*right/);
+});
+
+test("app.mjs asks before leaving a case page with unsaved input", () => {
+  const app = appSource();
+  const handler = (action) => {
+    const start = app.indexOf(`case "${action}":`);
+    assert.ok(start >= 0, action);
+    return app.slice(start, app.indexOf("\n      case ", start + 1));
+  };
+  const guard = app.slice(app.indexOf("function leaveFirst("), app.indexOf("function closeLabelMenu("));
+  assert.match(guard, /screen === "office-add-case"/);
+  assert.match(guard, /screen === "staff-case"/);
+  assert.match(guard, /holdsUnsavedInput\(formDrafts\)/);
+  assert.match(guard, /openDialog\("leave-case", \{ to: action, side: target\?\.dataset\?\.side, caseId: target\?\.dataset\?\.caseId \}, describeFocus\(target\)\)/);
+  // Opening the case already open drops its drafts today, so it asks too:
+  // the guard has no same-case exception (design D6).
+  assert.doesNotMatch(guard, /savedCase\?\.id|selectedCaseId/);
+  for (const action of ["open-board", "open-cases", "open-my-profile", "open-volunteers", "open-post-update",
+    "open-season-settings", "open-schedule", "open-add-case", "set-workspace-side", "open-case", "continue-add-case"])
+    assert.match(handler(action), new RegExp(`if \\(leaveFirst\\("${action}", target\\)\\) break;`), action);
+  // The pressed side still does nothing: its check comes before the guard.
+  assert.match(handler("set-workspace-side"), /aria-pressed"\) === "true"\) break;\s+if \(leaveFirst\("set-workspace-side", target\)\) break;/);
+  const confirm = handler("confirm-leave-case");
+  assert.match(confirm, /EXITS\[state\.dialogContext\?\.to\] \?\? EXITS\["open-board"\]/);
+  assert.match(confirm, /closeDialog\(\);[\s\S]*await exit\(state\.dialogContext\?\.side, state\.dialogContext\?\.caseId\)|closeDialog\(\);[\s\S]*await exit\(side, caseId\)/);
+  // Leave and discard drops the case's drafts: every exit clears them first (design D6a).
+  // tests/leave-exits.test.mjs drives each exit; this pins the source shape.
+  const exits = exitsSource();
+  for (const action of ["open-board", "open-cases", "open-my-profile", "open-volunteers", "open-post-update",
+    "open-season-settings", "open-schedule", "open-add-case", "set-workspace-side", "open-case", "continue-add-case"])
+    assert.match(exits, new RegExp(`"${action}": (async )?\\([^)]*\\) => \\{\\s+formDrafts\\.clear\\(\\);`), action);
+  // app.mjs builds the table once; the drawer close is the only piece of the page it needs.
+  assert.match(app, /const EXITS = createExits\(\{\s+formDrafts,\s+controller,\s+closeOpenDialog: \(\) => \{\s+focusBeforeDialog = null;\s+controller\.closeDialog\(\);\s+\},\s+\}\);/);
+  assert.equal(app.includes("const EXITS = Object.freeze({"), false, "the exits live in src/leave-exits.mjs");
+  assert.doesNotMatch(handler("sign-out"), /leaveFirst/);
+  assert.equal(app.includes("leaveAddCaseFirst"), false);
+  // Keep editing on either leave dialog falls back to #main when the pressed
+  // control has gone, not to <body> (design D5).
+  const closeStart = app.indexOf("function closeDialog(fallbackFocusSelector)");
+  assert.ok(closeStart >= 0, "closeDialog is there");
+  const fallbackStart = app.indexOf("const fallback =", closeStart);
+  const fallbackEnd = app.indexOf("controller.closeDialog();", fallbackStart);
+  assert.ok(fallbackStart > closeStart && fallbackEnd > fallbackStart, "closeDialog's fallback is there");
+  const fallback = app.slice(fallbackStart, fallbackEnd);
+  assert.match(fallback, /\(dialog === "leave-case" \|\| dialog === "leave-add-case" \|\|[^?]*\?\s*"#main"/);
+});
+
+test("Keep editing can tell the Office side from the Cases side", () => {
+  const side = (value) => ({ id: "", name: "", tagName: "BUTTON", dataset: { action: "set-workspace-side", side: value } });
+  const cases = focusSelectors(describeFocus(side("cases")));
+  assert.ok(cases.some((s) => s.includes('data-action="set-workspace-side"') && s.includes('data-side="cases"')), cases.join(" | "));
+  assert.ok(!cases.some((s) => s === '[data-action="set-workspace-side"]'), "the bare action could land on Office");
+});
+
+test("Keep editing finds Switch to Cases by its id, not the sidebar's Cases", () => {
+  const hint = { id: "switch-to-cases", name: "", tagName: "BUTTON", dataset: { action: "set-workspace-side", side: "cases" } };
+  assert.equal(focusSelectors(describeFocus(hint))[0], '[id="switch-to-cases"]');
 });
 
 test("issue 147: on a phone a staff page's intro is compact and Back sits on the overline's row", () => {
