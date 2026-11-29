@@ -31,10 +31,10 @@
 
 ## 6. Browser and sign-in tests start at /app/
 
-- [ ] 6.1 The seven `page.goto(appOrigin)` calls go to `${appOrigin}/app/`: `tests/support/browser-fixture.mjs` (1), `tests/browser.mjs` (4), `tests/auth-browser.mjs` (2). `appOrigin` stays the origin for the CORS route and the forms fetch (design D8)
-- [ ] 6.2 Search `tests/` for any other place that opens the root as the app, and change it the same way
-- [ ] 6.3 The site-response guard (design D11): the fixture records every response from `appOrigin` with status ≥ 400 on every page and context the suites open (including the contexts `tests/browser.mjs` creates itself); a test can declare a URL it fails on purpose (the faked form-PDF 500); `tests/browser.mjs` and `tests/auth-browser.mjs` each end with a top-level test that fails listing the URLs if any was recorded
-- [ ] 6.4 A story step at `/app/` checks that the sidebar logo and the client bar logo loaded (`naturalWidth > 0`)
+- [x] 6.1 The seven `page.goto(appOrigin)` calls go to `${appOrigin}/app/`: `tests/support/browser-fixture.mjs` (1), `tests/browser.mjs` (4), `tests/auth-browser.mjs` (2). `appOrigin` stays the origin for the CORS route and the forms fetch (design D8)
+- [x] 6.2 Search `tests/` for any other place that opens the root as the app, and change it the same way
+- [x] 6.3 The site-response guard (design D11): the fixture records every response from `appOrigin` with status ≥ 400 on every page and context the suites open (including the contexts `tests/browser.mjs` creates itself); a test can declare a URL it fails on purpose (the faked form-PDF 500); `tests/browser.mjs` and `tests/auth-browser.mjs` each end with a top-level test that fails listing the URLs if any was recorded
+- [x] 6.4 A story step at `/app/` checks that the sidebar logo and the client bar logo loaded (`naturalWidth > 0`)
 
 ## 7. Docs
 
