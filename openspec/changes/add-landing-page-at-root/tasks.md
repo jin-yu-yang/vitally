@@ -9,7 +9,7 @@
 
 - [x] 2.1 `git mv index.html app/index.html`; its `./src/…` references become `../src/…` (design D2)
 - [x] 2.2 `tests/shell.test.mjs` reads `app/index.html` for the title and `lang`
-- [ ] 2.3 `app/index.html` carries `<meta name="robots" content="noindex">`; a unit test pins it, and pins that the root `index.html` has no `noindex` (design D10)
+- [x] 2.3 `app/index.html` carries `<meta name="robots" content="noindex">`; a unit test pins it, and pins that the root `index.html` has no `noindex` (design D10)
 
 ## 3. The landing page at the root
 
@@ -21,8 +21,8 @@
 
 ## 4. The /signin/ redirect
 
-- [ ] 4.1 Add `signin/index.html`: `<meta name="robots" content="noindex">`, `location.replace("../app/" + location.search + location.hash)` and a plain link to `../app/` reading "Continue to sign in · 继续登录 · 繼續登錄" for browsers that do not run it (design D4, D10)
-- [ ] 4.2 Unit test that the page replaces (not assigns) the location, keeps `location.search` and `location.hash`, says `noindex`, and has the fallback link with that text
+- [x] 4.1 Add `signin/index.html`: `<meta name="robots" content="noindex">`, `location.replace("../app/" + location.search + location.hash)` and a plain link to `../app/` reading "Continue to sign in · 继续登录 · 繼續登錄" for browsers that do not run it (design D4, D10)
+- [x] 4.2 Unit test that the page replaces (not assigns) the location, keeps `location.search` and `location.hash`, says `noindex`, and has the fallback link with that text
 
 ## 5. The local server
 
