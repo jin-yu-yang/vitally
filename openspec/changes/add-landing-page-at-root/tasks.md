@@ -1,14 +1,14 @@
 ## 1. Site files resolve against the site root
 
-- [ ] 1.1 Add `src/site-root.mjs` with a function that resolves a site path against `new URL("../", import.meta.url)`; an absolute URL passes through unchanged (design D3)
-- [ ] 1.2 Unit tests in `tests/site-root.test.mjs`: `"public-config.json"` and `"src/forms/f13614c-2025.pdf"` resolve to the repository root's files; an `https://` font URL is unchanged
-- [ ] 1.3 In `src/app.mjs`, fetch `public-config.json` and every `fetchBytes` URL through the helper; `FORM_FILES`, `FORM_14446_FILES` and `EXIT_FORM_FILE` stay as they are. A source-pinned assertion in `tests/shell.test.mjs` that no `fetch("./…")` is left in `src/app.mjs`
-- [ ] 1.4 In `src/views.mjs`, the PCDC logo (`:107` client bar, `:371` sidebar brand) takes its `src` from `siteUrl("src/pcdc-logo.png")`; no `<base>` element (design D3). Update the two logo assertions in `tests/shell.test.mjs` (`:49`, `:167`) to match the URL's ending, and assert no `src="src/` is left in `src/views.mjs`
+- [x] 1.1 Add `src/site-root.mjs` with a function that resolves a site path against `new URL("../", import.meta.url)`; an absolute URL passes through unchanged (design D3)
+- [x] 1.2 Unit tests in `tests/site-root.test.mjs`: `"public-config.json"` and `"src/forms/f13614c-2025.pdf"` resolve to the repository root's files; an `https://` font URL is unchanged
+- [x] 1.3 In `src/app.mjs`, fetch `public-config.json` and every `fetchBytes` URL through the helper; `FORM_FILES`, `FORM_14446_FILES` and `EXIT_FORM_FILE` stay as they are. A source-pinned assertion in `tests/shell.test.mjs` that no `fetch("./…")` is left in `src/app.mjs`
+- [x] 1.4 In `src/views.mjs`, the PCDC logo (`:107` client bar, `:371` sidebar brand) takes its `src` from `siteUrl("src/pcdc-logo.png")`; no `<base>` element (design D3). Update the two logo assertions in `tests/shell.test.mjs` (`:49`, `:167`) to match the URL's ending, and assert no `src="src/` is left in `src/views.mjs`
 
 ## 2. The app at /app/
 
-- [ ] 2.1 `git mv index.html app/index.html`; its `./src/…` references become `../src/…` (design D2)
-- [ ] 2.2 `tests/shell.test.mjs` reads `app/index.html` for the title and `lang`
+- [x] 2.1 `git mv index.html app/index.html`; its `./src/…` references become `../src/…` (design D2)
+- [x] 2.2 `tests/shell.test.mjs` reads `app/index.html` for the title and `lang`
 - [ ] 2.3 `app/index.html` carries `<meta name="robots" content="noindex">`; a unit test pins it, and pins that the root `index.html` has no `noindex` (design D10)
 
 ## 3. The landing page at the root
