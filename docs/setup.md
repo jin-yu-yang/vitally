@@ -56,7 +56,7 @@ This runs `node --env-file-if-exists=.env.local server.mjs`, so the server start
 `.env.local` exists. Open <http://127.0.0.1:4173/app/> (the root, <http://127.0.0.1:4173>, is the
 landing page).
 
-- **No `.env.local`, or an incomplete one:** the app fetches `./public-config.json`, reads
+- **No `.env.local`, or an incomplete one:** the app fetches `public-config.json` from the site root (`siteUrl()`), reads
   `{"configured": false}`, and renders the **setup-needed** screen ("ViTally is not configured
   yet") instead of a sign-in form. (The local server builds this file from `.env.local`; the
   committed `public-config.json` that GitHub Pages serves for the hosted test project is not read
@@ -72,8 +72,8 @@ landing page).
   Only these three values ever reach the browser, and only through `GET /public-config.json`,
   which returns `{"configured":true,"supabaseUrl":…,"supabasePublishableKey":…,
   "authResendCooldownSeconds":<positive integer, default 65>}` when both required values are set,
-  and `{"configured":false}` otherwise. It contains nothing else. The app fetches it **relatively**
-  (`./public-config.json`), so a static host can ship a plain file in that path instead of running
+  and `{"configured":false}` otherwise. It contains nothing else. The app fetches it from the site root
+  (`public-config.json` through `siteUrl()`, so it works from `/app/`), so a static host can ship a plain file in that path instead of running
   this server (relevant to Task 10D). Administrative keys, database URLs and SMTP credentials
   belong in `.env.test` / `.env.admin` (below) and are never served.
 
@@ -1111,7 +1111,7 @@ unverified direct connection.
 from anywhere else. Publication (Task 10D) happens only with the user's explicit authorization and
 destination choice — this document does not invent or assume one. The built app is already
 designed for static hosting with no build step (the committed vendor bundle, and
-`/public-config.json` fetched relatively so a static host can ship a plain JSON file at that path
+`/public-config.json` resolved against the folder above `src/`, so it also works under a sub-path and so a static host can ship a plain JSON file at that path
 instead of running `server.mjs`). The GitHub Pages copy of `main`, served at <https://govitally.org>, ships the committed
 [`public-config.json`](../public-config.json) for the hosted test project (#212), so it shows the
 sign-in form. A static copy without a configured file shows the same "ViTally is not configured

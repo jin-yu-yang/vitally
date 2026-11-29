@@ -38,7 +38,7 @@ same job.
 
 ### The public configuration contract
 
-The browser fetches `./public-config.json` at start-up. It is one of exactly three shapes:
+The browser fetches `public-config.json` from the site root (`siteUrl()`) at start-up. It is one of exactly three shapes:
 
 ```json
 {"configured": false}
