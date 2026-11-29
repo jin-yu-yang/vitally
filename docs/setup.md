@@ -16,7 +16,7 @@ hold permanent fictional rehearsal accounts for signing in by hand
 
 **Hosted test environment (Nov 17, 2026):** running for invited testers with fictional data. The
 hosted Supabase project has the migrations, the `accounts` Edge Function and its secrets, custom
-SMTP through Resend (sender `help@govitally.org`), Auth URLs set and public sign-up off; the front
+SMTP through Resend (sender `help@govitally.org`), Auth URLs set (Site URL `https://govitally.org/app/`) and public sign-up off; the front
 end is served on the `govitally.org` domain with `/public-config.json` (#212). The current state
 is kept in [`docs/roadmap.md`](roadmap.md#deployment). Every test described below runs against the
 isolated local stack; none of it exercises the hosted project or real mail delivery.
@@ -53,7 +53,8 @@ npm start
 ```
 
 This runs `node --env-file-if-exists=.env.local server.mjs`, so the server starts whether or not
-`.env.local` exists. Open <http://127.0.0.1:4173>.
+`.env.local` exists. Open <http://127.0.0.1:4173/app/> (the root, <http://127.0.0.1:4173>, is the
+landing page).
 
 - **No `.env.local`, or an incomplete one:** the app fetches `./public-config.json`, reads
   `{"configured": false}`, and renders the **setup-needed** screen ("ViTally is not configured
@@ -76,8 +77,9 @@ This runs `node --env-file-if-exists=.env.local server.mjs`, so the server start
   this server (relevant to Task 10D). Administrative keys, database URLs and SMTP credentials
   belong in `.env.test` / `.env.admin` (below) and are never served.
 
-  `server.mjs`'s allowlist serves only the page, `/src/<name>.(mjs|css|svg)`,
-  `/src/vendor/<name>.mjs`, and `/public-config.json`; everything else — including `.env.local`,
+  `server.mjs`'s allowlist serves only the three pages (`/`, `/app/`, `/signin/`), the landing
+  page's files under `/landing/`, `/src/<name>.(mjs|css|svg)`, `/src/vendor/<name>.mjs`, and
+  `/public-config.json`; everything else — including `.env.local`,
   `.env.test`, migrations, and this documentation — is 404.
 
   If port 4173 is taken (`lsof -nP -iTCP:4173 -sTCP:LISTEN` shows by what, often an older
@@ -137,7 +139,7 @@ stack never sends real mail: every code lands in its local mailbox (Mailpit), a 
 **Sign in (every time).**
 
 1. Start the app with `PATH="$VITALLY_NODE_BIN:$PATH" npm start` and open
-   <http://127.0.0.1:4173>.
+   <http://127.0.0.1:4173/app/>.
 2. Type `site-coordinator@example.org` and press **Send verification code**.
 3. Open <http://127.0.0.1:54324> in another tab, open the newest message, and copy the code.
 4. Paste it into **Verification code** and press **Verify and continue**. You are signed in as
@@ -1035,7 +1037,14 @@ Set this up in this order, and never in the reverse order:
    | Secret | Value |
    | --- | --- |
    | `RESEND_API_KEY` | The send-only key from step 2. Never commit it or paste it into a chat. |
-   | `VITALLY_SITE_URL` | `https://govitally.org` |
+   | `VITALLY_SITE_URL` | `https://govitally.org/signin/` |
+
+   Also on the hosted project, Supabase, Authentication, URL Configuration: Site URL
+   `https://govitally.org/app/`, with the Redirect URLs matching it.
+
+   On a local stack or in CI, `VITALLY_SITE_URL` stays `http://127.0.0.1:4173`. Invitations there
+   link to the landing page and never pass through `/signin/`. The path from a real invitation
+   through `/signin/` to `/app/` can be checked only on govitally.org.
 
    Do not set `VITALLY_MAIL_CATCHER_URL` on the hosted project. The function needs exactly one of
    the two senders.
@@ -1043,7 +1052,7 @@ Set this up in this order, and never in the reverse order:
    function ignores the new secrets, so setting them first leaves no gap. Redeploying first would
    make the new function refuse every request.
 5. **Check it once.** Invite one team-owned client address and one volunteer address. Each email
-   has no code, links to the site and shows an expiry, and the invitee can sign in on the first
+   has no code, links to the sign-in page and shows an expiry, and the invitee can sign in on the first
    try by asking for a code.
 
 **The startup check.** A `VITALLY_SITE_URL` without `https://` (for example `govitally.org`) is
@@ -1107,6 +1116,13 @@ instead of running `server.mjs`). The GitHub Pages copy of `main`, served at <ht
 [`public-config.json`](../public-config.json) for the hosted test project (#212), so it shows the
 sign-in form. A static copy without a configured file shows the same "ViTally is not configured
 yet" screen a fresh local checkout does.
+
+The site has three pages. `/` is the landing page (`index.html`, with its files under `landing/`).
+`/app/` is the app (`app/index.html`, which loads `src/app.mjs`). `/signin/` (`signin/index.html`)
+only sends the visitor on to `/app/`, keeping any query and hash. The landing page's Sign in links
+point at `/signin/`, and the invitation email links there too. `/app/` and `/signin/` carry
+`noindex`; the landing page does not. Invitations sent before this change, and old bookmarks to
+`govitally.org`, now reach the landing page, and the person needs one more click on Sign in.
 
 Pages serves `main`'s root, so a deployed copy publishes every committed file, not only the page
 and its bundle: the migrations, the admin tooling, the tests and these documents are all fetchable
