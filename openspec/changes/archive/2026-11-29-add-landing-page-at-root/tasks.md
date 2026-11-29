@@ -50,7 +50,7 @@
 
 ## 9. After the PR opens
 
-- [ ] 9.1 Close draft PR #310 with a comment pointing at this change's PR
+- [x] 9.1 Close draft PR #310 with a comment pointing at this change's PR (#311)
 
 ## 10. Merge day (manual, after the PR is merged by a teammate)
 
