@@ -502,11 +502,15 @@ The submit of each staff form below SHALL depend on the effective capability its
 - **THEN** the drawer's submit is replaced by "Your roles changed, so you can't send this any more."
 
 ### Requirement: Every dialog is classified by the capability it needs
-Every dialog SHALL be in exactly one category: an effective capability (`admin`, `followup`, `assist` or `review`), the roster-ceiling dialogs, or the dialogs that need no capability. The last are the client dialogs Help, Regenerate, Print and Withdraw, and Leave without saving, which calls no RPC. A dialog that needs no capability SHALL never be replaced.
+Every dialog SHALL be in exactly one category: an effective capability (`admin`, `followup`, `assist` or `review`), the roster-ceiling dialogs, or the dialogs that need no capability. The last are the client dialogs Help, Regenerate, Print and Withdraw, and the two Leave without saving dialogs (Add a case and a case page), which call no RPC. A dialog that needs no capability SHALL never be replaced.
 
 #### Scenario: Every dialog is classified
 - **WHEN** the dialog keys are listed
 - **THEN** each is in exactly one category, and a new key in none of them fails the check
+
+#### Scenario: Leaving a case page needs no capability
+- **WHEN** the dialog keys are listed
+- **THEN** the leave-a-case-page dialog is among the dialogs that need no capability
 
 ### Requirement: A person's capabilities mirror this season's roles while they have a sign-in
 `people.capabilities` SHALL equal the capabilities of the person's roles on their roster entry for the workspace's current season while the person has a sign-in (`user_id` set), and SHALL be empty otherwise. The database SHALL keep it so whoever writes `people` or `roster_entries`: a direct write of a different value SHALL be replaced by the mirror. Neither the roster command, workspace setup, account creation nor the site check SHALL choose a person's capabilities. A person with no current-season entry SHALL have none. Changes SHALL reach open staff windows through the existing `people` realtime messages, under the existing `people` read policy.

@@ -1855,6 +1855,7 @@ test("the hint names the first allowed work", () => {
     const overview = overviewOf(hintOf(record));
     assert.match(overview, new RegExp(`<p class="field-note" role="note">${line}</p>`), line);
     assert.match(overview, /data-action="set-workspace-side" data-side="cases"[^>]*>[^<]*Switch to Cases/, line);
+    assert.match(overview, /id="switch-to-cases"/, line);
     // First in the Overview, ahead of the origin panel.
     assert.ok(overview.indexOf(line) < overview.indexOf('id="origin-title"'), line);
   }

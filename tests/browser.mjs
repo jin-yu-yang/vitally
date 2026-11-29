@@ -3259,38 +3259,117 @@ async function runPermutation(t, roles) {
       evidence.story.shortPath = "claimed and approved with no correction round";
     });
 
-    await phase("the Exit Form opens from an approved review, and says so when it can't be made", async () => {
-      // Chrome only: Firefox may download a blob PDF instead of opening it.
-      let exitForm = `not run: the staff engine is ${roles.staff}, which may download the PDF instead of opening it`;
-      if (roles.staff === "chrome") {
-        // The class case: its review was approved a moment ago with a Federal
-        // amount. The seeded review_approved case's Exit Form records none
-        // (tools/admin/seed-values.mjs), so it has no amount to print.
-        const sample = { id: classCase.id, reference: classReference };
-        const before = await caseById(fixture, sample.id);
-        const expected = await one(
-          fixture,
-          "select c.season,c.client_number,c.answers->>'tp_first_name' first_name,c.answers->>'tp_last_name' last_name,c.answers->>'sp_first_name' sp_first_name,c.answers->>'sp_last_name' sp_last_name,q.exit_form from public.cases c join public.reviewer_questionnaires q on q.case_id=c.id where c.id=$1",
-          [sample.id],
-        );
-        const wrongFont = { on: false };
-        const fontRoutes = [];
+    await phase("staff preview, download and regenerate the Exit Form without changing the case", async () => {
+      const sample = { id: classCase.id, reference: classReference };
+      const before = await caseById(fixture, sample.id);
+      const expected = await one(
+        fixture,
+        `select c.season,c.client_number,c.answers->>'tp_first_name' first_name,c.answers->>'tp_last_name' last_name,
+                c.answers->>'sp_first_name' sp_first_name,c.answers->>'sp_last_name' sp_last_name,q.exit_form,q.review_id,
+                (select r.id from public.reviews r where r.case_id=c.id and r.status='corrections_requested') earlier_review_id
+         from public.cases c join public.reviewer_questionnaires q on q.case_id=c.id where c.id=$1`,
+        [sample.id],
+      );
+      const filename = `exit-form-${expected.client_number}.pdf`;
+      const exitForm = { engine: roles.staff };
+      const office = roleWins.siteCoordinator.page;
+      const reviewer = roleWins.reviewer.page;
+      const fontRoutes = [];
+      const wrongFont = { on: false };
+      const buttonSelector = '[data-action="view-exit-form"]';
+      const linkSelector = "#exit-form-ready-link";
+      const errorSelector = '.notice.error:has-text("The Exit Form could not be made")';
+
+      const pressBlocked = async (page) => {
+        await waitForQuiet(page);
+        const button = page.locator(`#case-panel-overview ${buttonSelector}[data-review="${expected.review_id}"]`);
+        await button.click({ timeout: CLICK_MS });
+        const ready = button.locator("..").locator(`[data-exit-form-ready="${expected.review_id}"]`);
+        const link = ready.locator(linkSelector);
+        await link.waitFor({ state: "visible", timeout: ARRIVAL_MS });
+        assert.match(await ready.innerText(), /Available for 60 seconds; press Download Exit Form again if it expires/);
+        assert.equal(await page.locator('#case-tab-overview[aria-selected="true"]').count(), 1, "the fallback left Overview");
+        assert.equal(await page.locator(errorSelector).count(), 0, "a blocked tab showed the Exit Form error");
+        const url = await link.getAttribute("href");
+        assert.match(url, /^blob:/);
+        assert.equal(await link.getAttribute("download"), filename);
+        return { link, url };
+      };
+
+      const downloadExitForm = async (page, link) => {
+        const [download] = await Promise.all([
+          page.waitForEvent("download", { timeout: ARRIVAL_MS }),
+          link.click({ timeout: CLICK_MS }),
+        ]);
+        assert.equal(download.suggestedFilename(), filename);
+        const bytes = await readFile(await download.path());
+        assert.equal(bytes.subarray(0, 5).toString("latin1"), "%PDF-");
+        assert.equal((await PDFDocument.load(bytes)).getPageCount(), 1);
+        await link.waitFor({ state: "detached", timeout: ARRIVAL_MS });
+        const after = await caseById(fixture, sample.id);
+        assert.equal(after.stage, before.stage, "downloading the Exit Form moved the case");
+        assert.equal(after.revision, before.revision, "downloading the Exit Form changed the case");
+      };
+
+      const withBlockedPopup = async (page, check) => {
+        await page.evaluate(() => {
+          const open = window.open;
+          const revoke = URL.revokeObjectURL;
+          const observed = { opens: 0, revoked: [], restore: () => {
+            window.open = open;
+            URL.revokeObjectURL = revoke;
+          } };
+          window.__vitallyExitForm = observed;
+          window.open = () => { observed.opens++; return null; };
+          URL.revokeObjectURL = (url) => { revoke.call(URL, url); observed.revoked.push(url); };
+        });
         try {
-          // The fonts come from the packages npm installed, never the internet.
-          for (const [url, file] of Object.entries(DRAFT_FONT_FIXTURES)) {
-            const bytes = await readFile(path.join(ROOT, file.path));
-            const handler = (route) =>
-              route.fulfill({
-                status: 200,
-                headers: { "content-type": "font/ttf", "access-control-allow-origin": "*" },
-                body: wrongFont.on ? Buffer.from("not the pinned font") : bytes,
-              });
-            // Both windows this phase presses in: the Reviewer's and the Site Coordinator's.
-            for (const page of [roleWins.reviewer.page, roleWins.siteCoordinator.page]) {
-              await page.route(url, handler);
-              fontRoutes.push([page, url, handler]);
-            }
+          await check();
+        } finally {
+          await page.evaluate(() => {
+            window.__vitallyExitForm.restore();
+            delete window.__vitallyExitForm;
+          }).catch(() => {});
+        }
+      };
+
+      // A real review ID with a button inserted into the current screen.
+      const tryUnavailableReview = async (page, reviewId) => {
+        await page.evaluate((id) => {
+          const button = document.createElement("button");
+          button.type = "button";
+          button.dataset.action = "view-exit-form";
+          button.dataset.review = id;
+          document.querySelector("#main").append(button);
+          try {
+            button.click();
+          } finally {
+            button.remove();
           }
+        }, reviewId);
+        assert.equal(await page.evaluate(() => window.__vitallyExitForm.opens), 0, "an unavailable review tried to open a PDF");
+        assert.equal(await page.locator(linkSelector).count(), 0);
+      };
+
+      const volunteerWin = await openWindow(staffEngine);
+      try {
+        // The fonts come from the packages npm installed, never the internet.
+        for (const [url, file] of Object.entries(DRAFT_FONT_FIXTURES)) {
+          const bytes = await readFile(path.join(ROOT, file.path));
+          const handler = (route) =>
+            route.fulfill({
+              status: 200,
+              headers: { "content-type": "font/ttf", "access-control-allow-origin": "*" },
+              body: wrongFont.on ? Buffer.from("not the pinned font") : bytes,
+            });
+          for (const page of [reviewer, office, volunteerWin.page]) {
+            await page.route(url, handler);
+            fontRoutes.push([page, url, handler]);
+          }
+        }
+
+        // Firefox may download a blob PDF instead of showing it in the new tab.
+        if (roles.staff === "chrome") {
           const press = async () => {
             await revealCaseControl(staff, '[data-action="view-exit-form"]');
             await waitForQuiet(staff);
@@ -3348,6 +3427,7 @@ async function runPermutation(t, roles) {
             "The Exit Form could not be made. Try again.",
             ARRIVAL_MS,
           );
+          assert.equal(await failed.title(), "Exit Form");
           await failed.close();
           wrongFont.on = false;
           const retried = staff.waitForEvent("popup", { timeout: ARRIVAL_MS }).catch(() => null);
@@ -3360,8 +3440,9 @@ async function runPermutation(t, roles) {
             assert.equal((await draftBytes(again)).subarray(0, 5).toString("latin1"), "%PDF-", "Try again did not make the Exit Form");
             await again.close();
           } else {
-            // Attached, not visible: the link lives in the Intake answers tab (#122).
-            await staff.locator("#draft-ready-link").waitFor({ state: "attached", timeout: ARRIVAL_MS });
+            const link = staff.locator(linkSelector);
+            await link.waitFor({ state: "visible", timeout: ARRIVAL_MS });
+            await downloadExitForm(staff, link);
           }
           await waitFor(
             staff,
@@ -3371,48 +3452,96 @@ async function runPermutation(t, roles) {
             ARRIVAL_MS,
           );
 
-          // A blocked tab. Known problem, #122: this records what happens, not
-          // what we want. The link is drawn in the Intake answers tab, so the
-          // office, pressing the button on Overview, sees nothing and no error.
-          await staff.evaluate(() => {
-            window.__vitallyOpen = window.open;
-            window.open = () => null;
-          });
-          await openCaseTab(staff, "overview");
-          await waitForQuiet(staff);
-          await staff.locator('[data-action="view-exit-form"]').first().click({ timeout: CLICK_MS });
-          await waitFor(staff, "the Exit Form link", () => Boolean(document.querySelector("#case-panel-intake #draft-ready a")), undefined, ARRIVAL_MS);
-          const link = staff.locator("#case-panel-intake #draft-ready a");
-          assert.equal(
-            await staff.locator('.notice.error:has-text("The Exit Form could not be made")').count(),
-            0,
-            "a blocked tab showed the Exit Form error",
-          );
-          assert.equal(await link.isVisible(), false, "the blocked-tab link is visible from Overview");
-          await openCaseTab(staff, "intake");
-          assert.equal(await link.isVisible(), true, "the blocked-tab link is not on the Intake answers tab");
-          const blocked = await link.evaluate((a) => ({ download: a.download, blob: a.href.startsWith("blob:") }));
-          await staff.evaluate(() => {
-            window.open = window.__vitallyOpen;
-          });
-          assert.deepEqual(blocked, { download: `exit-form-${expected.client_number}.pdf`, blob: true });
-
-          // Nothing is kept: the case did not move.
-          const after = await caseById(fixture, sample.id);
-          assert.equal(after.stage, before.stage, "making the Exit Form moved the case");
-          assert.equal(after.revision, before.revision, "making the Exit Form changed the case");
-          await openBoard(staff, OFFICE_BOARD_HEADING);
-          exitForm = {
+          exitForm.preview = {
             opened: "one page with the season, client number, name, amount and a date",
             failure: "tab and error notice said so; Try again " + (again ? "opened a new tab" : "offered the link"),
-            blocked: `${blocked.download}, a link only on the Intake answers tab (#122)`,
           };
-        } finally {
-          await staff.evaluate(() => { if (window.__vitallyOpen) window.open = window.__vitallyOpen; }).catch(() => {});
-          for (const [page, url, handler] of fontRoutes) await page.unroute(url, handler).catch(() => {});
         }
+
+        await use("siteCoordinator", sample.reference);
+        await openCaseTab(office, "overview");
+        assert.ok(expected.earlier_review_id, "this case has no earlier review attempt");
+        assert.equal(await office.locator(`${buttonSelector}[data-review="${expected.earlier_review_id}"]`).count(), 0);
+
+        await withBlockedPopup(office, async () => {
+          await tryUnavailableReview(office, expected.earlier_review_id);
+          const offered = await pressBlocked(office);
+          await downloadExitForm(office, offered.link);
+
+          const expiring = await pressBlocked(office);
+          const offeredAt = Date.now();
+          const other = seeded.review_approved;
+          await clickAction(office, "open-cases");
+          await waitForText(office, "Case pool", RENDER_MS);
+          await openCaseByReference(office, other.reference);
+          await openCaseTab(office, "overview");
+          await office.locator(`#case-panel-overview ${buttonSelector}`).waitFor({ state: "visible", timeout: ARRIVAL_MS });
+          assert.equal(await office.locator(linkSelector).count(), 0, "another case displayed the offer");
+          await openBoard(office, OFFICE_BOARD_HEADING);
+          await openCaseByReference(office, sample.reference);
+          await openCaseTab(office, "overview");
+          assert.equal(await expiring.link.getAttribute("href"), expiring.url, "the offer was lost when returning to its case");
+
+          // Wait for the production timer and verify that it revokes the address
+          // as well as withdrawing the unused offer.
+          await waitFor(
+            office,
+            "the unused Exit Form address to be revoked",
+            (url) => window.__vitallyExitForm.revoked.includes(url),
+            expiring.url,
+            65_000,
+          );
+          assert.ok(Date.now() - offeredAt >= 55_000, "the Exit Form address expired before its advertised lifetime");
+          await expiring.link.waitFor({ state: "detached", timeout: ARRIVAL_MS });
+          const regenerated = await pressBlocked(office);
+          assert.notEqual(regenerated.url, expiring.url);
+          await downloadExitForm(office, regenerated.link);
+        });
+
+        const volunteerAccount = await fixture.database.staff({
+          key: "exit_form_volunteer",
+          name: "Riley Cruz",
+          capabilities: ["prepare"],
+        });
+        const volunteer = volunteerWin.page;
+        await loginTestUser({
+          page: volunteer,
+          actor: { key: "exit_form_volunteer", email: volunteerAccount.email, userId: volunteerAccount.userId },
+          fixture,
+          heading: WORK_BOARD_HEADING,
+        });
+        await openCaseByReference(volunteer, sample.reference);
+        await openCaseTab(volunteer, "overview");
+        const contactCard = volunteer.locator("#case-panel-intake .contact-card");
+        assert.ok((await contactCard.textContent()).includes(CONTACT_NOT_SHOWN), "the volunteer sees contact details");
+        assert.equal(await contactCard.locator(".phone-full").count(), 0);
+        assert.doesNotMatch(await volunteer.locator("#app").textContent(), SAMPLE_PHONE, "the unassigned volunteer saw a full phone number");
+        await withBlockedPopup(volunteer, async () => {
+          const offered = await pressBlocked(volunteer);
+          await downloadExitForm(volunteer, offered.link);
+          const abandoned = await pressBlocked(volunteer);
+          await clickAction(volunteer, "sign-out");
+          await waitForText(volunteer, "Sign in with your email", RENDER_MS);
+          assert.equal(await volunteer.locator(linkSelector).count(), 0, "the offer outlived the originating user");
+          assert.equal(await volunteer.evaluate((url) => window.__vitallyExitForm.revoked.includes(url), abandoned.url), true);
+        });
+
+        assert.equal(await client.locator(buttonSelector).count(), 0, "the client was offered an Exit Form");
+        await withBlockedPopup(client, () => tryUnavailableReview(client, expected.review_id));
+
+        const after = await caseById(fixture, sample.id);
+        assert.equal(after.stage, before.stage, "making the Exit Form moved the case");
+        assert.equal(after.revision, before.revision, "making the Exit Form changed the case");
+        exitForm.downloaded = filename;
+        exitForm.expiration = "expired address revoked and a fresh PDF downloaded";
+        exitForm.unassignedVolunteer = "downloaded without contact details; sign-out revoked the outstanding offer";
+        exitForm.isolation = "older review and client action opened nothing; another case had no offer";
+        await openBoard(office, OFFICE_BOARD_HEADING);
+        evidence.story.exitForm = exitForm;
+      } finally {
+        for (const [page, url, handler] of fontRoutes) await page.unroute(url, handler).catch(() => {});
+        await volunteerWin.context.close();
       }
-      evidence.story.exitForm = exitForm;
     });
 
     let loopKit = null;
@@ -12015,7 +12144,7 @@ test(
       //    hint is gone, and Cases is pressed and remembered for this user.
       await waitForQuiet(page);
       await page
-        .locator('#main [data-action="set-workspace-side"][data-side="cases"]')
+        .locator('#switch-to-cases')
         .click({ timeout: CLICK_MS });
       await waitFor(
         page,
@@ -12098,6 +12227,206 @@ test(
       step("8 intaker");
     } finally {
       t.diagnostic(`workspace-switch steps ${JSON.stringify(marks)}`);
+      await fixture.close();
+    }
+  },
+);
+
+// Ask before leaving a case page (change ask-before-leaving-a-case-page, #283)
+// has its own test, outside the story and its time limit. Chrome only, on a
+// fixture of its own. Mara, an Admin and a Reviewer, opens a Pending review
+// case from All cases and types half a contact note. The Office / Cases
+// switch, a sidebar link and Switch to Cases each ask "Leave without saving?";
+// Keep editing keeps the note and puts the keyboard back on the pressed
+// control; Leave and discard switches and drops the note. With nothing typed,
+// My profile opens without asking. Fictional people only.
+test(
+  "a case page asks before dropping a half-typed note",
+  { timeout: 300_000 },
+  async (t) => {
+    const fixture = await createBrowserFixture();
+    const db = fixture.database;
+    const LEAVE_TITLE = "Leave without saving?";
+    const NOTE = '[id="field-contact-new-note"]';
+    const KEEP = '.modal [data-action="close-dialog"]';
+    const marks = [];
+    const started = Date.now();
+    const step = (name) => marks.push(`${name} ${Date.now() - started}ms`);
+    // The switch's group: the sidebar <aside> is also labelled "Workspace",
+    // so the group is named by its role as well.
+    const SWITCH = '[role="group"][aria-label="Workspace"]';
+    const sideButton = (page, side) =>
+      page.locator(`${SWITCH} [data-action="set-workspace-side"][data-side="${side}"]`);
+    const pressedSides = (page) =>
+      page.evaluate(
+        (group) =>
+          Object.fromEntries(
+            [...document.querySelectorAll(`${group} [data-action="set-workspace-side"]`)].map((node) => [
+              node.dataset.side,
+              node.getAttribute("aria-pressed"),
+            ]),
+          ),
+        SWITCH,
+      );
+    // The dialog is open with its title.
+    const leaveAsked = (page) =>
+      waitFor(
+        page,
+        "the Leave without saving dialog",
+        (title) => document.querySelector(".modal #modal-title")?.textContent.trim() === title,
+        LEAVE_TITLE,
+        RENDER_MS,
+      );
+    // Keep editing (the dialog's text button, not its close cross, which
+    // shares the action), then the dialog is gone.
+    const keepEditing = async (page) => {
+      await page.locator(KEEP).filter({ hasText: "Keep editing" }).first().click({ timeout: CLICK_MS });
+      await page.locator(".modal").waitFor({ state: "detached", timeout: RENDER_MS });
+    };
+    // What holds the keyboard: its action, side and id, and where it sits.
+    const focused = (page) =>
+      page.evaluate((group) => {
+        const node = document.activeElement;
+        return {
+          action: node?.getAttribute("data-action") ?? null,
+          side: node?.getAttribute("data-side") ?? null,
+          id: node?.id || null,
+          inSwitch: Boolean(node?.closest(group)),
+          inSidebar: Boolean(node?.closest("#app-sidebar")),
+        };
+      }, SWITCH);
+    try {
+      // Setup: Mara (Admin and Reviewer) and a case the fixture's Preparer
+      // handed to review: Pending review, no reviewer.
+      const mara = await db.staff({
+        key: "leave_case_page",
+        name: "Mara Quill",
+        capabilities: ["admin", "followup", "prepare", "review"],
+      });
+      const caseId = await db.preparedCase();
+      const { reference, stage, preparer_id: preparerId } = await caseById(fixture, caseId);
+      assert.equal(stage, "review_ready", "the case Mara opens");
+      assert.notEqual(preparerId, mara.personId, "Mara prepared the case");
+
+      const engine = await fixture.launch("chrome");
+      const win = await engine.newPage({ viewport: DESKTOP });
+      const page = win.page;
+      await guardToast(page);
+      await loginTestUser({
+        page,
+        actor: { key: "leave_case_page", email: mara.email, userId: mara.userId },
+        fixture,
+        heading: OFFICE_BOARD_HEADING,
+      });
+      await watchAlerts(page);
+      await sideButton(page, "office").waitFor({ timeout: RENDER_MS });
+
+      await clickAction(page, "open-cases");
+      await page
+        .locator("button.board-reference")
+        .filter({ hasText: reference })
+        .first()
+        .waitFor({ timeout: ARRIVAL_MS });
+      await openCaseByReference(page, reference);
+      step("0 case open");
+
+      // 1. Half a note on the Contacts tab, then Cases: the dialog asks.
+      await openCaseTab(page, "contacts");
+      await waitForQuiet(page);
+      const note = page.locator(NOTE);
+      await note.click({ timeout: CLICK_MS });
+      await note.pressSequentially(HALF_CONTACT_NOTE, { timeout: CLICK_MS });
+      await waitForQuiet(page);
+      await sideButton(page, "cases").click({ timeout: CLICK_MS });
+      await leaveAsked(page);
+      step("1 asked on the switch");
+
+      // 2. Keep editing: no dialog, still Office, the note kept, and the
+      //    keyboard on the Cases button.
+      await keepEditing(page);
+      assert.equal(await page.locator(".modal").count(), 0, "the dialog after Keep editing");
+      assert.deepEqual(await pressedSides(page), { office: "true", cases: "false" }, "the sides after Keep editing");
+      assert.equal(await page.locator(NOTE).inputValue(), HALF_CONTACT_NOTE, "the note after Keep editing");
+      assert.deepEqual(
+        await focused(page),
+        { action: "set-workspace-side", side: "cases", id: null, inSwitch: true, inSidebar: true },
+        "the keyboard after Keep editing on the switch",
+      );
+      step("2 kept on the switch");
+
+      // 3. The sidebar's Follow-ups asks too; Keep editing goes back to it.
+      await waitForQuiet(page);
+      await page.locator('#app-sidebar [data-action="open-board"]').first().click({ timeout: CLICK_MS });
+      await leaveAsked(page);
+      await keepEditing(page);
+      assert.deepEqual(
+        await focused(page),
+        { action: "open-board", side: null, id: null, inSwitch: false, inSidebar: true },
+        "the keyboard after Keep editing on Follow-ups",
+      );
+      assert.equal(await page.locator(NOTE).inputValue(), HALF_CONTACT_NOTE, "the note after Follow-ups");
+      step("3 kept on Follow-ups");
+
+      // 4. Switch to Cases on the Overview tab asks; Keep editing goes back
+      //    to it; pressed again, Leave and discard switches to Cases.
+      await openCaseTab(page, "overview");
+      await waitForQuiet(page);
+      await page.locator("#switch-to-cases").click({ timeout: CLICK_MS });
+      await leaveAsked(page);
+      await keepEditing(page);
+      assert.equal(
+        await page.evaluate(() => document.activeElement?.id ?? null),
+        "switch-to-cases",
+        "the keyboard after Keep editing on Switch to Cases",
+      );
+      await waitForQuiet(page);
+      await page.locator("#switch-to-cases").click({ timeout: CLICK_MS });
+      await leaveAsked(page);
+      await page.locator('.modal [data-action="confirm-leave-case"]').click({ timeout: CLICK_MS });
+      await waitFor(
+        page,
+        "Claim review on the case page in Cases",
+        () => Boolean(document.querySelector('[data-case-action="CLAIM_REVIEW"]')),
+        undefined,
+        RENDER_MS,
+      );
+      assert.deepEqual(await pressedSides(page), { office: "false", cases: "true" }, "the sides after Leave and discard");
+      assert.equal(await page.locator(".modal").count(), 0, "the dialog after Leave and discard");
+      step("4 left and discarded");
+
+      // 4a. Office again, with nothing typed: no dialog, the office case page,
+      //     and an empty note box, since Leave and discard dropped the half
+      //     note (design D6a). Then Cases again, also without asking.
+      await waitForQuiet(page);
+      await sideButton(page, "office").click({ timeout: CLICK_MS });
+      await page.locator("#origin-title").waitFor({ timeout: RENDER_MS });
+      assert.deepEqual(await pressedSides(page), { office: "true", cases: "false" }, "the sides after Office");
+      assert.equal(await page.locator(".modal").count(), 0, "a dialog on Office with nothing typed");
+      await openCaseTab(page, "contacts");
+      assert.equal(await page.locator(NOTE).inputValue(), "", "the note after Leave and discard");
+      await waitForQuiet(page);
+      await sideButton(page, "cases").click({ timeout: CLICK_MS });
+      await waitFor(
+        page,
+        "Claim review on the case page in Cases again",
+        () => Boolean(document.querySelector('[data-case-action="CLAIM_REVIEW"]')),
+        undefined,
+        RENDER_MS,
+      );
+      assert.deepEqual(await pressedSides(page), { office: "false", cases: "true" }, "the sides after Cases again");
+      assert.equal(await page.locator(".modal").count(), 0, "a dialog on Cases with nothing typed");
+      step("4a empty note");
+
+      // 5. My profile from the volunteer case page, nothing typed: it opens
+      //    and no dialog appeared.
+      await clickAction(page, "open-my-profile");
+      await page.getByRole("heading", { name: "My profile", exact: true }).first().waitFor({ timeout: ARRIVAL_MS });
+      assert.equal(await page.locator(".modal").count(), 0, "a dialog on My profile with nothing typed");
+      step("5 my profile");
+
+      assert.deepEqual(win.pageErrors, [], "Mara's window threw in the page");
+    } finally {
+      t.diagnostic(`leave-case-page steps ${JSON.stringify(marks)}`);
       await fixture.close();
     }
   },

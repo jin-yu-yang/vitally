@@ -330,7 +330,9 @@ test("app.mjs handles every Season settings action", () => {
   const app = readFileSync(new URL("../src/app.mjs", import.meta.url), "utf8");
   for (const action of ["open-season-settings", "open-change-sidn", "open-start-season", "add-site-coordinator", "remove-site-coordinator"])
     assert.match(app, new RegExp(`case "${action}"`), action);
-  assert.match(app, /"open-season-settings": \(\) => \{[\s\S]{0,120}controller\.navigate\("office-settings"\);[\s\S]{0,60}controller\.loadSeasonSettings\(\)/);
+  // The exit itself lives in the exits table (change ask-before-leaving-a-case-page).
+  const exits = readFileSync(new URL("../src/leave-exits.mjs", import.meta.url), "utf8");
+  assert.match(exits, /"open-season-settings": \(\) => \{[\s\S]{0,120}controller\.navigate\("office-settings"\);[\s\S]{0,60}controller\.loadSeasonSettings\(\)/);
   assert.match(app, /form\.id === "season-settings-form"/);
   assert.match(app, /form\.id === "sidn-form"/);
   assert.match(app, /form\.id === "start-season-form"/);
