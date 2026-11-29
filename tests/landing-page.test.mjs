@@ -1,6 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
+import vm from "node:vm";
 import { renderText, withHant, TEXT_FILE } from "../tools/build-landing-text.mjs";
 import TEXT from "../landing/text.mjs";
 
@@ -77,4 +78,22 @@ test("the page loads its own files from landing/", () => {
 test("the language choice is the app's own setting", () => {
   assert.match(script, /from "\.\.\/src\/language\.mjs"/);
   assert.doesNotMatch(script, /localStorage\.(get|set)Item/);
+});
+
+test("the root page is indexable", () => {
+  assert.doesNotMatch(html, /<meta name="robots"[^>]*noindex/);
+});
+
+test("/signin/ replaces itself with /app/, keeping the query and hash", async () => {
+  const signin = await readFile(new URL("../signin/index.html", import.meta.url), "utf8");
+  assert.match(signin, /<html lang="en">/);
+  assert.match(signin, /<title>[^<]+<\/title>/);
+  assert.match(signin, /<meta name="robots" content="noindex">/);
+  assert.ok(signin.includes('<a href="../app/">Continue to sign in · 继续登录 · 繼續登錄</a>'));
+  assert.match(signin, /location\.replace\(\s*["']\.\.\/app\/["']\s*\+\s*location\.search\s*\+\s*location\.hash\s*\)/);
+  assert.doesNotMatch(signin, /location\.(assign|href)/);
+  const body = signin.match(/<script>([\s\S]*?)<\/script>/)[1];
+  const location = { search: "?from=invite", hash: "#top", replace(url) { this.to = url; } };
+  vm.runInNewContext(body, { location });
+  assert.equal(location.to, "../app/?from=invite#top");
 });
