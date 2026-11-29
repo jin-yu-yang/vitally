@@ -137,7 +137,7 @@ handed to PCDC later.
 
 - **Done (Nov 17):** Supabase project with custom SMTP (Resend, sender `ViTally <help@govitally.org>`);
   the `govitally.org` domain at Cloudflare, with `help@govitally.org` forwarded; migrations on the
-  hosted database; the `accounts` Edge Function and its secrets; Auth Site URL / Redirect URLs (the Site URL is now `https://govitally.org/app/`, #218), a
+  hosted database; the `accounts` Edge Function and its secrets; Auth Site URL / Redirect URLs (still the old `https://govitally.org`; changed by hand on merge day to `https://govitally.org/app/`, with the `VITALLY_SITE_URL` secret `https://govitally.org/signin/`, #218), a
   raised email rate limit and public sign-up off; the front end on the custom domain with
   [`public-config.json`](../public-config.json); the tester roster and the site's SIDN.
 - **Ongoing:** redeploy migrations and the front end as features land on `main`. The seed never

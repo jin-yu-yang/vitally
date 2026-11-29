@@ -97,3 +97,16 @@ test("/signin/ replaces itself with /app/, keeping the query and hash", async ()
   vm.runInNewContext(body, { location });
   assert.equal(location.to, "../app/?from=invite#top");
 });
+
+test("the root page, /app/ and /signin/ carry the same inline icon", async () => {
+  const hrefs = [];
+  for (const file of ["../index.html", "../app/index.html", "../signin/index.html"]) {
+    const page = await readFile(new URL(file, import.meta.url), "utf8");
+    const tag = page.match(/<link\s[^>]*rel="icon"[^>]*>/s);
+    assert.ok(tag, `${file} has no rel="icon" link`);
+    hrefs.push(tag[0].match(/href="([^"]*)"/)[1]);
+  }
+  assert.ok(hrefs[0].startsWith("data:"));
+  assert.equal(hrefs[1], hrefs[0]);
+  assert.equal(hrefs[2], hrefs[0]);
+});

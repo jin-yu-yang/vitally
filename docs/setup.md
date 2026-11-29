@@ -16,7 +16,7 @@ hold permanent fictional rehearsal accounts for signing in by hand
 
 **Hosted test environment (Nov 17, 2026):** running for invited testers with fictional data. The
 hosted Supabase project has the migrations, the `accounts` Edge Function and its secrets, custom
-SMTP through Resend (sender `help@govitally.org`), Auth URLs set (Site URL `https://govitally.org/app/`) and public sign-up off; the front
+SMTP through Resend (sender `help@govitally.org`), Auth URLs set (Site URL still the old `https://govitally.org`; on merge day it is changed by hand to `https://govitally.org/app/` with matching Redirect URLs, and the `VITALLY_SITE_URL` secret to `https://govitally.org/signin/`, #218) and public sign-up off; the front
 end is served on the `govitally.org` domain with `/public-config.json` (#212). The current state
 is kept in [`docs/roadmap.md`](roadmap.md#deployment). Every test described below runs against the
 isolated local stack; none of it exercises the hosted project or real mail delivery.
@@ -1053,7 +1053,9 @@ Set this up in this order, and never in the reverse order:
    make the new function refuse every request.
 5. **Check it once.** Invite one team-owned client address and one volunteer address. Each email
    has no code, links to the sign-in page and shows an expiry, and the invitee can sign in on the first
-   try by asking for a code.
+   try by asking for a code. The email's link has no trailing slash (`https://govitally.org/signin`,
+   because the function strips trailing slashes), so GitHub Pages first answers with a 301 to
+   `/signin/`, which then redirects on to `/app/`. That extra hop is expected.
 
 **The startup check.** A `VITALLY_SITE_URL` without `https://` (for example `govitally.org`) is
 refused the same way, as is a catcher URL that is not an http(s) address. If `RESEND_API_KEY` or `VITALLY_SITE_URL` is missing, or both
@@ -1114,13 +1116,14 @@ designed for static hosting with no build step (the committed vendor bundle, and
 `/public-config.json` resolved against the folder above `src/`, so it also works under a sub-path and so a static host can ship a plain JSON file at that path
 instead of running `server.mjs`). The GitHub Pages copy of `main`, served at <https://govitally.org>, ships the committed
 [`public-config.json`](../public-config.json) for the hosted test project (#212), so it shows the
-sign-in form. A static copy without a configured file shows the same "ViTally is not configured
+landing page; the sign-in form is at `/app/`. A static copy without a configured file shows the same "ViTally is not configured
 yet" screen a fresh local checkout does.
 
 The site has three pages. `/` is the landing page (`index.html`, with its files under `landing/`).
 `/app/` is the app (`app/index.html`, which loads `src/app.mjs`). `/signin/` (`signin/index.html`)
 only sends the visitor on to `/app/`, keeping any query and hash. The landing page's Sign in links
-point at `/signin/`, and the invitation email links there too. `/app/` and `/signin/` carry
+point at `/signin/`, and the invitation email links there too (as `/signin`, without the slash: Pages answers with a
+301 to `/signin/` first). `/app/` and `/signin/` carry
 `noindex`; the landing page does not. Invitations sent before this change, and old bookmarks to
 `govitally.org`, now reach the landing page, and the person needs one more click on Sign in.
 

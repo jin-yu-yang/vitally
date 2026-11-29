@@ -1129,7 +1129,7 @@ async function runPermutation(t, roles) {
         assert.equal(await readSignedInAs(page), ROLE_NAMES[role], `the ${role} window is signed in as someone else`);
       }
       // The PCDC logo loads at /app/ in the staff sidebar and the client bar
-      // (design D8): the app reaches it at the site root, not beside its page.
+      // (design D11): the app reaches it at the site root, not beside its page.
       const logoLoaded = async (page, selector, where) => {
         await waitFor(
           page,

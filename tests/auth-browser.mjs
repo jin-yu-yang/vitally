@@ -899,6 +899,28 @@ async function runEngineGate(t, engineName) {
           },
         );
 
+      await t.test(
+        "/signin/ sends the visitor on to /app/ and Back does not return to it",
+        async () => {
+          const signin = await engine.newPage();
+          try {
+            await signin.page.goto(`${fixture.appOrigin}/signin/?from=invite#top`);
+            await signin.page.waitForURL(
+              `${fixture.appOrigin}/app/?from=invite#top`,
+              { timeout: COUNTDOWN_TICK_TIMEOUT_MS },
+            );
+            await signin.page.goBack();
+            assert.ok(
+              !new URL(signin.page.url(), "about:blank").pathname.startsWith("/signin/") ||
+                signin.page.url() === "about:blank",
+              `Back landed on ${signin.page.url()}`,
+            );
+          } finally {
+            await signin.context.close();
+          }
+        },
+      );
+
       assert.deepEqual(main.pageErrors, []);
       assert.deepEqual(main.errors, []);
     } finally {
