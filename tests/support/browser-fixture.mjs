@@ -6,6 +6,7 @@ import { NEUTRAL_SEND_MESSAGE } from "../../src/auth.mjs";
 import { isLoopbackUrl } from "../../src/loopback.mjs";
 import { assertTestTarget } from "../../tools/admin/test-target.mjs";
 import { createDatabaseFixture } from "./database-fixture.mjs";
+import { recordSiteResponse } from "./site-watch.mjs";
 
 // The shared browser harness: one guarded test target, one in-process
 // application server, one database fixture of confirmed synthetic users, and
@@ -403,18 +404,9 @@ export async function createBrowserFixture() {
   // those are excused, and only for this fixture's contexts.
   const expectedSiteFailures = new Set();
   const watchSite = (context) => {
-    context.on("response", (response) => {
-      const url = response.url();
-      const status = response.status();
-      if (status < 400 || expectedSiteFailures.has(url)) return;
-      let origin = null;
-      try {
-        origin = new URL(url).origin;
-      } catch {
-        return;
-      }
-      if (origin === appOrigin) siteFailures.push({ url, status });
-    });
+    context.on("response", (response) =>
+      recordSiteResponse(response, { appOrigin, expected: expectedSiteFailures, sink: siteFailures }),
+    );
   };
 
   const fixture = {

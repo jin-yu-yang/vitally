@@ -1142,6 +1142,11 @@ async function runPermutation(t, roles) {
           await page.locator(selector).evaluate((img) => img.complete && img.naturalWidth > 0),
           `the logo in ${where} did not load`,
         );
+        assert.equal(
+          await page.locator(selector).evaluate((img) => new URL(img.currentSrc).pathname),
+          "/src/pcdc-logo.png",
+          `the logo in ${where} came from somewhere other than the site root`,
+        );
       };
       await logoLoaded(roleWins[ROLES[0]].page, ".sidebar-brand img", `the ${ROLES[0]} window's sidebar`);
       await logoLoaded(client, ".client-brand img", "the client bar");
