@@ -904,16 +904,17 @@ async function runEngineGate(t, engineName) {
         async () => {
           const signin = await engine.newPage();
           try {
-            await signin.page.goto(`${fixture.appOrigin}/signin/?from=invite#top`);
+            await signin.page.goto(`${fixture.appOrigin}/signin/?from=invite#top`, {
+              waitUntil: "commit",
+            });
             await signin.page.waitForURL(
               `${fixture.appOrigin}/app/?from=invite#top`,
               { timeout: COUNTDOWN_TICK_TIMEOUT_MS },
             );
             await signin.page.goBack();
             assert.ok(
-              !new URL(signin.page.url(), "about:blank").pathname.startsWith("/signin/") ||
-                signin.page.url() === "about:blank",
-              `Back landed on ${signin.page.url()}`,
+              !signin.page.url().includes("/signin/"),
+              `Back landed on ${signin.page.url()}, which is under /signin/`,
             );
           } finally {
             await signin.context.close();
