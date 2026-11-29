@@ -2,10 +2,10 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 import { renderText, withHant, TEXT_FILE } from "../tools/build-landing-text.mjs";
-import TEXT from "../about/text.mjs";
+import TEXT from "../landing/text.mjs";
 
-const html = await readFile(new URL("../about/index.html", import.meta.url), "utf8");
-const script = await readFile(new URL("../about/landing.mjs", import.meta.url), "utf8");
+const html = await readFile(new URL("../index.html", import.meta.url), "utf8");
+const script = await readFile(new URL("../landing/landing.mjs", import.meta.url), "utf8");
 
 const decode = (s) => s.replaceAll("&amp;", "&").replaceAll("&quot;", '"').replaceAll("&lt;", "<").replaceAll("&gt;", ">");
 
@@ -24,10 +24,10 @@ function pageKeys() {
 test("every string on the landing page has 简体 and 繁體, and nothing else is kept", () => {
   const keys = pageKeys();
   for (const key of keys) {
-    assert.ok(Object.hasOwn(TEXT, key), `about/text.mjs has no entry for ${JSON.stringify(key)}`);
+    assert.ok(Object.hasOwn(TEXT, key), `landing/text.mjs has no entry for ${JSON.stringify(key)}`);
     assert.ok(TEXT[key]["zh-Hans"] && TEXT[key]["zh-Hant"], `${JSON.stringify(key)} lacks a translation`);
   }
-  for (const key of Object.keys(TEXT)) assert.ok(keys.has(key), `about/text.mjs keeps an unused entry: ${JSON.stringify(key)}`);
+  for (const key of Object.keys(TEXT)) assert.ok(keys.has(key), `landing/text.mjs keeps an unused entry: ${JSON.stringify(key)}`);
 });
 
 test("data-copy elements hold plain text only, so the language switch can't drop markup", () => {
@@ -48,10 +48,30 @@ test("the landing page keeps the app's words for the five client steps", () => {
   assert.deepEqual(labels.map((label) => TEXT[label]["zh-Hans"]), ["登记", "准备", "审核", "签名", "递交"]);
 });
 
-test("Sign in opens the app on the same site", () => {
+test("Sign in opens the sign-in page on the same site", () => {
   const signIns = [...html.matchAll(/<a data-copy href="([^"]*)" class="button">Sign in<\/a>/g)].map(([, href]) => href);
-  assert.ok(signIns.length >= 2);
-  for (const href of signIns) assert.equal(href, "/");
+  assert.equal(signIns.length, 3);
+  for (const href of signIns) assert.equal(href, "/signin/");
+});
+
+test("no link on the landing page points at the app's page", () => {
+  assert.doesNotMatch(html, /href="(\/|\/app\/|\.\/app\/)"/);
+});
+
+test("the landing page reads no session", () => {
+  for (const source of [html, script]) {
+    assert.doesNotMatch(source, /supabase/i);
+    assert.doesNotMatch(source, /sb-/);
+    assert.doesNotMatch(source, /location\.(replace|assign)|location\.href\s*=/);
+  }
+});
+
+test("the page loads its own files from landing/", () => {
+  assert.match(html, /href="\.\/landing\/landing\.css"/);
+  assert.match(html, /src="\.\/landing\/landing\.mjs"/);
+  const images = [...html.matchAll(/src="([^"]*\.webp)"/g)].map(([, src]) => src);
+  assert.ok(images.length > 0);
+  for (const src of images) assert.ok(src.startsWith("landing/img/"), `${src} is not under landing/img/`);
 });
 
 test("the language choice is the app's own setting", () => {

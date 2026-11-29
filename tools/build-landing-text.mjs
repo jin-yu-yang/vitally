@@ -1,4 +1,4 @@
-// npm run build:landing-text — fills about/text.mjs's 繁體 from its 简体, the same way
+// npm run build:landing-text — fills landing/text.mjs's 繁體 from its 简体, the same way
 // npm run build:hant does for the app (OpenCC cn → tw, character forms only, plus
 // tools/hant-overrides.mjs), so the landing page and the app use the same words.
 // `-- --check` only compares. tests/landing-page.test.mjs runs the same comparison.
@@ -7,7 +7,7 @@ import { pathToFileURL } from "node:url";
 import * as OpenCC from "opencc-js";
 import OVERRIDES from "./hant-overrides.mjs";
 
-export const TEXT_FILE = new URL("../about/text.mjs", import.meta.url);
+export const TEXT_FILE = new URL("../landing/text.mjs", import.meta.url);
 
 const converter = OpenCC.Converter({ from: "cn", to: "tw" });
 
@@ -32,7 +32,7 @@ export function withHant(text) {
 export function renderText(text) {
   const lines = Object.entries(text).map(([key, value]) => `  ${JSON.stringify(key)}: ${JSON.stringify(value)},`);
   return `// Landing page text, keyed by the English on the page (data-copy, data-alt, data-label).
-// Edit the English in about/index.html and the 简体 here; 繁體 is generated:
+// Edit the English in index.html and the 简体 here; 繁體 is generated:
 // run npm run build:landing-text afterwards.
 export default Object.freeze({
 ${lines.join("\n")}
@@ -45,7 +45,7 @@ async function main() {
   const text = renderText(withHant(current));
   if (process.argv.includes("--check")) {
     if ((await readFile(TEXT_FILE, "utf8")) !== text) {
-      console.error("about/text.mjs is out of date: run npm run build:landing-text");
+      console.error("landing/text.mjs is out of date: run npm run build:landing-text");
       process.exit(1);
     }
     return;

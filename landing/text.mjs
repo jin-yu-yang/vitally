@@ -1,5 +1,5 @@
 // Landing page text, keyed by the English on the page (data-copy, data-alt, data-label).
-// Edit the English in about/index.html and the 简体 here; 繁體 is generated:
+// Edit the English in index.html and the 简体 here; 繁體 is generated:
 // run npm run build:landing-text afterwards.
 export default Object.freeze({
   "Skip to content": {"zh-Hans":"跳到主要内容","zh-Hant":"跳到主要內容"},
@@ -75,8 +75,6 @@ export default Object.freeze({
   "Eligibility and volunteering": {"zh-Hans":"资格与志愿服务","zh-Hant":"資格與志願服務"},
   "How do I know if I qualify for PCDC VITA?": {"zh-Hans":"怎么知道我是否符合 PCDC VITA 的资格？","zh-Hant":"怎麼知道我是否符合 PCDC VITA 的資格？"},
   "Check the eligibility information on the PCDC VITA page. If you want remote service, complete the screening form linked there. PCDC can confirm whether it can help with your return.": {"zh-Hans":"请查看 PCDC VITA 页面上的资格说明。如果希望使用远程服务，请填写该页面链接的资格筛查表。PCDC 会确认能否协助您报税。","zh-Hant":"請查看 PCDC VITA 頁面上的資格說明。如果希望使用遠程服務，請填寫該頁面鏈接的資格篩查表。PCDC 會確認能否協助您報稅。"},
-  "Which tax returns can PCDC VITA help me file?": {"zh-Hans":"PCDC VITA 可以协助递交哪些报税表？","zh-Hant":"PCDC VITA 可以協助遞交哪些報稅表？"},
-  "PCDC VITA can help with federal income tax returns, state returns for Pennsylvania (PA), New Jersey (NJ), and Delaware (DE), and city returns for Philadelphia only. Contact PCDC about your specific filing situation.": {"zh-Hans":"PCDC VITA 可以协助联邦所得税报税表、宾夕法尼亚州（PA）、新泽西州（NJ）和特拉华州（DE）的州税报税表，以及费城的市税报税表（市税仅限费城）。具体情况请向 PCDC 确认。","zh-Hant":"PCDC VITA 可以協助聯邦所得稅報稅表、賓夕法尼亞州（PA）、新澤西州（NJ）和特拉華州（DE）的州稅報稅表，以及費城的市稅報稅表（市稅僅限費城）。具體情況請向 PCDC 確認。"},
   "How do I become a PCDC VITA volunteer?": {"zh-Hans":"如何成为 PCDC VITA 志愿者？","zh-Hant":"如何成為 PCDC VITA 志願者？"},
   "Contact the PCDC VITA team to ask about volunteer opportunities, training, and how to get started.": {"zh-Hans":"联系 PCDC VITA 团队，了解志愿服务机会、培训和报名方式。","zh-Hant":"聯繫 PCDC VITA 團隊，瞭解志願服務機會、培訓和報名方式。"},
   "Email the PCDC VITA team": {"zh-Hans":"发电子邮件联系 PCDC VITA 团队","zh-Hant":"發電子郵件聯繫 PCDC VITA 團隊"},
