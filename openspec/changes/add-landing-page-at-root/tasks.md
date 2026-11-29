@@ -45,8 +45,8 @@
 
 ## 8. Checks
 
-- [ ] 8.1 `npm test` (including the landing, site-root, shell and server tests), `npm run build:hant -- --check` and `npx openspec validate --all` pass locally
-- [ ] 8.2 Push the branch and run CI on it: `checks`, `sign-in` and both `story` legs pass; link the run in `verify.md` and the PR, and review the story's screenshots from its artifacts (no local Docker: the CI run stands in for the local sign-in and story runs)
+- [x] 8.1 `npm test` (including the landing, site-root, shell and server tests), `npm run build:hant -- --check` and `npx openspec validate --all` pass locally
+- [x] 8.2 Push the branch and run CI on it: `checks`, `sign-in` and both `story` legs pass; link the run in `verify.md` and the PR, and review the story's screenshots from its artifacts (no local Docker: the CI run stands in for the local sign-in and story runs)
 
 ## 9. After the PR opens
 
