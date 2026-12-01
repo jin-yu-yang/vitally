@@ -59,7 +59,7 @@ const SEND_CATEGORIES = Object.freeze({
 // case as insignificant, so "Mei@Example.org" and "mei@example.org" share one.
 export const normalizeEmail = (email) => String(email ?? "").trim().toLowerCase();
 
-export const EMAIL_PATTERN =/^[^\s@]+@[^\s@.]+(?:\.[^\s@.]+)+$/;
+export const EMAIL_PATTERN = /^[^\s@]+@[^\s@.]+(?:\.[^\s@.]+)+$/;
 const EMAIL_MAX_LENGTH = 254;
 
 // supabase-js does **not** throw when an Auth request cannot reach the server:
