@@ -21,8 +21,8 @@ The database call SHALL be `vitally_start_next_season`, sent:
 - the typed year.
 
 It SHALL check, in this order:
-1. Refuse anyone who is not an active site coordinator of the workspace with `FORBIDDEN`, writing nothing and storing no receipt.
-2. Take the workspace lock.
+1. Take the workspace lock, before it locks the caller's own membership.
+2. Refuse anyone who is not an active site coordinator of the workspace with `FORBIDDEN`, writing nothing and storing no receipt.
 3. Return the stored result for a repeated action id.
 4. Refuse with `CONFLICT` when the workspace's current season is not the season sent.
 5. Refuse with `VALIDATION` when the typed year is not that season + 1, or when the new season would be past 2100.
@@ -156,3 +156,14 @@ Migration 055 SHALL drop `vitally_private.capabilities_before_052`. Nothing SHAL
 #### Scenario: After migration 055
 - **WHEN** migration 055 has run
 - **THEN** `vitally_private.capabilities_before_052` does not exist
+
+### Requirement: Starting the next season never deadlocks with a staff member's own calls
+Starting the next season SHALL never fail with a deadlock (40P01) against a staff member's own call that takes the workspace lock, for example an Admin-role volunteer's admin call. Whichever takes the workspace lock first SHALL finish first. A call that waited behind the start, from a staff member who is not a site coordinator, SHALL be refused with `FORBIDDEN`, writing nothing, because the start deactivated their account.
+
+#### Scenario: The start comes first
+- **WHEN** a site coordinator starts the next season while a volunteer with the Admin role adds a volunteer to the Roster, and the start takes the workspace lock first
+- **THEN** the season moves forward, the add is refused with `FORBIDDEN`, and neither call fails with a deadlock
+
+#### Scenario: The volunteer's call comes first
+- **WHEN** a volunteer with the Admin role adds a volunteer to the Roster, and a site coordinator's start of the next season waits for the workspace lock behind it
+- **THEN** the volunteer is added, the season then moves forward, and neither call fails with a deadlock
