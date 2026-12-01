@@ -20,6 +20,10 @@ import { openDatabase } from "../tools/admin/database.mjs";
 // role. Specs: volunteer-roster and volunteer-check-in. One fixture is shared,
 // and each scenario removes a person of its own; the case history scenario
 // removes the fixture's own preparer, so it has its own fixture.
+// OpenSpec change lock-workspace-before-membership (#274, #305), migration
+// 065: the RPCs that take the workspace lock take it before the caller's own
+// membership, so a person's call and Remove, Deactivate or Start next season
+// never deadlock, in either order of arrival.
 
 const FORBIDDEN = "VT001";
 const NOT_FOUND = "VT002";
@@ -1023,4 +1027,259 @@ test("removal and the volunteer's own writes never deadlock", async (t) => {
   } finally {
     await f.close();
   }
+});
+
+// A public RPC that takes the workspace lock takes it before the caller's own
+// membership. A person's call and an admin action on that person (Remove,
+// Deactivate, Start next season) queue behind a held workspace lock in both
+// orders; neither order may deadlock (40P01), and whoever comes second
+// answers from what the first left.
+test("calls that take the workspace lock never deadlock with an admin action on the caller", async (t) => {
+  const DEADLOCK = "40P01";
+  // The workspace advisory lock, held by a connection of its own.
+  const holdWorkspaceLock = async (workspaceId) => {
+    const db = await openDatabase({ kind: "test" });
+    let open = false;
+    try {
+      await db.query("begin");
+      open = true;
+      await db.query("select pg_advisory_xact_lock(hashtextextended($1::text,0))", [workspaceId]);
+    } catch (error) {
+      if (open) await db.query("rollback").catch(() => {});
+      await db.end();
+      throw error;
+    }
+    const finish = async (statement) => {
+      if (!open) return;
+      open = false;
+      try {
+        await db.query(statement);
+      } finally {
+        await db.end();
+      }
+    };
+    return { release: () => finish("commit"), abort: () => finish("rollback") };
+  };
+  const seenWaiting = async (f, fn) => {
+    for (let i = 0; i < 100; i += 1) {
+      const { w } = await one(
+        f,
+        `select exists(select 1 from pg_stat_activity where wait_event_type='Lock' and query ilike $1
+          and pid<>pg_backend_pid()) as w`,
+        [`%${fn}%`],
+      );
+      if (w) return true;
+      await new Promise((resolve) => setTimeout(resolve, 100));
+    }
+    return false;
+  };
+  // Each call is seen waiting behind the held lock before the next starts, so
+  // the queue order is the order given.
+  const queuedBehind = async (f, first, second) => {
+    const lock = await holdWorkspaceLock(f.workspaceId);
+    try {
+      const firstPromise = first.call().then((answer) => answer);
+      assert.equal(await seenWaiting(f, first.fn), true, `${first.fn} waits on the workspace lock`);
+      const secondPromise = second.call().then((answer) => answer);
+      assert.equal(await seenWaiting(f, second.fn), true, `${second.fn} waits on the workspace lock`);
+      await lock.release();
+      return [await firstPromise, await secondPromise];
+    } finally {
+      await lock.abort();
+    }
+  };
+  const noDeadlock = (...answers) => {
+    for (const answer of answers) assert.notEqual(answer.error?.code, DEADLOCK, failure(answer.error));
+  };
+  const checkIn = (member, actionId = randomUUID()) => ({
+    fn: "vitally_check_in",
+    call: () => member.client.rpc("vitally_check_in", { p_action_id: actionId }),
+  });
+  const checkOut = (member) => ({
+    fn: "vitally_check_out",
+    call: () => member.client.rpc("vitally_check_out", { p_action_id: randomUUID() }),
+  });
+  const removal = async (f, member) => {
+    const revision = await profileRevision(f, member.personId);
+    return {
+      fn: "vitally_remove_from_roster",
+      call: () => remove(f.siteCoordinator, { volunteerId: member.personId, revision }),
+    };
+  };
+  const addByAdmin = (member, email) => ({
+    fn: "vitally_save_volunteer",
+    call: () =>
+      member.client.rpc("vitally_save_volunteer", {
+        p_action_id: randomUUID(),
+        p_volunteer_id: null,
+        p_expected_revision: null,
+        p_volunteer: volunteer(email),
+      }),
+  });
+  const profileLanded = async (f, email) =>
+    (await f.sql("select 1 from public.volunteer_profiles where workspace_id=$1 and email=$2", [f.workspaceId, email]))
+      .rows.length === 1;
+  const deactivate = async (f, member) => {
+    const { revision } = await one(
+      f,
+      "select revision::int as revision from public.accounts where workspace_id=$1 and person_id=$2",
+      [f.workspaceId, member.personId],
+    );
+    return {
+      fn: "vitally_deactivate_account",
+      call: () =>
+        f.siteCoordinator.rpc("vitally_deactivate_account", {
+          p_action_id: randomUUID(),
+          p_volunteer_id: member.personId,
+          p_expected_revision: revision,
+        }),
+    };
+  };
+  const startNext = (f, season) => ({
+    fn: "vitally_start_next_season",
+    call: () =>
+      f.siteCoordinator.rpc("vitally_start_next_season", {
+        p_action_id: randomUUID(),
+        p_expected_season: season,
+        p_typed_year: season + 1,
+      }),
+  });
+  const openCheckIns = async (f, personId) => (await checkInsOf(f, personId)).filter((row) => row.checked_out_at === null);
+  const lastRemoval = async (f, personId) => (await removalsOf(f, personId)).at(-1);
+  const forbidden = { code: FORBIDDEN, message: "FORBIDDEN" };
+
+  const f = await createDatabaseFixture();
+  let n = 0;
+  const newVolunteer = () => {
+    n += 1;
+    return f.staff({ key: `lock_${n}`, name: `Vic Ardent ${n}`, capabilities: ["prepare"] });
+  };
+  const newAdmin = () => {
+    n += 1;
+    return f.staff({ key: `lock_admin${n}`, name: `Ines Dalton ${n}`, capabilities: ["admin"] });
+  };
+  try {
+    await t.test("Remove queued first, then the volunteer's check-in: the check-in is FORBIDDEN", async () => {
+      const member = await newVolunteer();
+      const [removed, checked] = await queuedBehind(f, await removal(f, member), checkIn(member));
+      noDeadlock(removed, checked);
+      assert.equal(removed.error, null, failure(removed.error));
+      assert.equal(removed.data.accountDeactivated, true);
+      assert.deepEqual(refusal(checked.error), forbidden, failure(checked.error));
+      assert.deepEqual(await openCheckIns(f, member.personId), []);
+    });
+
+    await t.test("the volunteer's check-in queued first, then Remove: Remove checks it out", async () => {
+      const member = await newVolunteer();
+      const [checked, removed] = await queuedBehind(f, checkIn(member), await removal(f, member));
+      noDeadlock(checked, removed);
+      assert.equal(checked.error, null, failure(checked.error));
+      assert.equal(removed.error, null, failure(removed.error));
+      assert.equal((await lastRemoval(f, member.personId)).check_in_closed, true);
+      assert.deepEqual(await openCheckIns(f, member.personId), []);
+    });
+
+    await t.test("Remove queued first, then the volunteer's check-out: the check-out is FORBIDDEN", async () => {
+      const member = await newVolunteer();
+      await addCheckIn(f, member.personId);
+      const [removed, checkedOut] = await queuedBehind(f, await removal(f, member), checkOut(member));
+      noDeadlock(removed, checkedOut);
+      assert.equal(removed.error, null, failure(removed.error));
+      assert.equal((await lastRemoval(f, member.personId)).check_in_closed, true);
+      assert.deepEqual(refusal(checkedOut.error), forbidden, failure(checkedOut.error));
+    });
+
+    await t.test("the volunteer's check-out queued first, then Remove: nothing left to close", async () => {
+      const member = await newVolunteer();
+      await addCheckIn(f, member.personId);
+      const [checkedOut, removed] = await queuedBehind(f, checkOut(member), await removal(f, member));
+      noDeadlock(checkedOut, removed);
+      assert.equal(checkedOut.error, null, failure(checkedOut.error));
+      assert.equal(removed.error, null, failure(removed.error));
+      assert.equal((await lastRemoval(f, member.personId)).check_in_closed, false);
+    });
+
+    await t.test("a site coordinator's check-in queued behind their removal is NOT_CLEARED", async () => {
+      const lead = await f.staff({ key: "lock_sc", name: "Rowan Pike", capabilities: ["prepare"], siteCoordinator: true });
+      const actionId = randomUUID();
+      const [removed, checked] = await queuedBehind(f, await removal(f, lead), checkIn(lead, actionId));
+      noDeadlock(removed, checked);
+      assert.equal(removed.error, null, failure(removed.error));
+      assert.equal(removed.data.accountDeactivated, false);
+      assert.deepEqual(refusal(checked.error), { code: "VT009", message: "NOT_CLEARED" }, failure(checked.error));
+      assert.equal(await f.receiptsFor(actionId), 0, "no receipt");
+      assert.deepEqual(await openCheckIns(f, lead.personId), []);
+      assert.equal((await membershipOf(f, lead.userId)).active, true);
+    });
+
+    await t.test("a site coordinator's check-in queued before their removal lands, and the removal closes it", async () => {
+      const lead = await f.staff({ key: "lock_sc2", name: "Rowan Pike 2", capabilities: ["prepare"], siteCoordinator: true });
+      const [checked, removed] = await queuedBehind(f, checkIn(lead), await removal(f, lead));
+      noDeadlock(checked, removed);
+      assert.equal(checked.error, null, failure(checked.error));
+      assert.equal(removed.error, null, failure(removed.error));
+      assert.equal((await lastRemoval(f, lead.personId)).check_in_closed, true);
+      assert.deepEqual(await openCheckIns(f, lead.personId), []);
+      assert.equal((await membershipOf(f, lead.userId)).active, true);
+    });
+
+    await t.test("Deactivate queued first, then the Admin-role volunteer's add: the add is FORBIDDEN", async () => {
+      const ines = await newAdmin();
+      const email = fresh();
+      const [deactivated, added] = await queuedBehind(f, await deactivate(f, ines), addByAdmin(ines, email));
+      noDeadlock(deactivated, added);
+      assert.equal(deactivated.error, null, failure(deactivated.error));
+      assert.deepEqual(refusal(added.error), forbidden, failure(added.error));
+      assert.equal(await profileLanded(f, email), false);
+      assert.equal((await membershipOf(f, ines.userId)).active, false);
+    });
+
+    await t.test("the Admin-role volunteer's add queued first, then Deactivate: both land", async () => {
+      const ines = await newAdmin();
+      const email = fresh();
+      const [added, deactivated] = await queuedBehind(f, addByAdmin(ines, email), await deactivate(f, ines));
+      noDeadlock(added, deactivated);
+      assert.equal(added.error, null, failure(added.error));
+      assert.equal(deactivated.error, null, failure(deactivated.error));
+      assert.equal(await profileLanded(f, email), true);
+      assert.equal((await membershipOf(f, ines.userId)).active, false);
+    });
+  } finally {
+    await f.close();
+  }
+
+  // Rollover is one-way, so each case has a fixture of its own.
+  await t.test("Start queued first, then the Admin-role volunteer's add: the add is FORBIDDEN", async () => {
+    const g = await createDatabaseFixture();
+    try {
+      const ines = await g.staff({ key: "lock_start1", name: "Ines Dalton", capabilities: ["admin"] });
+      const season = await seasonOf(g);
+      const email = fresh();
+      const [started, added] = await queuedBehind(g, startNext(g, season), addByAdmin(ines, email));
+      noDeadlock(started, added);
+      assert.equal(started.error, null, failure(started.error));
+      assert.equal(await seasonOf(g), season + 1);
+      assert.deepEqual(refusal(added.error), forbidden, failure(added.error));
+      assert.equal(await profileLanded(g, email), false);
+    } finally {
+      await g.close();
+    }
+  });
+
+  await t.test("the Admin-role volunteer's add queued first, then Start: both land", async () => {
+    const g = await createDatabaseFixture();
+    try {
+      const ines = await g.staff({ key: "lock_start2", name: "Ines Dalton", capabilities: ["admin"] });
+      const season = await seasonOf(g);
+      const email = fresh();
+      const [added, started] = await queuedBehind(g, addByAdmin(ines, email), startNext(g, season));
+      noDeadlock(added, started);
+      assert.equal(added.error, null, failure(added.error));
+      assert.equal(started.error, null, failure(started.error));
+      assert.equal(await seasonOf(g), season + 1);
+      assert.equal(await profileLanded(g, email), true);
+    } finally {
+      await g.close();
+    }
+  });
 });
