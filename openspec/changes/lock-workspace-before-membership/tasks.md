@@ -35,5 +35,5 @@
 
 ## 5. Full verification
 
-- [ ] 5.1 `npx openspec validate --all`, and `npm run build:intake` leaves nothing to commit.
-- [ ] 5.2 Push the branch and run the full CI (`gh workflow run ci.yml --ref <branch>`). The checks and database jobs must pass. The sign-in and story jobs cover nothing this change touches, but they run on the PR anyway.
+- [x] 5.1 `npx openspec validate --all`, and `npm run build:intake` leaves nothing to commit.
+- [x] 5.2 Push the branch and run the full CI (`gh workflow run ci.yml --ref <branch>`). The checks and database jobs must pass. The sign-in and story jobs cover nothing this change touches, but they run on the PR anyway.
