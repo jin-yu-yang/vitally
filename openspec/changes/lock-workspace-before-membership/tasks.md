@@ -23,7 +23,7 @@
 
 ## 4. Docs
 
-- [ ] 4.1 `docs/developer/database.md`:
+- [x] 4.1 `docs/developer/database.md`:
   - add the 065 entry to the migration list;
   - document one lock order under "Concurrency and idempotency";
   - remove the "known limit" and #305 sentences under Start next season, Removing a volunteer and Volunteer check-in;
@@ -31,7 +31,7 @@
 
 ## 4b. Front-end answers
 
-- [ ] 4.2 Confirm that the check-in strip handles `FORBIDDEN` and `NOT_CLEARED`, and Save handles `FORBIDDEN`, as today, with no unknown-error message. If the handling has to change, add a unit test.
+- [x] 4.2 Confirm that the check-in strip handles `FORBIDDEN` and `NOT_CLEARED`, and Save handles `FORBIDDEN`, as today, with no unknown-error message. If the handling has to change, add a unit test.
 
 ## 5. Full verification
 
