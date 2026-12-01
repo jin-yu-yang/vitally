@@ -25,7 +25,7 @@ it. Run everything described here against the local stack from [`docs/setup.md`]
 
 ## Migrations
 
-The schema is sixty-four plain SQL files (001 to 064) in [`supabase/migrations/`](../../supabase/migrations/), applied
+The schema is sixty-five plain SQL files (001 to 065) in [`supabase/migrations/`](../../supabase/migrations/), applied
 in order by [`tools/admin/migrate.mjs`](../../tools/admin/migrate.mjs).
 
 | File | Adds |
@@ -94,6 +94,7 @@ in order by [`tools/admin/migrate.mjs`](../../tools/admin/migrate.mjs).
 | `062_season_export.sql` | Hand-written: the season export (change `add-season-export`; [below](#season-export)). The table `season_exports` (row security on, no policy, no grant to any browser role or `service_role`), the RPC `vitally_export_season`, and `vitally_season_settings` (from 058) re-created with `lastExport`. Nothing else changes |
 | `063_close_check_in_on_roster_removal.sql` | Hand-written: change `close-check-in-on-roster-removal` (#277, #300; [below](#removing-a-volunteer-from-the-roster)). The column `roster_removals.check_in_closed`, and `vitally_remove_from_roster` re-created from 059: it checks the person out of today's open check-in, and looks up the receipt before the Admin role check, as 061 does for Save. The answer is unchanged. Nothing else changes |
 | `064_season_export_review.sql` | Hand-written: review fixes to 062 (#306). `vitally_export_season` re-created: an uncleared site coordinator is refused `VT009` `NOT_CLEARED` (after `FORBIDDEN`), status history details name people (`vitally_private.export_event_detail`: a `personId` or `…PersonId` key becomes `personName` or `…PersonName`), and the season is read in the same statement as the rows. Nothing else changes |
+| `065_lock_workspace_before_membership.sql` | Hand-written: change `lock-workspace-before-membership` (#274, #305; [Concurrency](#concurrency-and-idempotency)). The helper `vitally_private.require_membership_under_workspace_lock()`, which takes the workspace lock first and the caller's membership `FOR SHARE` second; and the 22 RPCs that take the workspace lock re-created to call it instead of `require_membership()`. Their signatures, grants and answers are unchanged, but every check in them, `can_check_in` included, now runs under the lock. `vitally_activate_client_account` now takes the workspace lock on every call (before, only on the invited path), so a client's first read can wait briefly behind an admin action. Nothing else changes |
 **Catalogue changes ship as a new `NNN_intake_catalogue_*.sql` written by `npm run build:intake`;
 never edit an applied one.** The build writes a file only when the hash differs from the newest
 catalogue migration's. The hash covers the catalogue and `LOADER_VERSION` in
@@ -513,12 +514,13 @@ Season settings.
   as JSON in the detail: `openCases` (any stage but `draft`, `accepted` and `closed`),
   `openFollowups`, `claimedHelp` and `unclaimedHelpOnCases`.
 - **Locks, in order:** the workspace advisory lock (which removing a site coordinator and Deactivate
-  also take). Then the caller is checked again: one removed or deactivated while waiting is
-  `FORBIDDEN`, with no receipt. Then the membership rows it will deactivate (`for update`, in user
+  also take). Then the caller's membership, `for share`. Since 065 the site coordinator check runs
+  under the lock, so one removed or deactivated while waiting is `FORBIDDEN`, with no receipt; the
+  check after the lock stays and is harmless. Then the membership rows it will deactivate (`for update`, in user
   order: staff whose account is invited or active and not a site coordinator's). Site coordinators'
-  memberships are not locked, so a second site coordinator's start gets `CONFLICT`, not a
-  deadlock. Then `cases`, `admin_followups` and `assistance_items` in exclusive mode. Then the
-  workspace row (`for no key update`). A staff write takes `for share` on its own membership before
+  memberships are not locked, because a site coordinator keeps their sign-in, so their memberships
+  are not changed. A second site coordinator's start gets `CONFLICT`, not a deadlock. Then `cases`, `admin_followups` and `assistance_items` in exclusive mode. Then the
+  workspace row (`for no key update`). A case write takes `for share` on its own membership before
   its case row, so locking memberships before the tables keeps the two from deadlocking. A staff
   write that comes after the start is refused once it commits: a deactivated person's by the
   membership check, a site coordinator's as `PAST_SEASON`.
@@ -623,12 +625,14 @@ confirmed step.
   Whether one was closed is `roster_removals.check_in_closed`; the answer has no field for it. The
   `UPDATE` is a Realtime event, so open Schedules re-read.
 - **Order of checks:**
+  0. The workspace advisory lock, taken first (065), before the caller's membership. Every check
+     below runs under it.
   1. Not a workspace admin (a site coordinator, or the Admin role this season; cleared or not) is
      `FORBIDDEN`, with no receipt.
   2. A null argument is `VALIDATION`. The caller's own row is `VALIDATION` with detail `SELF`. It comes
      before `ADMIN_ROLE`: every admin who isn't a site coordinator holds the Admin role, so after it
      they would never see `SELF`.
-  3. The workspace advisory lock, then the person's membership `for update` when the account step will
+  3. The person's membership `for update` when the account step will
      deactivate it (their account invited or active, not a site coordinator's).
   4. The receipt is reserved, so a repeated action id returns the stored answer although its revision is
      now stale, and although the person's stored roles have changed since (063; #300).
@@ -642,24 +646,18 @@ confirmed step.
   9. A site coordinator, removed by a caller who isn't one, is `FORBIDDEN`.
   10. Open work: `VT004` `OPEN_WORK` with the labels as JSON in the detail, from the whole `open_work`
       list. Unlike Save, a site coordinator who is the default follow-up person is not excused.
-- **Locks, in order:** the workspace advisory lock, the person's membership, the profile, the entry,
-  the shifts, the check-in (063), the account. Save, Deactivate, Start next season, Save shift, Remove
-  shift, Remove all and the admin check-in RPCs (`vitally_save_check_in`, `vitally_remove_check_in`)
-  take the workspace lock first, so none of them can deadlock with another. The self check-in RPCs
-  (`vitally_check_in`, `vitally_check_out`) take it after `require_membership`'s `for share` on the
-  caller's membership: the 060 shape left to #305, below. The person's own writes
-  take no workspace lock: `vitally_save_my_profile` and `vitally_mark_upload_sent` (057) hold `for
-  share` on their membership (`require_membership`), then lock the profile (and the entry). Remove
-  deactivates that membership, so it locks it before the profile, in the same order: a write already
-  holding its membership finishes first, and a later one waits and is then refused. A site
-  coordinator's membership isn't deactivated, so it isn't locked. Known limit, shared with Deactivate
-  and Start next season: a call of the person's own that takes the workspace lock after their
-  membership (an Admin-role volunteer's admin RPC, an invited volunteer's site check) can still
-  deadlock with it. Two 060 shapes stay as they are (#305): a volunteer's own check-in or check-out holds
-  their membership `for share` and then waits for the workspace lock, so it can deadlock with Remove
-  (`40P01`; Postgres aborts one and nothing half-written remains), and a site coordinator's check-in
-  tests `can_check_in` before the workspace lock and Remove doesn't lock their membership, so one can
-  land just after their removal and stay open.
+- **Locks, in order:** the workspace advisory lock, the caller's membership (`for share`), the person's
+  membership, the profile, the entry, the shifts, the check-in (063), the account. Since 065 every RPC
+  that takes the workspace lock takes it first, through `require_membership_under_workspace_lock()`:
+  Save, Deactivate, Start next season, Save shift, Remove shift, Remove all, the admin check-in RPCs
+  (`vitally_save_check_in`, `vitally_remove_check_in`) and the self check-in RPCs (`vitally_check_in`,
+  `vitally_check_out`). None of them can deadlock with another, or with Remove on that person. A
+  check-in queued behind the person's removal sees it and is refused. The person's own writes take no
+  workspace lock: `vitally_save_my_profile` and `vitally_mark_upload_sent` (057) hold `for share` on
+  their membership (`require_membership`), then lock the profile (and the entry). Remove deactivates
+  that membership, so it locks it before the profile, in the same order: a write already holding its
+  membership finishes first, and a later one waits and is then refused. A site coordinator's
+  membership isn't deactivated, so it isn't locked.
 - **The account.** When it is `invited` or `active` and not a site coordinator's, the same transaction
   calls `deactivate_account` (never `cancel_invitation`, so adding the person back means Reactivate).
   With no account, or one already `deactivated`, only the entry is deleted, so a Remove racing a
@@ -770,8 +768,10 @@ behaviour is in the change's `volunteer-check-in` spec, and in `openspec/specs/`
   gated like `vitally_my_shifts` (`FORBIDDEN` for a client, a staff caller with no person row, or an
   `invited` account), not by clearance: `canCheckIn` is true only for a cleared person on the current
   roster. `vitally_check_in` and `vitally_check_out` take every time from `now()`. Their order is
-  `FORBIDDEN`, `NOT_CLEARED`, the workspace lock, the receipt (a replay returns the stored answer),
-  then `VALIDATION` with `ALREADY_CHECKED_IN` or `NOT_CHECKED_IN`.
+  the workspace lock (065, taken before the caller's membership), `FORBIDDEN`, `NOT_CLEARED`, the receipt
+  (a replay returns the stored answer), then `VALIDATION` with `ALREADY_CHECKED_IN` or `NOT_CHECKED_IN`.
+  `can_check_in` is tested under the workspace lock (065), so a check-in queued behind the person's removal
+  is refused (`NOT_CLEARED`), and none stays open after it.
 - **Admin corrections.** A workspace admin, cleared or not, adds, corrects and removes check-ins
   (`vitally_save_check_in`, `vitally_remove_check_in`) in `vitally_save_shift`'s order: `FORBIDDEN`,
   shape `VALIDATION`, the lock, the receipt, `NOT_FOUND`, `CONFLICT`, then the `VALIDATION` details
@@ -1207,6 +1207,14 @@ exceptions from an application path; the browser would show them as `SERVER_ERRO
   with the same digest returns the stored receipt without re-running anything, even if the case
   was deleted since. The same id with a different digest is `VALIDATION`.
 - **Nothing partial.** Any raise rolls back the whole call, including the receipt reservation.
+- **One lock order (065).** An RPC that takes the workspace lock gets the caller's membership through
+  `vitally_private.require_membership_under_workspace_lock()`, so it takes the workspace lock first and
+  the caller's membership `FOR SHARE` second. Every other RPC uses `require_membership()` and takes no
+  workspace lock. An admin action that locks another person's membership (Deactivate, Start next
+  season, Remove from roster) holds the workspace lock first, so it can't deadlock with that person's
+  own call. `tests/database-catalog.mjs` enforces the first point: every RPC that takes the workspace
+  lock takes it before the caller's membership. `vitally_activate_client_account` takes the workspace
+  lock on every call, so a client's first read can wait briefly behind an admin action.
 - **Workspace setup** takes a transaction-scoped advisory lock per workspace, so two setups at once
   serialize instead of colliding.
 
