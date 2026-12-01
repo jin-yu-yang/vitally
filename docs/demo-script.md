@@ -256,8 +256,8 @@ if anything has changed since the last run.
   update", point at the case's stage, not at a counter.
 - **Most rows show "—" under Contact preference.** The demo stores a contact preference only on a
   help request, and the seed makes one ("Prefers calls from the main office").
-- **The resend countdown belongs to the browser window**, not to the address. Reloading doesn't buy
-  another send. The stack's own minimum interval between emails (60 seconds) is what actually
+- **The resend countdown is per address, kept in the browser window.** Reloading doesn't buy
+  another send to the same address; correcting a mistyped address sends to the new one at once. The stack's own minimum interval between emails (60 seconds) is what actually
   governs sending.
 - **Chrome's date fields follow the browser's own language.**
 

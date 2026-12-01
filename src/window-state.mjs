@@ -16,7 +16,9 @@
 //     same way: the window simply forgets, and nothing throws.
 //
 // It holds no code, token or answer — only navigation choices and the moment
-// the last sign-in code was requested.
+// the last sign-in code was requested for each address.
+
+import { normalizeEmail } from "./auth.mjs";
 
 const WINDOW_STATE_PREFIX = "vitally:client:v1:";
 const ACCESS_KEY = "vitally:access:v1";
@@ -84,7 +86,8 @@ const FIELDS = Object.freeze({
  *   readAccess(): object,
  *   writeAccess(record: object): void,
  *   clearAccess(): void,
- *   cooldownRemaining(seconds: number): number,
+ *   sends(): Record<string, number>,
+ *   cooldownRemaining(seconds: number, email?: string): number,
  * }}
  */
 export function createWindowState({ sessionStorage, clock = () => Date.now() } = {}) {
@@ -147,9 +150,11 @@ export function createWindowState({ sessionStorage, clock = () => Date.now() } =
       dropKey(windowStateKey(userId));
     },
 
-    // The access record (Ruling R38): `{startedAt, email, message}` — when the
-    // last sign-in code was requested, the address it was requested for, and
-    // the one neutral sentence shown for it. Never a code or a token.
+    // The access record (Ruling R38, cooldowns per address):
+    // `{sends, email, message}` — `sends` maps each normalized address to the
+    // moment its last sign-in code was requested, `email` is the address the
+    // code step is bound to, and `message` the one neutral sentence shown for
+    // it. Never a code or a token.
     readAccess() {
       const saved = readJson(ACCESS_KEY);
       return saved && typeof saved === "object" && !Array.isArray(saved)
@@ -165,10 +170,29 @@ export function createWindowState({ sessionStorage, clock = () => Date.now() } =
       dropKey(ACCESS_KEY);
     },
 
-    // Whole seconds left of the resend cooldown, derived from the stored
-    // moment so reloading the window cannot buy another send.
-    cooldownRemaining(seconds) {
-      const { startedAt } = this.readAccess();
+    // When each address last had a code requested, as `{address: ms}`. Only
+    // finite moments count. A record written before cooldowns were per address
+    // (`{startedAt, email}`) still holds: its one moment belongs to its email.
+    sends() {
+      const record = this.readAccess();
+      const result = {};
+      const stored = record.sends;
+      if (stored && typeof stored === "object" && !Array.isArray(stored))
+        for (const [address, at] of Object.entries(stored))
+          if (address && Number.isFinite(at)) result[address] = at;
+      const legacy = normalizeEmail(record.email);
+      if (legacy && Number.isFinite(record.startedAt) && !Object.hasOwn(result, legacy))
+        result[legacy] = record.startedAt;
+      return result;
+    },
+
+    // Whole seconds left of one address's resend cooldown, derived from the
+    // stored moment so reloading the window cannot buy another send. With no
+    // address given, the address the code step is bound to.
+    cooldownRemaining(seconds, email = this.readAccess().email) {
+      const address = normalizeEmail(email);
+      const sends = this.sends();
+      const startedAt = Object.hasOwn(sends, address) ? sends[address] : undefined;
       if (!Number.isFinite(startedAt) || !Number.isFinite(seconds)) return 0;
       return Math.max(0, Math.ceil((startedAt + seconds * 1000 - clock()) / 1000));
     },

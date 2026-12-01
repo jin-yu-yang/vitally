@@ -940,7 +940,7 @@ test("a signed-in visitor the server cannot identify is not signed out either", 
   controller.stop();
 });
 
-test("a corrected email address is the one bound, even inside the cooldown", async () => {
+test("a corrected email address is sent at once and bound, not held by the typo's cooldown", async () => {
   const session = fakeSession();
   let now = 2_000_000;
   const sends = [];
@@ -977,20 +977,38 @@ test("a corrected email address is the one bound, even inside the cooldown", asy
   assert.equal(controller.getState().authStep, "email");
   assert.equal(controller.getState().authEmail, "");
   now += 5_000;
-  assert.equal(controller.cooldownRemaining(), 60, "R38: the cooldown still runs");
+  assert.equal(
+    controller.cooldownRemaining("mei@exmaple.org"),
+    60,
+    "R38: the typo's cooldown still runs",
+  );
+  assert.equal(controller.cooldownRemaining("mei@example.org"), 0, "but only for the typo");
   const answer = await controller.sendCode("mei@example.org");
-  assert.equal(sends.length, 1, "nothing leaves inside the cooldown");
+  assert.deepEqual(sends, ["mei@exmaple.org", "mei@example.org"], "the corrected address is sent");
   assert.equal(
     answer.message,
     "If this address is eligible, check your inbox for a sign-in code.",
   );
-  assert.equal(answer.retryAfterSeconds, 60);
+  assert.equal(answer.retryAfterSeconds, 65);
   assert.equal(controller.getState().authStep, "code");
   assert.equal(
     controller.getState().authEmail,
     "mei@example.org",
     "the corrected address is bound, not the typo",
   );
+  assert.equal(controller.cooldownRemaining(), 65, "Resend counts down for the bound address");
+
+  // Going back to the typo inside its cooldown sends nothing, and binds it.
+  controller.restartSignIn();
+  now += 1_000;
+  const back = await controller.sendCode("MEI@exmaple.org ");
+  assert.equal(sends.length, 2, "nothing leaves inside an address's cooldown");
+  assert.equal(back.retryAfterSeconds, 59);
+  assert.equal(controller.getState().authEmail, "MEI@exmaple.org");
+  controller.restartSignIn();
+  await controller.sendCode("mei@example.org");
+  assert.equal(sends.length, 2, "nor for the corrected address");
+
   await controller.verifyCode("123456");
   assert.deepEqual(verified, [["mei@example.org", "123456"]]);
   controller.stop();

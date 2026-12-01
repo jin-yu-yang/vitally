@@ -55,7 +55,11 @@ const SEND_CATEGORIES = Object.freeze({
 // A deliberately simple local shape check, the only rejection allowed before a
 // request: one @, no spaces, and a dotted domain. It decides nothing about
 // whether the address exists.
-export const EMAIL_PATTERN = /^[^\s@]+@[^\s@.]+(?:\.[^\s@.]+)+$/;
+// The one spelling a resend cooldown is kept under: Auth treats an address's
+// case as insignificant, so "Mei@Example.org" and "mei@example.org" share one.
+export const normalizeEmail = (email) => String(email ?? "").trim().toLowerCase();
+
+export const EMAIL_PATTERN =/^[^\s@]+@[^\s@.]+(?:\.[^\s@.]+)+$/;
 const EMAIL_MAX_LENGTH = 254;
 
 // supabase-js does **not** throw when an Auth request cannot reach the server:
@@ -82,16 +86,17 @@ export function createAuth(
   client,
   { clock = () => Date.now(), cooldownSeconds = 65, onDiagnostic } = {},
 ) {
-  // When the most recent request *left*, or null before the first one.
-  let startedAt = null;
+  // When the most recent request for each address *left*. The cooldown is per
+  // address, like the server's own minimum interval: correcting a mistyped
+  // address must not wait out the typo's cooldown.
+  const startedAt = new Map();
 
-  const cooldownRemaining = () =>
-    startedAt === null
+  const cooldownRemaining = (email) => {
+    const at = startedAt.get(normalizeEmail(email));
+    return at === undefined
       ? 0
-      : Math.max(
-          0,
-          Math.ceil((startedAt + cooldownSeconds * 1000 - clock()) / 1000),
-        );
+      : Math.max(0, Math.ceil((at + cooldownSeconds * 1000 - clock()) / 1000));
+  };
 
   const codeEntry = (retryAfterSeconds) => ({
     state: "code_entry",
@@ -119,13 +124,13 @@ export function createAuth(
         "VALIDATION",
         "Enter an email address, for example name@example.org.",
       );
-    const remaining = cooldownRemaining();
-    // Inside the cooldown nothing is sent at all, so a second click cannot
-    // spend the server's quota or produce a different answer.
+    const remaining = cooldownRemaining(address);
+    // Inside the address's cooldown nothing is sent at all, so a second click
+    // cannot spend the server's quota or produce a different answer.
     if (remaining > 0) return codeEntry(remaining);
     // Recorded before awaiting: the cooldown measures the request, not the
     // answer, so a slow reply never shortens it.
-    startedAt = clock();
+    startedAt.set(normalizeEmail(address), clock());
     try {
       const { error } = await client.auth.signInWithOtp({
         email: address,
