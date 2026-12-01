@@ -10,7 +10,7 @@
 
 - **Commit range**: `fb011c0..12646d9` (9 commits before verify)
 - **Diff size**: +3016 / -38 lines across 15 files. Most of it is `065_lock_workspace_before_membership.sql` (+1788), the 22 functions re-created in full.
-- **Tasks done**: 19/19
+- **Tasks done**: 18/18
 - **Active hours**: about 9 (2026-11-30 afternoon to 2026-12-01), most of it waiting on CI
 - **Subagent dispatches**: 13
   - 4 task implementers (2 of them resumed for fixes);
