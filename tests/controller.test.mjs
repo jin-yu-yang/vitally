@@ -8,6 +8,7 @@ import { closeUnsignedDialogBody, closeUnsignedListKey } from "../src/office-vie
 import { dialog, showsNoAccess, staffScreen } from "../src/views.mjs";
 import { staffEligibility } from "../src/staff-views.mjs";
 import { CONTACT_FIELDS, findQuestion, isMemberId } from "../src/intake-catalogue.mjs";
+import { createAppError } from "../src/errors.mjs";
 import { newMemberId, renderQuestion, reviewAlerts, valuesFromControls, withholdInvalid } from "../src/intake-form.mjs";
 import { fictionalAnswers, fillBlankAnswers, makeSampleAnswers } from "../src/sample-data.mjs";
 import { cardsFor } from "../src/document-cards.mjs";
@@ -12846,6 +12847,61 @@ test("strip: another refusal is said, the strip re-reads, and a retry keeps the 
   await controller.checkIn();
   const ids = store.writes.filter((w) => w.type === "checkIn").map((w) => w.actionId);
   assert.deepEqual(ids, ["action-1", "action-1"]);
+  controller.stop();
+});
+
+// Migration 065: a queued call is answered FORBIDDEN or NOT_CLEARED instead of
+// a deadlock. Both are known answers: said or shown, never "Something went wrong".
+test("strip: FORBIDDEN on check in is said, the strip re-reads, and a retry sends a new action id", async () => {
+  const { store, controller } = await onStrip();
+  const reads = checkInReads(store);
+  store.failNextCheckIn = createAppError({ code: "VT001" });
+  await controller.checkIn();
+  const state = controller.getState();
+  assert.equal(state.error?.code, "FORBIDDEN");
+  assert.equal(state.error?.message, "You do not have access to this step.");
+  assert.equal(state.checkIn.busy, false);
+  assert.ok(checkInReads(store) >= reads + 1, "the strip re-reads vitally_my_check_in");
+  // A known refusal is not an unknown outcome: the next press is a new action.
+  await controller.checkIn();
+  const ids = store.writes.filter((w) => w.type === "checkIn").map((w) => w.actionId);
+  assert.deepEqual(ids, ["action-1", "action-2"]);
+  controller.stop();
+});
+
+test("strip: FORBIDDEN on check out is said, the strip re-reads, and a retry sends a new action id", async () => {
+  const { store, controller } = await onStrip();
+  store.checkInState = { ...store.checkInState, open: { checkInId: "ci-1", checkedInAt: CHECKED_IN_AT } };
+  await controller.readMyCheckIn();
+  const reads = checkInReads(store);
+  store.failNextCheckOut = createAppError({ code: "VT001" });
+  await controller.checkOut();
+  const state = controller.getState();
+  assert.equal(state.error?.code, "FORBIDDEN");
+  assert.equal(state.error?.message, "You do not have access to this step.");
+  assert.equal(state.checkIn.busy, false);
+  assert.ok(checkInReads(store) >= reads + 1, "the strip re-reads vitally_my_check_in");
+  await controller.checkOut();
+  const ids = store.writes.filter((w) => w.type === "checkOut").map((w) => w.actionId);
+  assert.equal(ids.length, 2);
+  assert.notEqual(ids[0], ids[1]);
+  controller.stop();
+});
+
+test("strip: NOT_CLEARED on check in shows the setup screen with no inline error", async () => {
+  const { store, controller } = await onStrip();
+  store.failNextCheckIn = createAppError({ code: "VT009" });
+  store.nextClearance = { ...UNCLEARED_VOLUNTEER };
+  await controller.checkIn();
+  await controller.checkClearance();
+  const state = controller.getState();
+  assert.equal(state.error, null);
+  assert.equal(state.checkIn.busy, false);
+  assert.equal(state.principal.clearance.cleared, false);
+  const html = staffScreen(state);
+  assert.match(html, /Finish your setup for this season/);
+  assert.doesNotMatch(html, /check-in-strip/);
+  assert.doesNotMatch(html, /Something went wrong/);
   controller.stop();
 });
 
