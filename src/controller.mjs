@@ -38,6 +38,7 @@ import { cardsFor } from "./document-cards.mjs";
 import { LABEL_COLORS, labelNameTaken } from "./case-labels.mjs";
 import { createShadedSave } from "./shaded-editor.mjs";
 import { createWindowState } from "./window-state.mjs";
+import { normalizeEmail } from "./auth.mjs";
 import { isLang, readLanguage, writeLanguage } from "./language.mjs";
 import { readWorkspaceSide, writeWorkspaceSide } from "./workspace-side.mjs";
 import { volunteerProblem, profileProblem, withoutLostRoles, roleNeedsMessage, openWorkMessage, accountMessage, ADMIN_ROLE_MESSAGE, REMOVE_SELF_MESSAGE, REMOVE_SITE_COORDINATOR_MESSAGE } from "./volunteer-roster.mjs";
@@ -769,18 +770,37 @@ export function createController({
   // ---- the resend cooldown (Ruling R38) ----------------------------------
   //
   // The auth module's cooldown lives in memory, so a reload would start a fresh
-  // one. The moment the last request left is written to session storage
-  // instead, and the remaining time is derived from it, so reloading the window
-  // cannot buy another send. It is per window, exactly like the rest of this
+  // one. The moment each request left is written to session storage instead,
+  // and the remaining time is derived from it, so reloading the window cannot
+  // buy another send. It is kept per window, exactly like the rest of this
   // state, and holds no code or token.
+  //
+  // The cooldown is per address, like the server's own minimum interval: a
+  // corrected typo is sent at once instead of waiting out the typo's cooldown.
+  // It depends only on what this window asked for, never on what Auth
+  // answered, so it still tells two addresses apart no better than the one
+  // neutral sentence does.
 
   const accessRecord = () => windowState.readAccess();
 
-  const cooldownRemaining = () =>
+  // With no address, the address the code step is bound to: that is what the
+  // Resend button and its countdown are for.
+  const cooldownRemaining = (email = state.authEmail) =>
     Math.max(
-      windowState.cooldownRemaining(cooldownSeconds),
-      auth?.cooldownRemaining?.() ?? 0,
+      windowState.cooldownRemaining(cooldownSeconds, email),
+      auth?.cooldownRemaining?.(email) ?? 0,
     );
+
+  // The stored sends, with every address whose cooldown has run out dropped,
+  // so the record stays small however many addresses one window tries.
+  const liveSends = () => {
+    const now = clock();
+    return Object.fromEntries(
+      Object.entries(windowState.sends()).filter(
+        ([, at]) => at + cooldownSeconds * 1000 > now,
+      ),
+    );
+  };
 
   // ---- reading -----------------------------------------------------------
 
@@ -3425,13 +3445,11 @@ export function createController({
   async function sendCode(email) {
     const address = String(email ?? "").trim();
     state.authError = null;
-    const remaining = cooldownRemaining();
+    const remaining = cooldownRemaining(address);
     if (remaining > 0) {
-      // Inside the window nothing leaves at all, and the answer is the same
-      // sentence as a real send: a cooldown must not become a second channel
-      // for telling two addresses apart. The cooldown runs against the window,
-      // not against an address, so the address entered now is the one bound and
-      // shown — a corrected typo must never stay tied to the typo.
+      // Inside this address's cooldown nothing leaves at all, and the answer is
+      // the same sentence as a real send: a cooldown must not become a second
+      // channel for telling two addresses apart.
       const record = accessRecord();
       state.authStep = "code";
       state.authEmail = address;
@@ -3442,7 +3460,7 @@ export function createController({
       };
       state.authMessage = answer.message;
       windowState.writeAccess({
-        startedAt: record.startedAt,
+        sends: liveSends(),
         email: address,
         message: answer.message,
       });
@@ -3455,7 +3473,7 @@ export function createController({
       state.authEmail = address;
       state.authMessage = answer.message;
       windowState.writeAccess({
-        startedAt: clock(),
+        sends: { ...liveSends(), [normalizeEmail(address)]: clock() },
         email: address,
         message: answer.message,
       });
@@ -3510,22 +3528,20 @@ export function createController({
     await load();
   }
 
-  // "Use a different email address". The cooldown is the window's and survives
-  // (R38 — a reload or a restart cannot buy another send), but the address it
-  // was bound to does not: the next send binds whatever is typed then.
+  // "Use a different email address". Each address's cooldown survives (R38 —
+  // a reload or a restart cannot buy another send to the same address), but
+  // the binding does not: the next send binds whatever is typed then, and a
+  // different address is sent at once.
   function restartSignIn() {
     const record = accessRecord();
+    const sends = liveSends();
     state.authStep = "email";
     state.authEmail = "";
     state.authCode = "";
     state.authError = null;
     state.authMessage = "";
-    if (record.startedAt === undefined) windowState.clearAccess();
-    else
-      windowState.writeAccess({
-        startedAt: record.startedAt,
-        message: record.message,
-      });
+    if (!Object.keys(sends).length) windowState.clearAccess();
+    else windowState.writeAccess({ sends, message: record.message });
     show();
   }
 

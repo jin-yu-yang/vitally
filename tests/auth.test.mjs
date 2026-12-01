@@ -187,7 +187,7 @@ test("the resend cooldown runs from request initiation, not the answer", async (
   assert.deepEqual(await auth.sendCode("student@example.com"), neutral(65));
   // Thirty of the sixty-five seconds are already spent, because the cooldown
   // started when the request left rather than when the answer came back.
-  assert.equal(auth.cooldownRemaining(), 35);
+  assert.equal(auth.cooldownRemaining("student@example.com"), 35);
   clock.advance(30_000); // t = 60s
   assert.deepEqual(
     await auth.sendCode("student@example.com"),
@@ -211,7 +211,7 @@ test("a failed send holds the same cooldown as an accepted one", async () => {
     const client = fakeClient({ send });
     const auth = createAuth(client, { clock: clock.now, cooldownSeconds: 65 });
     await auth.sendCode("student@example.com");
-    assert.equal(auth.cooldownRemaining(), 65);
+    assert.equal(auth.cooldownRemaining("student@example.com"), 65);
     clock.advance(64_000);
     assert.deepEqual(await auth.sendCode("student@example.com"), {
       state: "code_entry",
@@ -224,7 +224,27 @@ test("a failed send holds the same cooldown as an accepted one", async () => {
 
 test("cooldownRemaining is zero before the first request", () => {
   const auth = createAuth(fakeClient(), { clock: fakeClock(5_000).now });
+  assert.equal(auth.cooldownRemaining("student@example.com"), 0);
   assert.equal(auth.cooldownRemaining(), 0);
+});
+
+test("the cooldown is per address: a corrected typo is sent at once", async () => {
+  const clock = fakeClock();
+  const client = fakeClient();
+  const auth = createAuth(client, { clock: clock.now, cooldownSeconds: 65 });
+  await auth.sendCode("student@exmaple.com");
+  clock.advance(5_000);
+  assert.equal(auth.cooldownRemaining("student@example.com"), 0);
+  assert.deepEqual(await auth.sendCode("student@example.com"), neutral(65));
+  assert.equal(client.calls.send.length, 2, "the corrected address is sent");
+  // The typo keeps its own cooldown, and case or spaces do not escape one.
+  assert.equal(auth.cooldownRemaining("student@exmaple.com"), 60);
+  assert.deepEqual(await auth.sendCode("  Student@Example.com "), {
+    state: "code_entry",
+    message: NEUTRAL_SEND_MESSAGE,
+    retryAfterSeconds: 65,
+  });
+  assert.equal(client.calls.send.length, 2, "the same address is not sent again");
 });
 
 test("verification sends the typed code and resolves with nothing on success", async () => {

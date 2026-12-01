@@ -270,3 +270,28 @@ test("a stored persona is ignored and never written", () => {
   window.write("user-1", { screen: "board", selectedPersonId: "p1" });
   assert.deepEqual(JSON.parse(sessionStorage.raw(windowStateKey("user-1"))), { screen: "board" });
 });
+
+test("each address keeps its own cooldown, and an older record still counts", () => {
+  let now = 1_000_000;
+  const sessionStorage = fakeSession();
+  const window = createWindowState({ sessionStorage, clock: () => now });
+  window.writeAccess({
+    sends: { "mei@exmaple.org": now - 10_000, "mei@example.org": now },
+    email: "mei@example.org",
+  });
+  assert.equal(window.cooldownRemaining(65, "mei@exmaple.org"), 55);
+  assert.equal(window.cooldownRemaining(65, " Mei@Example.org "), 65, "case and spaces share one");
+  assert.equal(window.cooldownRemaining(65), 65, "no address: the bound one");
+  assert.equal(window.cooldownRemaining(65, "lin@example.org"), 0, "another address has none");
+
+  // Nonsense entries are no cooldown, never NaN.
+  window.writeAccess({ sends: { "mei@example.org": "soon", "": now }, email: "mei@example.org" });
+  assert.deepEqual(window.sends(), {});
+  window.writeAccess({ sends: [now], email: "mei@example.org" });
+  assert.equal(window.cooldownRemaining(65), 0);
+
+  // A record from before per-address cooldowns: its moment is its email's.
+  window.writeAccess({ startedAt: now, email: "Mei@example.org" });
+  assert.deepEqual(window.sends(), { "mei@example.org": now });
+  assert.equal(window.cooldownRemaining(65, "lin@example.org"), 0);
+});
