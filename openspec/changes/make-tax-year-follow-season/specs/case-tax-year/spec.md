@@ -1,0 +1,89 @@
+## ADDED Requirements
+
+### Requirement: A case's tax year is its season − 1
+A case's tax year SHALL be its season − 1. A case without a season (an unsubmitted draft) SHALL use its workspace's current season − 1. The browser and the database SHALL compute it the same way. A past-season case SHALL keep its own tax year after Start next season.
+
+#### Scenario: A submitted case
+- **WHEN** a case was submitted in season 2026
+- **THEN** its tax year is 2025
+
+#### Scenario: A draft in the 2027 season
+- **WHEN** a client's unsubmitted draft is in a workspace whose current season is 2027
+- **THEN** its tax year is 2026, also if the draft was started before the season moved
+
+#### Scenario: A past-season case after Start next season
+- **WHEN** a site coordinator starts season 2027, and a case from season 2026 is read afterwards
+- **THEN** the database gives that case the tax year 2025. A widowed client's answers with the spouse's death in 2025 still put the spouse on the return and still make filing with the spouse possible, and the same answers with 2026 do neither
+
+### Requirement: Intake text names the case's tax year
+Every year a client or staff member reads in the intake SHALL be the case's tax year, or a fixed offset from it. This covers:
+- question wording, tips, headings and option labels;
+- section intros, sub-step titles and leads;
+- the Form 15080 consent date (tax year + 2, "November 30, 2027" for tax year 2025);
+- the document cards' visa line and 1099-DA label;
+- the reference card's tax-year line and the progress page's tax year;
+- the printed summary's return line.
+
+The intake catalogue SHALL store these years as placeholders (`{taxYear}`, or `{taxYear}` with an offset), never as fixed years. The build SHALL refuse a fixed year from 2000 to 2099 in any text it loads. In Simplified and Traditional Chinese, the 繁體 text SHALL be looked up with the source string, placeholder included, and the year SHALL be filled in afterwards.
+
+#### Scenario: Season 2026 is unchanged
+- **WHEN** the catalogue is resolved for tax year 2025
+- **THEN** every text in it, in English and Chinese and in both versions, equals the catalogue before this change
+
+#### Scenario: A 2027 draft reads 2026
+- **WHEN** a married client with a draft in a workspace whose current season is 2027 opens the wages sub-step
+- **THEN** its lead reads "Did you or your spouse receive any of these in 2026?", and no screen of that draft shows "2025"
+
+#### Scenario: In Traditional Chinese
+- **WHEN** that client reads the same lead in 繁體 on the standard form
+- **THEN** it is the 繁體 conversion of "{taxYear} 年，您或配偶是否有以下收入？" with 2026 filled in
+
+#### Scenario: The visa card
+- **WHEN** a client whose case's tax year is 2026 answered that they were in the U.S. on a visa
+- **THEN** the visa card's line reads "You said you were in the U.S. on a visa in 2026"
+
+#### Scenario: The consent date
+- **WHEN** a client whose case's tax year is 2026 opens the Form 15080 sub-step
+- **THEN** the consent is valid through November 30, 2028
+
+#### Scenario: A fixed year in a draft
+- **WHEN** a question's wording in `docs/intake-questions/` names 2026 instead of `{taxYear}`
+- **THEN** `npm run build:intake` fails, naming the line
+
+### Requirement: The year rules follow the case's tax year
+The spouse rules SHALL be relative to the case's tax year, and the browser and the server SHALL evaluate them identically, for visibility and for the answers missing before submission:
+- "spouse on the return": married, or widowed with `spouse_death_year` from the tax year − 2 to the tax year;
+- "filing with the spouse possible": married, or widowed with `spouse_death_year` equal to the tax year.
+
+The upper bound of `spouse_death_year` is the tax year. The catalogue SHALL store these bounds and rule values as offsets from the tax year. The server SHALL take the tax year from the case it is checking whenever it:
+- saves answers;
+- updates contact details;
+- submits;
+- saves the preparer's shaded section.
+
+#### Scenario: The 2027 season's rules
+- **WHEN** a widowed client on a draft in a workspace whose current season is 2027 enters 2024 as the year of the spouse's death
+- **THEN** the "Your late spouse" sub-step asks the spouse's name and date of birth, but not the job title. On the server, submitting without the spouse's last name is refused, naming it as missing
+
+#### Scenario: The 2026 season's rules
+- **WHEN** the same answers are given on a draft in a workspace whose current season is 2026
+- **THEN** the spouse is asked for and required exactly as before this change
+
+#### Scenario: A death two years too early
+- **WHEN** a widowed client on a draft in a workspace whose current season is 2027 enters 2023
+- **THEN** no spouse sub-step is shown, and the server requires no spouse answers
+
+### Requirement: Text with no case uses the current season
+Screen text that names the tax year but belongs to no case SHALL use the workspace's current season − 1. That text is the window title, the footer note and the sign-in footnote. The window title and footer note SHALL use the open case's tax year when a case is open. Client windows SHALL know their workspace's current season. Before sign-in, when no workspace is known, this text SHALL use the newest tax year that ViTally has a Form 13614-C for (2025 today).
+
+#### Scenario: A signed-in client with no open case
+- **WHEN** a client in a workspace whose current season is 2027 is signed in and has no application open
+- **THEN** the footer note reads "Course prototype · Tax year 2026 · No real taxpayer data"
+
+#### Scenario: Before sign-in
+- **WHEN** the sign-in page is shown, and ViTally's newest 13614-C is for tax year 2025
+- **THEN** the footnote reads "ViTally is a fictional walkthrough of the PCDC community tax service for tax year 2025. Never enter real taxpayer information."
+
+#### Scenario: Season 2026 is unchanged
+- **WHEN** any client screen is shown for a workspace whose current season is 2026
+- **THEN** its title, footer and footnote text are exactly what they were before this change
