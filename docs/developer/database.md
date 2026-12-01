@@ -516,14 +516,15 @@ Season settings.
 - **Locks, in order:** the workspace advisory lock (which removing a site coordinator and Deactivate
   also take). Then the caller's membership, `for share`. Since 065 the site coordinator check runs
   under the lock, so one removed or deactivated while waiting is `FORBIDDEN`, with no receipt; the
-  check after the lock stays and is harmless. Then the membership rows it will deactivate (`for update`, in user
-  order: staff whose account is invited or active and not a site coordinator's). Site coordinators'
-  memberships are not locked, because a site coordinator keeps their sign-in, so their memberships
-  are not changed. A second site coordinator's start gets `CONFLICT`, not a deadlock. Then `cases`, `admin_followups` and `assistance_items` in exclusive mode. Then the
-  workspace row (`for no key update`). A case write takes `for share` on its own membership before
-  its case row, so locking memberships before the tables keeps the two from deadlocking. A staff
-  write that comes after the start is refused once it commits: a deactivated person's by the
-  membership check, a site coordinator's as `PAST_SEASON`.
+  check after the lock stays and is harmless. Then the membership rows it will deactivate
+  (`for update`, in user order: staff whose account is invited or active and not a site
+  coordinator's). Site coordinators' memberships are not locked, because a site coordinator keeps
+  their sign-in, so their memberships are not changed. A second site coordinator's start gets
+  `CONFLICT`, not a deadlock. Then `cases`, `admin_followups` and `assistance_items` in exclusive
+  mode. Then the workspace row (`for no key update`). A case write takes `for share` on its own
+  membership before its case row, so locking memberships before the tables keeps the two from
+  deadlocking. A staff write that comes after the start is refused once it commits: a deactivated
+  person's by the membership check, a site coordinator's as `PAST_SEASON`.
 - **What a start does,** in one transaction: the default follow-up person moves to the starter
   unless a site coordinator; `workspaces.current_season` goes up by one; the starter gets a
   new-season roster entry with no roles; every other invited or active staff account that isn't a
@@ -1212,9 +1213,9 @@ exceptions from an application path; the browser would show them as `SERVER_ERRO
   the caller's membership `FOR SHARE` second. Every other RPC uses `require_membership()` and takes no
   workspace lock. An admin action that locks another person's membership (Deactivate, Start next
   season, Remove from roster) holds the workspace lock first, so it can't deadlock with that person's
-  own call. `tests/database-catalog.mjs` enforces the first point: every RPC that takes the workspace
-  lock takes it before the caller's membership. `vitally_activate_client_account` takes the workspace
-  lock on every call, so a client's first read can wait briefly behind an admin action.
+  own call. `tests/database-catalog.mjs` checks that every public RPC that takes the workspace lock
+  calls the helper and not `require_membership()`. `vitally_activate_client_account` takes the
+  workspace lock on every call, so a client's first read can wait briefly behind an admin action.
 - **Workspace setup** takes a transaction-scoped advisory lock per workspace, so two setups at once
   serialize instead of colliding.
 

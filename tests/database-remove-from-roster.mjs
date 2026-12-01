@@ -1040,9 +1040,11 @@ test("calls that take the workspace lock never deadlock with an admin action on 
   const holdWorkspaceLock = async (workspaceId) => {
     const db = await openDatabase({ kind: "test" });
     let open = false;
+    let pid = null;
     try {
       await db.query("begin");
       open = true;
+      pid = (await db.query("select pg_backend_pid() as pid")).rows[0].pid;
       await db.query("select pg_advisory_xact_lock(hashtextextended($1::text,0))", [workspaceId]);
     } catch (error) {
       if (open) await db.query("rollback").catch(() => {});
@@ -1058,15 +1060,17 @@ test("calls that take the workspace lock never deadlock with an admin action on 
         await db.end();
       }
     };
-    return { release: () => finish("commit"), abort: () => finish("rollback") };
+    return { pid, release: () => finish("commit"), abort: () => finish("rollback") };
   };
-  const seenWaiting = async (f, fn) => {
+  // Waiting behind this blocker's own connection, so a waiter of another test
+  // file on the same server is never taken for ours.
+  const seenWaiting = async (f, fn, blockerPid) => {
     for (let i = 0; i < 100; i += 1) {
       const { w } = await one(
         f,
         `select exists(select 1 from pg_stat_activity where wait_event_type='Lock' and query ilike $1
-          and pid<>pg_backend_pid()) as w`,
-        [`%${fn}%`],
+          and $2 = any(pg_blocking_pids(pid))) as w`,
+        [`%${fn}%`, blockerPid],
       );
       if (w) return true;
       await new Promise((resolve) => setTimeout(resolve, 100));
@@ -1079,9 +1083,9 @@ test("calls that take the workspace lock never deadlock with an admin action on 
     const lock = await holdWorkspaceLock(f.workspaceId);
     try {
       const firstPromise = first.call().then((answer) => answer);
-      assert.equal(await seenWaiting(f, first.fn), true, `${first.fn} waits on the workspace lock`);
+      assert.equal(await seenWaiting(f, first.fn, lock.pid), true, `${first.fn} waits on the workspace lock`);
       const secondPromise = second.call().then((answer) => answer);
-      assert.equal(await seenWaiting(f, second.fn), true, `${second.fn} waits on the workspace lock`);
+      assert.equal(await seenWaiting(f, second.fn, lock.pid), true, `${second.fn} waits on the workspace lock`);
       await lock.release();
       return [await firstPromise, await secondPromise];
     } finally {

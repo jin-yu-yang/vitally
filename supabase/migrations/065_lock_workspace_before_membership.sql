@@ -674,7 +674,7 @@ $$;
 revoke all on function public.vitally_set_site_number(uuid,text) from public,anon,authenticated,service_role;
 grant execute on function public.vitally_set_site_number(uuid,text) to authenticated;
 
--- From 055 (vitally_start_next_season); only the membership helper changes (065)
+-- From 055 (vitally_start_next_season); the membership helper and the comments marked -- 065 change
 create or replace function public.vitally_start_next_season(p_action_id uuid,p_expected_season smallint,p_typed_year smallint)
 returns jsonb language plpgsql security definer set search_path='' as $$
 declare v_member public.memberships;
@@ -1625,7 +1625,7 @@ $$;
 revoke all on function public.vitally_save_volunteer(uuid,uuid,bigint,jsonb) from public,anon,authenticated,service_role;
 grant execute on function public.vitally_save_volunteer(uuid,uuid,bigint,jsonb) to authenticated;
 
--- From 063 (vitally_remove_from_roster); only the membership helper changes (065)
+-- From 063 (vitally_remove_from_roster); the membership helper and the comments marked -- 065 change
 create or replace function public.vitally_remove_from_roster(p_action_id uuid,p_volunteer_id uuid,p_expected_revision bigint)
 returns jsonb language plpgsql security definer set search_path='' as $$
 declare v_member public.memberships;
@@ -1660,7 +1660,7 @@ begin
  end if;
  -- 3. The workspace lock, which the membership call above took first (065), as -- 065
  -- Save, the account RPCs and Start next season do too. Then the person's -- 065
- -- membership, if step 14 will deactivate it (design D5), before their profile. -- 065
+ -- membership, if step 14 will deactivate it (063 design D5), before their profile. -- 065
  perform pg_catalog.pg_advisory_xact_lock(pg_catalog.hashtextextended(v_member.workspace_id::text,0));
  perform 1 from public.memberships m
   join public.accounts a on a.workspace_id=m.workspace_id and a.user_id=m.user_id
