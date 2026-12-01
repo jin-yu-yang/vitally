@@ -9,6 +9,8 @@ import { openDatabase } from "../tools/admin/database.mjs";
 // exactly the ten RPCs, and the private functions stay out of every client's
 // reach. Every check reads the catalog over a plain connection; the refused
 // inserts run in a transaction that is rolled back.
+// Migration 065 (lock-workspace-before-membership): every RPC that takes the
+// workspace lock takes it before the caller's membership.
 
 // The row-security policies at 051, by table and name. 043 renames the
 // sixteen staff-only policies and drops or adds none; 044 adds the three
@@ -311,6 +313,17 @@ test("the catalog after the sample-case tools and presenter access are removed",
       assert.equal(rows.length, RPCS.length);
       for (const row of rows.filter((entry) => !READ_ONLY_RPCS.includes(entry.proname)))
         assert.match(row.prosrc, /'personId',\s*v_person\.id/, row.proname);
+    });
+
+    await t.test("every RPC that takes the workspace lock takes it before the caller's membership", async () => {
+      const { rows } = await sql(
+        "select p.proname, p.prosrc from pg_proc p where p.pronamespace='public'::regnamespace and p.prosrc ~ 'pg_advisory_xact_lock' order by 1",
+      );
+      assert.ok(rows.length > 0, "there are RPCs that take the workspace lock");
+      for (const row of rows) {
+        assert.match(row.prosrc, /vitally_private\.require_membership_under_workspace_lock\(\)/, row.proname);
+        assert.doesNotMatch(row.prosrc, /vitally_private\.require_membership\(\)/, row.proname);
+      }
     });
 
     await t.test("the access check allows two values", async () => {
