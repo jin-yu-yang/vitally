@@ -1,6 +1,6 @@
 # ViTally roadmap
 
-Where ViTally stands and what comes next, as of **Nov 27, 2026**. Dates are targets, not promises.
+Where ViTally stands and what comes next, as of **Dec 4, 2026**. Dates are targets, not promises.
 Update this page when a row's state changes; the [README](../README.md) only links here.
 
 ## Where ViTally stands
@@ -30,12 +30,16 @@ the program manager. The next stage is about three things:
   "Finish your setup" with Upload and "I've uploaded it" for the Form 13615 and photo ID, which
   admins mark reviewed, with a reason when one comes back; returning volunteers picked from last
   season; Roster CSV; removing someone from this season's roster; Season settings and site
-  coordinators; Start next season; Workload with Assign and Reassign; account invitations by email.
+  coordinators; Start next season; Workload with Assign and Reassign; account invitations by email;
+  a site coordinator exports this season's data as a ZIP of CSVs.
 - **Schedule:** hourly shifts with a role each, site hours and coverage targets, volunteer check-in
   and check-out, and hours this week on the Workload.
 - **For every volunteer:** My profile with their details, this season's roles and certificates, and
   their shifts this week. Staff with both office and volunteer work switch between Office and Cases.
 - **Updates:** admins post updates to the team, with notifications.
+- **On a phone:** the client intake and status pages, setup and check-in, Follow-ups, the work board
+  and case pages. Roster, Schedule and Season settings are meant for a computer but don't break.
+- **The website:** a landing page at govitally.org, the app at `/app/`, and Sign in at `/signin/`.
 
 Behaviour is specified in [`openspec/specs/`](../openspec/specs/).
 
@@ -60,14 +64,15 @@ Slack). Screening stays in Airtable. Dates are targets.
 | Adoption | Posted updates and notifications | #150 | — | **Done** |
 | Adoption | Case labels (City Tax, MFS, Multi-state) | #148 | — | **Done** (Nov 17) |
 | Adoption | One account reaches both the office and the work board | [#104](https://github.com/jin-yu-yang/vitally/issues/104) | Dec 13 | **Done**: the Office / Cases switch (#279, Nov 26) |
-| Adoption | Mobile layouts: setup and check-in, Follow-ups and office case page, work board and case page, and a real-phone pass over client intake and status | [#147](https://github.com/jin-yu-yang/vitally/issues/147) | Dec 20 | **In progress**: 1280 px windows (#285); setup and check-in, Follow-ups, the work board, case pages and staff page intros on a phone (#286, #288–#292, #294, #296, Nov 26–27); client pages under way (#287) |
-| Trust | **Export this season's data** as a ZIP of CSVs, so PCDC can keep it in SharePoint | [#256](https://github.com/jin-yu-yang/vitally/issues/256) | Dec 13 | Decided; assigned |
-| Trust | **Plain-language security summary:** where data lives, who sees what, when it's deleted, compared with Airtable | [#259](https://github.com/jin-yu-yang/vitally/issues/259) | Dec 13 | Drafted |
+| Adoption | Mobile layouts: setup and check-in, Follow-ups and office case page, work board and case page, and a real-phone pass over client intake and status | [#147](https://github.com/jin-yu-yang/vitally/issues/147) | Dec 20 | **Done** (Nov 28): 1280 px windows (#285); setup and check-in, Follow-ups, the work board, case pages and staff page intros (#286, #288–#292, #294, #296); client pages (#287, #299); Season settings (#303) |
+| Trust | **Export this season's data** as a ZIP of CSVs, so PCDC can keep it in SharePoint | [#256](https://github.com/jin-yu-yang/vitally/issues/256) | Dec 13 | **Done** (#306, Nov 29) |
+| Trust | **Plain-language security summary:** where data lives, who sees what, when it's deleted, compared with Airtable | [#259](https://github.com/jin-yu-yang/vitally/issues/259) | Dec 13 | Drafted; waits on one answer from PCDC: whether its Airtable view links are password- or domain-restricted |
 | Testing | **Hosted test environment**: project, email, migrations, Edge Function, Auth settings, custom domain, tester roster | #159 | — | **Done** (Nov 17) |
-| Testing | Keep the test environment on current `main`: redeploy as features land, invite testers, final deploy | — | Dec 20 | Ongoing |
+| Testing | Landing page at govitally.org's root, the app at `/app/`, sign-in at `/signin/` | [#218](https://github.com/jin-yu-yang/vitally/issues/218) | — | **Done** (#311, Nov 29) |
+| Testing | Keep the test environment on current `main`: redeploy as features land, invite testers, final deploy | — | Dec 20 | Ongoing: on Dec 4 the site and the hosted database (migrations 001–065) match `main` |
 
-Every Adoption row but the mobile layouts has landed. If we run late, the export (#256) moves to the
-pilot. The note for the team moved to the pilot.
+Every Adoption row and the export have landed. What's left before Dec 21 is the security summary
+(#259), inviting testers and the final deploy. The note for the team moved to the pilot.
 
 ## 2. Before the pilot (tax season 2027)
 
@@ -89,7 +94,7 @@ scheduled week by week yet. Real-client prerequisites are collected in
 - **Production:** a backup-and-restore drill, Supabase Pro (paid by the team during the pilot,
   then handed to PCDC), a paid email plan, replies going to PCDC
   ([#215](https://github.com/jin-yu-yang/vitally/issues/215)).
-- **Season data:** export (#256), then a separate "Delete last season's data" button that keeps
+- **Season data:** export (done, #256), then a separate "Delete last season's data" button that keeps
   client records and visit history ([#161](https://github.com/jin-yu-yang/vitally/issues/161)).
   It needs client records first ([#146](https://github.com/jin-yu-yang/vitally/issues/146), slice 1).
 - **Tax year follows the season**, with a yearly review of the forms
@@ -137,11 +142,12 @@ handed to PCDC later.
 
 - **Done (Nov 17):** Supabase project with custom SMTP (Resend, sender `ViTally <help@govitally.org>`);
   the `govitally.org` domain at Cloudflare, with `help@govitally.org` forwarded; migrations on the
-  hosted database; the `accounts` Edge Function and its secrets; Auth Site URL / Redirect URLs (still the old `https://govitally.org`; changed by hand on merge day to `https://govitally.org/app/`, with the `VITALLY_SITE_URL` secret `https://govitally.org/signin/`, #218), a
+  hosted database; the `accounts` Edge Function and its secrets; Auth Site URL / Redirect URLs (`https://govitally.org/app/`, with the `VITALLY_SITE_URL` secret `https://govitally.org/signin/`, changed for #218), a
   raised email rate limit and public sign-up off; the front end on the custom domain with
   [`public-config.json`](../public-config.json); the tester roster and the site's SIDN.
-- **Ongoing:** redeploy migrations and the front end as features land on `main`. The seed never
-  runs against the hosted project.
+- **Ongoing:** the front end follows `main` by itself (GitHub Pages); migrations and the `accounts`
+  function are redeployed by hand as they change on `main`. Checked Dec 4: the hosted database has
+  migrations 001–065, the same as `main`. The seed never runs against the hosted project.
 - **Before real data:** backup-and-restore drill, ownership and billing, production accounts
   ([#215](https://github.com/jin-yu-yang/vitally/issues/215)).
 
