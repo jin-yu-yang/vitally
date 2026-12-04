@@ -174,7 +174,7 @@ test("a claim or an assignment and a Save that drops its role never both land (0
         caseId,
         revision: Number((await caseOf(f, caseId)).revision),
         type: "ASSIGN_CASE",
-        payload: { slot: "preparer", personId },
+        payload: { slot: "preparer", personId, expectedHolderId: null },
       }),
     );
   const claimHelp = async (itemId) =>
