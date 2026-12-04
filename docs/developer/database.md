@@ -25,7 +25,7 @@ it. Run everything described here against the local stack from [`docs/setup.md`]
 
 ## Migrations
 
-The schema is sixty-five plain SQL files (001 to 065) in [`supabase/migrations/`](../../supabase/migrations/), applied
+The schema is sixty-six plain SQL files (001 to 066) in [`supabase/migrations/`](../../supabase/migrations/), applied
 in order by [`tools/admin/migrate.mjs`](../../tools/admin/migrate.mjs).
 
 | File | Adds |
@@ -95,6 +95,7 @@ in order by [`tools/admin/migrate.mjs`](../../tools/admin/migrate.mjs).
 | `063_close_check_in_on_roster_removal.sql` | Hand-written: change `close-check-in-on-roster-removal` (#277, #300; [below](#removing-a-volunteer-from-the-roster)). The column `roster_removals.check_in_closed`, and `vitally_remove_from_roster` re-created from 059: it checks the person out of today's open check-in, and looks up the receipt before the Admin role check, as 061 does for Save. The answer is unchanged. Nothing else changes |
 | `064_season_export_review.sql` | Hand-written: review fixes to 062 (#306). `vitally_export_season` re-created: an uncleared site coordinator is refused `VT009` `NOT_CLEARED` (after `FORBIDDEN`), status history details name people (`vitally_private.export_event_detail`: a `personId` or `…PersonId` key becomes `personName` or `…PersonName`), and the season is read in the same statement as the rows. Nothing else changes |
 | `065_lock_workspace_before_membership.sql` | Hand-written: change `lock-workspace-before-membership` (#274, #305; [Concurrency](#concurrency-and-idempotency)). The helper `vitally_private.require_membership_under_workspace_lock()`, which takes the workspace lock first and the caller's membership `FOR SHARE` second; and the 22 RPCs that take the workspace lock re-created to call it instead of `require_membership()`. Their signatures, grants and answers are unchanged, but every check in them, `can_check_in` included, now runs under the lock. `vitally_activate_client_account` now takes the workspace lock on every call (before, only on the invited path), so a client's first read can wait briefly behind an admin action. Nothing else changes |
+| `066_lock_roster_entry_for_work.sql` | Hand-written: #312 ([Concurrency](#concurrency-and-idempotency)). The helper `vitally_private.lock_roster_entry(workspace, person)`, which locks the person's current-season roster entry `FOR SHARE`; and every path that gives a person work re-created to call it before it reads their capabilities or clearance: `vitally_apply_action` for CLAIM_PREPARATION and CLAIM_REVIEW and `vitally_assistance_action` for CLAIM (each then checks the claimer's clearance again), `act_assign_case`, the four actions that open a follow-up for the default follow-up person (`act_escalate_contact`, `act_approve_review`, `act_close_case`, `act_withdraw`) and `set_default_followup`. A claim or an assignment and a Save that drops the role it needs no longer both land: whichever locks the entry first wins, and the other answers from what it left (`OPEN_WORK` for the Save; `INELIGIBLE`, `FORBIDDEN`, `NOT_CLEARED` or `VALIDATION` for the other). Signatures, grants and answers are unchanged |
 **Catalogue changes ship as a new `NNN_intake_catalogue_*.sql` written by `npm run build:intake`;
 never edit an applied one.** The build writes a file only when the hash differs from the newest
 catalogue migration's. The hash covers the catalogue and `LOADER_VERSION` in
@@ -139,12 +140,12 @@ do not copy them from older files:
 
 | Function | Current definition |
 | --- | --- |
-| `vitally_private.return_outcome`, `closed_line`, `act_close_case`, `public.vitally_close_unsigned` | `048_closed_lines_after_filing.sql` |
-| `vitally_private.check_operation_authority`, `act_assign_case`, and the RPC `public.vitally_apply_action` | `046_volunteer_workload.sql` |
+| `vitally_private.return_outcome`, `closed_line`, `public.vitally_close_unsigned` | `048_closed_lines_after_filing.sql` (`act_close_case` was 048's, then 052's; now 066's) |
+| `vitally_private.check_operation_authority` | `046_volunteer_workload.sql` (`act_assign_case` and `vitally_apply_action` were 046's; now 066's) |
 | `vitally_private.check_payload`, `receive_document`, `act_respond_document`, `act_set_document_card`, `act_record_document_response`, and the RPC `public.vitally_client_documents_link` | `056_onedrive_client_documents.sql` |
 | `vitally_private.household_rows`, `act_save_preparer_fields` | `050_hidden_household_rows.sql` |
 | `vitally_private.check_preparer_fields` | `039_preparer_shaded_fields.sql` |
-| `vitally_private.lock_case`, `open_work`, and the RPC `public.vitally_assistance_action` | `055_start_next_season.sql` (`vitally_start_next_season` was 055's; now 065's) |
+| `vitally_private.lock_case`, `open_work` | `055_start_next_season.sql` (`vitally_start_next_season` was 055's, now 065's; `vitally_assistance_action` was 055's, now 066's) |
 | The table `public.roster_removals` (059; 063 adds `check_in_closed`) | `059_remove_from_roster.sql`, `063_close_check_in_on_roster_removal.sql` (`vitally_remove_from_roster` was 063's; now 065's) |
 | `vitally_private.acting_person`, `contact_person`, `require_cleared`, the role helpers, `role_certificates_check`, `vitally_policy.cleared_workspace_id`, and the RPCs `public.vitally_create_case`, `vitally_log_contact`, `vitally_edit_contact` | `045_volunteer_clearance.sql` |
 | `vitally_private.audience_member`, `vitally_policy.in_update_audience`, `vitally_policy.unpublished_read_window`, and the RPCs `public.vitally_save_update`, `vitally_update_action`, `vitally_mark_updates`, `vitally_my_updates`, `vitally_posted_updates` | `049_posted_updates.sql` |
@@ -155,6 +156,7 @@ do not copy them from older files:
 | `public.vitally_season_settings` and the table `public.season_exports` | `062_season_export.sql` (`vitally_season_settings` was 058's) |
 | `public.vitally_export_season`, `vitally_private.export_event_detail` | `064_season_export_review.sql` (`vitally_export_season` was 062's) |
 | `vitally_private.require_membership_under_workspace_lock`, and the 22 RPCs that take the workspace lock: `public.vitally_prepare_account`, `vitally_reactivate_account`, `vitally_client_invitations`, `vitally_cancel_invitation`, `vitally_expire_invitations`, `vitally_activate_client_account`, `vitally_complete_site_check`, `vitally_record_account`, `vitally_set_site_coordinator`, `vitally_deactivate_account`, `vitally_save_season_settings`, `vitally_set_site_number`, `vitally_start_next_season`, `vitally_save_schedule_settings`, `vitally_save_shift`, `vitally_remove_shift`, `vitally_check_in`, `vitally_check_out`, `vitally_save_check_in`, `vitally_remove_check_in`, `vitally_save_volunteer`, `vitally_remove_from_roster` | `065_lock_workspace_before_membership.sql` (re-created from 047/052/055/058/060/061/063; only the membership helper changes; `vitally_save_volunteer` was 061's) |
+| `vitally_private.lock_roster_entry`, `act_assign_case`, `act_escalate_contact`, `act_approve_review`, `act_close_case`, `act_withdraw`, `set_default_followup`, and the RPCs `public.vitally_apply_action`, `vitally_assistance_action` | `066_lock_roster_entry_for_work.sql` (re-created from 046/052/055; only the entry lock changes) |
 | `vitally_private.add_starter_labels`, `check_label`, and the RPCs `public.vitally_save_label`, `vitally_set_case_label` | `051_case_labels.sql` |
 | `vitally_private.add_staff_member`, `vitally_policy.is_workspace_admin` | `044_volunteer_roster_records.sql` |
 | `vitally_private.lock_assistance_item`, `initialize_workspace` | `043_remove_presenter_access.sql` |
@@ -1176,7 +1178,7 @@ learning about records they may not see.
 | --- | --- | --- |
 | 1 | Signed in with an active membership | `VT001` `FORBIDDEN` |
 | 2 | Resolve the acting person (`acting_person`, [above](#who-is-acting)), then refuse an uncleared staff member (045, [above](#roster-clearance)), then reserve the receipt for this action id; identical replay returns the stored receipt; changed envelope refused | `VT009` `NOT_CLEARED`, `VT007` `VALIDATION` |
-| 3 | Lock the case through the visibility rule; missing, other workspace and another client's case look identical | `VT002` `NOT_FOUND` |
+| 3 | Lock the case through the visibility rule; missing, other workspace and another client's case look identical. A claim (CLAIM_PREPARATION, CLAIM_REVIEW) then locks the claimer's current-season roster entry `FOR SHARE` and refuses an uncleared claimer again (066), so a Save that took their clearance while the claim waited is seen | `VT002` `NOT_FOUND`, `VT009` `NOT_CLEARED` |
 | 4 | Operational authority: applicant vs staff window (staff), the person belongs to this workspace, operational capabilities (`admin`, `followup`, `receive_documents`, `assist`); unknown action type | `VT001` `FORBIDDEN`, `VT007` |
 | 5 | Expected revision, then payload shape, then related records belong to this case | `VT003` `CONFLICT`, then `VT007` |
 | 6 | Stage window | `VT004` `INVALID_TRANSITION` |
@@ -1216,6 +1218,19 @@ exceptions from an application path; the browser would show them as `SERVER_ERRO
   own call. `tests/database-catalog.mjs` checks that every public RPC that takes the workspace lock
   calls the helper and not `require_membership()`. `vitally_activate_client_account` takes the
   workspace lock on every call, so a client's first read can wait briefly behind an admin action.
+  - **The roster entry (066).** Every path that gives a person work locks that person's current-season
+    `roster_entries` row `FOR SHARE` (`vitally_private.lock_roster_entry`) before it reads their
+    capabilities or clearance. A claim takes its membership, the case (or help request), then the
+    entry, and no workspace lock; an assignment (`act_assign_case`) or a new follow-up takes the
+    caller's membership, the case, then the other person's entry; `set_default_followup` takes the
+    workspace lock, then the entry. Save takes the workspace lock, the caller's membership, the profile,
+    then the entry `FOR UPDATE`, and only then reads `open_work`. Remove from roster takes the workspace
+    lock, the caller's and the person's memberships, the profile, the entry, the check-in (063), then
+    the account. So a claim or an assignment and a Save on the same person serialize: whichever locks
+    the entry first lands, and the other answers from what it left. Nothing that changes an entry waits
+    on a case, a help request or the workspace lock afterwards, so the entry adds no cycle.
+    `tests/database-catalog.mjs` checks that every function that gives work locks the entry before its
+    check; `tests/database-work-roster-lock.mjs` races both orders.
 - **Workspace setup** takes a transaction-scoped advisory lock per workspace, so two setups at once
   serialize instead of colliding.
 

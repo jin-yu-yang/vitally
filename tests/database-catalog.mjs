@@ -11,6 +11,8 @@ import { openDatabase } from "../tools/admin/database.mjs";
 // inserts run in a transaction that is rolled back.
 // Migration 065 (lock-workspace-before-membership): every RPC that takes the
 // workspace lock takes it before the caller's membership.
+// Migration 066 (#312): every path that gives a person work locks their
+// current-season roster entry before it reads their capabilities or clearance.
 
 // The row-security policies at 051, by table and name. 043 renames the
 // sixteen staff-only policies and drops or adds none; 044 adds the three
@@ -323,6 +325,53 @@ test("the catalog after the sample-case tools and presenter access are removed",
       for (const row of rows) {
         assert.match(row.prosrc, /vitally_private\.require_membership_under_workspace_lock\(\)/, row.proname);
         assert.doesNotMatch(row.prosrc, /vitally_private\.require_membership\(\)/, row.proname);
+      }
+    });
+
+    await t.test("every path that gives a person work locks their roster entry before it checks them", async () => {
+      // The functions that write who holds work, as tests/database-clearance.mjs
+      // finds them ("today's assigning functions"). Each that gives work names
+      // the function that takes the lock (itself, or the dispatcher whose
+      // authority check reads the capabilities before the act runs) and the
+      // check that must come after it: every occurrence of the check has a
+      // lock call before it, since the previous occurrence.
+      const LOCKED = Object.freeze({
+        act_approve_review: ["act_approve_review", "vitally_private.can_be_default_followup("],
+        act_assign_case: ["act_assign_case", "vitally_private.effective_capabilities("],
+        act_assistance_claim: ["vitally_assistance_action", "v_person=vitally_private.check_operation_authority("],
+        act_claim_preparation: ["vitally_apply_action", "v_person=vitally_private.check_authority("],
+        act_claim_review: ["vitally_apply_action", "v_person=vitally_private.check_authority("],
+        act_close_case: ["act_close_case", "vitally_private.can_be_default_followup("],
+        act_escalate_contact: ["act_escalate_contact", "vitally_private.can_be_default_followup("],
+        act_withdraw: ["act_withdraw", "vitally_private.can_be_default_followup("],
+        set_default_followup: ["set_default_followup", "vitally_private.can_be_default_followup("],
+      });
+      // These take work away, or give it to the site coordinator who starts
+      // the season, under the workspace lock that Save also takes.
+      const NOT_GIVING = ["act_request_corrections", "hand_to_review", "vitally_start_next_season"];
+      const { rows } = await sql(
+        `select p.proname, p.prosrc from pg_proc p join pg_namespace n on n.oid=p.pronamespace
+          where n.nspname in ('vitally_private','public') and p.prokind='f'
+          order by p.proname`,
+      );
+      const source = new Map(rows.map((row) => [row.proname, row.prosrc]));
+      const writers = rows
+        .filter((row) =>
+          /(set|,)\s*(assignee_person_id|preparer_id|reviewer_id|default_followup_person_id)\s*=|insert into public\.(admin_followups|assistance_items|reviews|preparation_participants)/i.test(
+            row.prosrc,
+          ),
+        )
+        .map((row) => row.proname);
+      assert.deepEqual(
+        writers,
+        [...Object.keys(LOCKED), ...NOT_GIVING].sort(byText),
+        "a new function that gives work must lock the person's roster entry (vitally_private.lock_roster_entry) and be listed here",
+      );
+      for (const [writer, [locker, check]] of Object.entries(LOCKED)) {
+        const parts = source.get(locker).split(check);
+        assert.ok(parts.length > 1, `${locker} has ${check}`);
+        for (const before of parts.slice(0, -1))
+          assert.match(before, /vitally_private\.lock_roster_entry\(/, `${writer}: ${locker} locks before ${check}`);
       }
     });
 
