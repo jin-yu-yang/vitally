@@ -380,7 +380,8 @@ test("the catalog after the sample-case tools and presenter access are removed",
     await t.test("every caller of deactivate_account locks the person before it reads their open work", async () => {
       // 067 (#318): each takes the locks a claim or an assignment also takes
       // (the membership; the roster entry, or for Start next season the work
-      // tables) before its first read of open work and before it deactivates.
+      // tables), in this order, before its first read of open work and before
+      // it deactivates.
       const LOCKS = Object.freeze({
         vitally_deactivate_account: [/for update of m;/, /for update of r;/],
         vitally_remove_from_roster: [/for update of m;/, /for update of r;/],
@@ -401,9 +402,15 @@ test("the catalog after the sample-case tools and presenter access are removed",
       );
       for (const { proname, prosrc } of rows) {
         const reads = prosrc.search(/vitally_private\.open_work\(|select count\(\*\)|vitally_private\.deactivate_account\(/);
+        // In the listed order too: the membership before the entry (#319
+        // review). The entry first deadlocks with a claim that holds its
+        // membership and waits on its case.
+        let previous = -1;
         for (const lock of LOCKS[proname]) {
           const at = prosrc.search(lock);
           assert.ok(at >= 0 && at < reads, `${proname}: ${lock} before its open-work read`);
+          assert.ok(at > previous, `${proname}: ${lock} after the lock listed before it`);
+          previous = at;
         }
       }
     });

@@ -12,6 +12,8 @@ import { openDatabase } from "../tools/admin/database.mjs";
 //   - the work first: Deactivate waits, then refuses with OPEN_WORK;
 //   - Deactivate first: the claim waits on its membership, then FORBIDDEN; the
 //     Assign waits on the entry, then INELIGIBLE (the account isn't active).
+// A third connection holding the case also races the order that deadlocked
+// with the entry lock alone.
 // Start next season (unchanged) is raced the same way: its table locks and
 // counts see an Assign or a help request claim that came first, and a claim
 // that comes after waits on the membership it deactivates.
@@ -102,19 +104,22 @@ async function holdAs(userId, { text, values }) {
 
 // Only a waiter blocked by our own held connection counts, so a waiter of
 // another test file on the same server is never taken for ours.
-async function seenWaiting(f, fn, blockerPid) {
+// The backend pid of a call to `fn` waiting on a lock that `blockerPid` holds,
+// or null if none is seen within ten seconds.
+async function waiterOf(f, fn, blockerPid) {
   for (let i = 0; i < 100; i += 1) {
-    const { w } = await one(
+    const row = await one(
       f,
-      `select exists(select 1 from pg_stat_activity where wait_event_type='Lock' and query ilike $1
-        and $2 = any(pg_blocking_pids(pid))) as w`,
+      `select pid from pg_stat_activity where wait_event_type='Lock' and query ilike $1
+        and $2 = any(pg_blocking_pids(pid)) limit 1`,
       [`%${fn}%`, blockerPid],
     );
-    if (w) return true;
+    if (row) return row.pid;
     await new Promise((resolve) => setTimeout(resolve, 100));
   }
-  return false;
+  return null;
 }
+const seenWaiting = async (f, fn, blockerPid) => (await waiterOf(f, fn, blockerPid)) !== null;
 
 // `first` runs as `firstUserId` and holds its transaction; `second` is sent
 // by `secondClient` and must wait behind it. Returns both answers.
@@ -254,6 +259,46 @@ test("a claim or an assignment and a Deactivate of that person never both land (
       assert.deepEqual([signIn.status, signIn.active], ["deactivated", false]);
       const after = await caseOf(f, caseId);
       assert.deepEqual([after.stage, after.preparer_id], ["preparation_ready", null]);
+    });
+
+    // Three connections (#319 review): the claim already holds its membership
+    // FOR SHARE and waits on the case when Deactivate starts. With only the
+    // entry lock, Deactivate took the entry, then waited on that membership at
+    // its last statement, while the claim, once the case was free, waited on
+    // the entry: a deadlock (40P01). With the membership lock first, Deactivate
+    // waits on the claim holding nothing the claim needs.
+    await t.test("the claim waiting on its case when Deactivate starts: OPEN_WORK, no deadlock", async () => {
+      const member = await preparer();
+      const caseId = await f.readyCase();
+      const claim = await claimPreparation(caseId);
+      const deactivation = await deactivate(member.personId);
+      const holder = await openDatabase({ kind: "test" });
+      let open = false;
+      try {
+        const holderPid = (await holder.query("select pg_backend_pid() as pid")).rows[0].pid;
+        await holder.query("begin");
+        open = true;
+        await holder.query("select 1 from public.cases where id=$1 for update", [caseId]);
+        const claimed = claim.rpc(member.client).then((answer) => answer);
+        const claimPid = await waiterOf(f, claim.fn, holderPid);
+        assert.notEqual(claimPid, null, "the claim waits on the held case");
+        const deactivated = deactivation.rpc(sc).then((answer) => answer);
+        assert.equal(await seenWaiting(f, deactivation.fn, claimPid), true, "Deactivate waits on the claim");
+        open = false;
+        await holder.query("commit");
+        const [claimAnswer, deactivateAnswer] = await Promise.all([claimed, deactivated]);
+        assert.notEqual(claimAnswer.error?.code, DEADLOCK, failure(claimAnswer.error));
+        assert.notEqual(deactivateAnswer.error?.code, DEADLOCK, failure(deactivateAnswer.error));
+        assert.equal(claimAnswer.error, null, failure(claimAnswer.error));
+        refusedForOpenWork(deactivateAnswer.error, `preparing client ${await clientOf(f, caseId)}`);
+        const signIn = await signInOf(f, member.personId);
+        assert.deepEqual([signIn.status, signIn.active], ["active", true]);
+        const after = await caseOf(f, caseId);
+        assert.deepEqual([after.stage, after.preparer_id], ["preparing", member.personId]);
+      } finally {
+        if (open) await holder.query("rollback").catch(() => {});
+        await holder.end();
+      }
     });
   } finally {
     await f.close();
