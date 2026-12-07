@@ -25,7 +25,7 @@ it. Run everything described here against the local stack from [`docs/setup.md`]
 
 ## Migrations
 
-The schema is sixty-six plain SQL files (001 to 066) in [`supabase/migrations/`](../../supabase/migrations/), applied
+The schema is sixty-seven plain SQL files (001 to 067) in [`supabase/migrations/`](../../supabase/migrations/), applied
 in order by [`tools/admin/migrate.mjs`](../../tools/admin/migrate.mjs).
 
 | File | Adds |
@@ -96,6 +96,7 @@ in order by [`tools/admin/migrate.mjs`](../../tools/admin/migrate.mjs).
 | `064_season_export_review.sql` | Hand-written: review fixes to 062 (#306). `vitally_export_season` re-created: an uncleared site coordinator is refused `VT009` `NOT_CLEARED` (after `FORBIDDEN`), status history details name people (`vitally_private.export_event_detail`: a `personId` or `…PersonId` key becomes `personName` or `…PersonName`), and the season is read in the same statement as the rows. Nothing else changes |
 | `065_lock_workspace_before_membership.sql` | Hand-written: change `lock-workspace-before-membership` (#274, #305; [Concurrency](#concurrency-and-idempotency)). The helper `vitally_private.require_membership_under_workspace_lock()`, which takes the workspace lock first and the caller's membership `FOR SHARE` second; and the 22 RPCs that take the workspace lock re-created to call it instead of `require_membership()`. Their signatures, grants and answers are unchanged, but every check in them, `can_check_in` included, now runs under the lock. `vitally_activate_client_account` now takes the workspace lock on every call (before, only on the invited path), so a client's first read can wait briefly behind an admin action. Nothing else changes |
 | `066_lock_roster_entry_for_work.sql` | Hand-written: #312 ([Concurrency](#concurrency-and-idempotency)). The helper `vitally_private.lock_roster_entry(workspace, person)`, which locks the person's current-season roster entry `FOR SHARE`; and every path that gives a person work re-created to call it before it reads their capabilities or clearance: `vitally_apply_action` for CLAIM_PREPARATION and CLAIM_REVIEW and `vitally_assistance_action` for CLAIM (each then checks the claimer's clearance again), `act_assign_case`, the four actions that open a follow-up for the default follow-up person (`act_escalate_contact`, `act_approve_review`, `act_close_case`, `act_withdraw`) and `set_default_followup`. A claim or an assignment and a Save that drops the role it needs no longer both land: whichever locks the entry first wins, and the other answers from what it left (`OPEN_WORK` for the Save; `INELIGIBLE`, `FORBIDDEN`, `NOT_CLEARED` or `VALIDATION` for the other). Signatures, grants and answers are unchanged |
+| `067_lock_person_before_deactivate.sql` | Hand-written: #318 ([Concurrency](#concurrency-and-idempotency)). `vitally_deactivate_account` re-created from 065: under the workspace lock it locks the person's membership, then their current-season roster entry, both `FOR UPDATE`, before the account and the open-work check, as Remove from roster does. A claim (which holds its membership `FOR SHARE`) or an Assign (which holds the entry `FOR SHARE`, 066) and a Deactivate of that person no longer both land: the work first, and Deactivate waits and refuses `OPEN_WORK`; Deactivate first, and the claim waits and is `FORBIDDEN`, the Assign `INELIGIBLE`. 066's header says Deactivate is left as it is; 067 is the change it left. `vitally_private.deactivate_account`, Remove from roster and Start next season are unchanged. Signatures, grants and answers are unchanged |
 **Catalogue changes ship as a new `NNN_intake_catalogue_*.sql` written by `npm run build:intake`;
 never edit an applied one.** The build writes a file only when the hash differs from the newest
 catalogue migration's. The hash covers the catalogue and `LOADER_VERSION` in
@@ -155,8 +156,9 @@ do not copy them from older files:
 | `public.vitally_mark_upload_sent`, `vitally_mark_upload_reviewed` (five arguments), and the RPCs `vitally_my_profile`, `vitally_save_my_profile` | `057_my_profile.sql` (053 introduced the first two; see [My profile](#my-profile)) |
 | `public.vitally_season_settings` and the table `public.season_exports` | `062_season_export.sql` (`vitally_season_settings` was 058's) |
 | `public.vitally_export_season`, `vitally_private.export_event_detail` | `064_season_export_review.sql` (`vitally_export_season` was 062's) |
-| `vitally_private.require_membership_under_workspace_lock`, and the 22 RPCs that take the workspace lock: `public.vitally_prepare_account`, `vitally_reactivate_account`, `vitally_client_invitations`, `vitally_cancel_invitation`, `vitally_expire_invitations`, `vitally_activate_client_account`, `vitally_complete_site_check`, `vitally_record_account`, `vitally_set_site_coordinator`, `vitally_deactivate_account`, `vitally_save_season_settings`, `vitally_set_site_number`, `vitally_start_next_season`, `vitally_save_schedule_settings`, `vitally_save_shift`, `vitally_remove_shift`, `vitally_check_in`, `vitally_check_out`, `vitally_save_check_in`, `vitally_remove_check_in`, `vitally_save_volunteer`, `vitally_remove_from_roster` | `065_lock_workspace_before_membership.sql` (re-created from 047/052/055/058/060/061/063; only the membership helper changes; `vitally_save_volunteer` was 061's) |
+| `vitally_private.require_membership_under_workspace_lock`, and the 22 RPCs that take the workspace lock: `public.vitally_prepare_account`, `vitally_reactivate_account`, `vitally_client_invitations`, `vitally_cancel_invitation`, `vitally_expire_invitations`, `vitally_activate_client_account`, `vitally_complete_site_check`, `vitally_record_account`, `vitally_set_site_coordinator`, `vitally_deactivate_account`, `vitally_save_season_settings`, `vitally_set_site_number`, `vitally_start_next_season`, `vitally_save_schedule_settings`, `vitally_save_shift`, `vitally_remove_shift`, `vitally_check_in`, `vitally_check_out`, `vitally_save_check_in`, `vitally_remove_check_in`, `vitally_save_volunteer`, `vitally_remove_from_roster` | `065_lock_workspace_before_membership.sql` (re-created from 047/052/055/058/060/061/063; only the membership helper changes; `vitally_save_volunteer` was 061's; `vitally_deactivate_account` is now 067's) |
 | `vitally_private.lock_roster_entry`, `act_assign_case`, `act_escalate_contact`, `act_approve_review`, `act_close_case`, `act_withdraw`, `set_default_followup`, and the RPCs `public.vitally_apply_action`, `vitally_assistance_action` | `066_lock_roster_entry_for_work.sql` (re-created from 046/052/055; only the entry lock changes) |
+| `public.vitally_deactivate_account` | `067_lock_person_before_deactivate.sql` (was 065's; only the person's membership and entry locks are added) |
 | `vitally_private.add_starter_labels`, `check_label`, and the RPCs `public.vitally_save_label`, `vitally_set_case_label` | `051_case_labels.sql` |
 | `vitally_private.add_staff_member`, `vitally_policy.is_workspace_admin` | `044_volunteer_roster_records.sql` |
 | `vitally_private.lock_assistance_item`, `initialize_workspace` | `043_remove_presenter_access.sql` |
@@ -1231,6 +1233,25 @@ exceptions from an application path; the browser would show them as `SERVER_ERRO
     on a case, a help request or the workspace lock afterwards, so the entry adds no cycle.
     `tests/database-catalog.mjs` checks that every function that gives work locks the entry before its
     check; `tests/database-work-roster-lock.mjs` races both orders.
+  - **Deactivate (067).** `vitally_deactivate_account` takes the workspace lock, the caller's membership
+    `FOR SHARE`, the person's membership `FOR UPDATE`, their current-season entry `FOR UPDATE` (none this
+    season locks nothing), then the account, and only then reads `open_work` (in
+    `vitally_private.deactivate_account`). Until 067 it locked the account first, which no claim or
+    assignment takes, so one committing in the same moment was missed and a deactivated account kept
+    the work (#318; 066's header still says Deactivate is left as it is). Now a claim, holding its
+    membership, or an assignment or new follow-up, holding the entry, finishes first and Deactivate
+    refuses `OPEN_WORK`; one that comes after waits, then a claim finds its membership inactive
+    (`FORBIDDEN`) and an assignment finds the person no longer cleared (`INELIGIBLE`). No cycle: a claim
+    takes its membership first and an assignment takes the entry last, so neither holds what Deactivate
+    takes next while waiting on it, and Save, Remove from roster, Start next season and
+    `set_default_followup` take the workspace lock first. The other two callers of
+    `deactivate_account` lock before they read open work in their own order: Remove from roster as
+    above, and Start next season locks the memberships it deactivates, then the cases, follow-ups and
+    help requests tables, before it counts the open work, so a claim or assignment either finishes
+    first and is counted (`SEASON_NOT_FINISHED`) or waits and is refused. `tests/database-catalog.mjs`
+    checks that each caller locks before its open-work read; `tests/database-deactivate-work-lock.mjs`
+    races a claim and an Assign against Deactivate, and an Assign and a help request claim against
+    Start next season.
 - **Workspace setup** takes a transaction-scoped advisory lock per workspace, so two setups at once
   serialize instead of colliding.
 

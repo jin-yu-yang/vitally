@@ -13,6 +13,8 @@ import { openDatabase } from "../tools/admin/database.mjs";
 // workspace lock takes it before the caller's membership.
 // Migration 066 (#312): every path that gives a person work locks their
 // current-season roster entry before it reads their capabilities or clearance.
+// Migration 067 (#318): every caller of deactivate_account locks the person
+// before it reads their open work.
 
 // The row-security policies at 051, by table and name. 043 renames the
 // sixteen staff-only policies and drops or adds none; 044 adds the three
@@ -372,6 +374,44 @@ test("the catalog after the sample-case tools and presenter access are removed",
         assert.ok(parts.length > 1, `${locker} has ${check}`);
         for (const before of parts.slice(0, -1))
           assert.match(before, /vitally_private\.lock_roster_entry\(/, `${writer}: ${locker} locks before ${check}`);
+      }
+    });
+
+    await t.test("every caller of deactivate_account locks the person before it reads their open work", async () => {
+      // 067 (#318): each takes the locks a claim or an assignment also takes
+      // (the membership; the roster entry, or for Start next season the work
+      // tables), in this order, before its first read of open work and before
+      // it deactivates.
+      const LOCKS = Object.freeze({
+        vitally_deactivate_account: [/for update of m;/, /for update of r;/],
+        vitally_remove_from_roster: [/for update of m;/, /for update of r;/],
+        vitally_start_next_season: [
+          /for update of m;/,
+          /lock table public\.cases,public\.admin_followups,public\.assistance_items in exclusive mode/,
+        ],
+      });
+      const { rows } = await sql(
+        `select p.proname, p.prosrc from pg_proc p join pg_namespace n on n.oid=p.pronamespace
+          where n.nspname in ('vitally_private','public') and p.prokind='f'
+           and p.prosrc ~ 'vitally_private\\.deactivate_account\\(' order by p.proname`,
+      );
+      assert.deepEqual(
+        rows.map((row) => row.proname).sort(byText),
+        Object.keys(LOCKS).sort(byText),
+        "a new caller of deactivate_account must lock the person first and be listed here",
+      );
+      for (const { proname, prosrc } of rows) {
+        const reads = prosrc.search(/vitally_private\.open_work\(|select count\(\*\)|vitally_private\.deactivate_account\(/);
+        // In the listed order too: the membership before the entry (#319
+        // review). The entry first deadlocks with a claim that holds its
+        // membership and waits on its case.
+        let previous = -1;
+        for (const lock of LOCKS[proname]) {
+          const at = prosrc.search(lock);
+          assert.ok(at >= 0 && at < reads, `${proname}: ${lock} before its open-work read`);
+          assert.ok(at > previous, `${proname}: ${lock} after the lock listed before it`);
+          previous = at;
+        }
       }
     });
 
