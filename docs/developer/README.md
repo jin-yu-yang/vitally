@@ -49,7 +49,7 @@ flowchart LR
   end
   Auth --> GoTrue
   Store -- "SELECT (row-level security)" --> PostgREST
-  Store -- "8 RPC functions (all writes)" --> PostgREST
+  Store -- "47 RPC functions (all writes, some reads)" --> PostgREST
   PostgREST --> PG
   PG -- "INSERT/UPDATE events" --> Realtime
   Realtime -- "row ids only" --> Store
@@ -59,7 +59,7 @@ flowchart LR
 
 There is no application server. The browser talks to Supabase directly with the public
 (publishable) key. Every read goes through row-level security, and **every write goes through one
-of forty-five database functions** that check who may do what, in a fixed order, inside one
+of forty-seven database functions** that check who may do what, in a fixed order, inside one
 transaction. The database is the back end.
 
 ## Repository map
@@ -74,7 +74,7 @@ src/
   app.mjs                  Bootstrap and DOM event wiring. No state, no HTML, no queries.
   controller.mjs           All browser state and every user-level operation.
   window-state.mjs         Per-window, per-user navigation memory (sessionStorage).
-  supabase-store.mjs       The only data adapter: reads, the forty-five RPCs, Realtime, row mapping.
+  supabase-store.mjs       The only data adapter: reads, the forty-seven RPCs, Realtime, row mapping.
   auth.mjs                 Email one-time-code sign-in, resend cooldown, neutral messages.
   contact-log.mjs          The contact log's summary line, labels and New York time helpers.
   contracts.mjs            Shared vocabulary: stages, actions, error codes.
@@ -117,10 +117,10 @@ tools/
   build.mjs                Rebuilds the four files in src/vendor/.
   build-intake-catalogue.mjs  Builds the catalogue data module and its migration from docs/intake-questions.
 tests/
-  *.test.mjs               Unit tests (no network): 1500.
-  database*.mjs            Database tests against the local stack: 448.
-  auth-browser.mjs         Real sign-in in Chrome and Firefox: 20.
-  browser.mjs              The full demonstration story, two browsers, both directions: 83.
+  *.test.mjs               Unit tests (no network).
+  database*.mjs            Database tests against the local stack.
+  auth-browser.mjs         Real sign-in in Chrome and Firefox.
+  browser.mjs              The full demonstration story, two browsers, both directions.
   support/                 Test fixtures: throwaway workspaces, browser helpers, cleanup.
 docs/
   setup.md                 How to run and test everything.
@@ -140,7 +140,7 @@ These are load-bearing. Changing any of them is an architecture decision, not a 
    in PostgreSQL. The browser predicts what is allowed so it can hide buttons, but a prediction is
    never permission. See [Database: the action API](database.md#the-action-api).
 2. **Browser roles can read, never write, tables.** `authenticated` has `SELECT` only; all
-   changes go through the forty-five `SECURITY DEFINER` functions. See
+   changes go through the forty-seven `SECURITY DEFINER` functions. See
    [Database: visibility](database.md#who-can-see-what).
 3. **Every write is idempotent and revision-fenced.** A write carries a client-generated action
    id and the revision the person saw. Replaying the same envelope returns the same receipt;
@@ -149,9 +149,10 @@ These are load-bearing. Changing any of them is an architecture decision, not a 
 4. **Clients never see staff information.** Internal history, findings, follow-up notes and
    the contact log is unreadable to applicants by row-level security, and the client adapter
    never even asks for them.
-5. **Errors are codes, not messages.** Database errors carry `SQLSTATE` codes `VT001`-`VT007`,
-   mapped once to domain codes in [`src/errors.mjs`](../../src/errors.mjs). Nothing parses error
-   text.
+5. **Errors are codes, not messages.** Database errors carry `SQLSTATE` codes `VT001`-`VT007`
+   and `VT009`, mapped once to domain codes in [`src/errors.mjs`](../../src/errors.mjs). (`VT008`
+   never reaches the browser: only a migration that refuses to run raises it.) Nothing parses
+   error text.
 6. **Fictional data only.** Until the production security work is done (see the
    [roadmap](production-roadmap.md)), no real client data goes into any environment.
 

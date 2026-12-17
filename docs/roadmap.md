@@ -151,6 +151,6 @@ handed to PCDC later.
 - **Before real data:** backup-and-restore drill, ownership and billing, production accounts
   ([#215](https://github.com/jin-yu-yang/vitally/issues/215)).
 
-Step by step: [`docs/setup.md` §6–7](setup.md#6-classroom-and-hosted-setup-pending). Free
+Step by step: [`docs/setup.md` §6–7](setup.md#6-classroom-and-hosted-setup). Free
 tiers cover the December test; for the season, Supabase Pro (about $25 a month, no pausing, daily
 backups) is recommended.
