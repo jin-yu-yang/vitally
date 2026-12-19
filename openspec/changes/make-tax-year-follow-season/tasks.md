@@ -17,15 +17,15 @@
 
 ## 3. The browser keeps one active tax year (plan Task 3)
 
-- [ ] 3.1 `src/intake-catalogue.mjs`:
+- [x] 3.1 `src/intake-catalogue.mjs`:
   - `resolveCatalogue`;
   - `catalogueFor(year)` (memoised; English filled, Chinese as templates, offsets as numbers);
   - the live `CATALOGUE`;
   - `useTaxYear`, `withTaxYear` and `activeTaxYear`;
   - `CATALOGUE_SOURCE` (D4)
-- [ ] 3.2 Make every module-level read of `CATALOGUE` either explicitly year-free (`catalogueFor(defaultTaxYear)`) or a function of the active catalogue (listed in plan Task 3)
-- [ ] 3.3 Controller: `syncTaxYear` before every render and after each `savedCase`/`workspace` assignment; load the workspace for client windows too (D4, D6)
-- [ ] 3.4 Season export: run inside `withTaxYear(answer.season - 1, …)`
+- [x] 3.2 Make every module-level read of `CATALOGUE` either explicitly year-free (`catalogueFor(defaultTaxYear)`) or a function of the active catalogue (listed in plan Task 3)
+- [x] 3.3 Controller: `syncTaxYear` before every render and after each `savedCase`/`workspace` assignment; load the workspace for client windows too (D4, D6)
+- [x] 3.4 Season export: run inside `withTaxYear(answer.season - 1, …)`
 
 ## 4. The catalogue holds placeholders (plan Task 4)
 
