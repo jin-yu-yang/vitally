@@ -44,7 +44,6 @@
 **Non-Goals:**
 - The Rev. 10-2026 forms and any wording change they bring (#42).
 - `SAMPLE_DOCUMENT_FILENAME`.
-- 010's `current_season` default.
 - The landing page.
 - `server.mjs`'s form allowlist (#42 widens it with the files).
 - Form 14446 files (not yearly).
@@ -164,6 +163,12 @@
   - `viewDraft` reads `caseTaxYear(record, workspace)`. With no form for it, it writes `t("draft.no_form")` into the tab and stops, fetching nothing.
   - `editingCopy` refuses the same way, through `shadedFailure`.
 - **The text** of `draft.no_form`: "This year's Form 13614-C isn't in ViTally yet. Ask the person who maintains ViTally." / "ViTally 还没有今年的 13614-C 表。请联系负责维护 ViTally 的人。" 繁體 is generated.
+
+### D8: New workspaces start in season 2026 (apply-time decision, Dec 18)
+- **Choice:** migration 068 also runs `alter table public.workspaces alter column current_season set default 2026`. No existing row changes.
+- **Why:** 010's default is 2025, so a fresh workspace (every CI and database-test workspace, the story's fresh stack, any new site) would get tax year 2024 once the catalogue holds offsets. It would ask about 2024, refuse a 2025 death year, and refuse the draft (no 2024 form). The default was out of scope at planning; Hailey moved it in on Dec 18 after Task 2 surfaced it.
+- **Hosted:** its workspace is already at season 2026 (relabel-season.mjs moved it from 2025 to 2026 on Nov 21), so the default doesn't touch it.
+- **Alternatives considered:** each test and the story set `current_season = 2026` in its own workspace (rejected: edits the story and many database tests, and new sites would still start at TY 2024).
 
 ## Risks / Trade-offs
 

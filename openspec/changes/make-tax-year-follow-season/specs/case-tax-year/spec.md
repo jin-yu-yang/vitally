@@ -15,6 +15,10 @@ A case's tax year SHALL be its season − 1. A case without a season (an unsubmi
 - **WHEN** a site coordinator starts season 2027, and a case from season 2026 is read afterwards
 - **THEN** the database gives that case the tax year 2025. A widowed client's answers with the spouse's death in 2025 still put the spouse on the return and still make filing with the spouse possible, and the same answers with 2026 do neither
 
+#### Scenario: A new workspace
+- **WHEN** a workspace is created without a season
+- **THEN** its current season is 2026, so its drafts' tax year is 2025
+
 ### Requirement: Intake text names the case's tax year
 Every year a client or staff member reads in the intake SHALL be the case's tax year, or a fixed offset from it. This covers:
 - question wording, tips, headings and option labels;

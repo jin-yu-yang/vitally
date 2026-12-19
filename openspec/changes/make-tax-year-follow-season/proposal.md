@@ -33,7 +33,6 @@ The pilot season (2027) files tax year 2026, but every year a client reads or an
 Out of scope:
 - the Rev. 10-2026 forms and wording (#42);
 - `SAMPLE_DOCUMENT_FILENAME`;
-- migration 010's `current_season` default;
 - the landing page.
 
 ## Capabilities

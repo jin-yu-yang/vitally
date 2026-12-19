@@ -11,7 +11,8 @@
   - `case_tax_year`;
   - `p_tax_year` on `intake_holds`, `check_intake_value`, `intake_visible`, `intake_missing` and `household_rows`;
   - redefinitions of `check_related`, `act_update_contact`, `act_submit` and `act_save_preparer_fields`;
-  - drop the old signatures after a search shows no other caller (D3)
+  - drop the old signatures after a search shows no other caller (D3);
+  - set `workspaces.current_season`'s default to 2026 (D8)
 - [ ] 2.2 Add `tests/database-tax-year.mjs` (helpers, offsets, malformed offsets), and move the existing database tests to the new signatures; run them on `database-quick.yml`
 
 ## 3. The browser keeps one active tax year (plan Task 3)
