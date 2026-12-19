@@ -7,7 +7,8 @@
 -- case's tax year. The catalogue still holds plain numbers when this file is
 -- applied (069 brings the offsets), so behaviour is unchanged until then.
 --
---   1. intake_fields gains min_tax_year_offset and max_tax_year_offset.
+--   1. intake_fields gains min_tax_year_offset and max_tax_year_offset, and a
+--      new workspace starts in season 2026 (design D8).
 --   2. intake_bound_ok: new. A number, or an object whose only key is taxYear,
 --      a whole number.
 --   3. intake_show_if_ok: verbatim from 027, with gte/lte taking either form.
@@ -31,18 +32,24 @@
 -- 1. -------------------------------------------------------------------------
 alter table vitally_private.intake_fields add column if not exists min_tax_year_offset int; -- 068
 alter table vitally_private.intake_fields add column if not exists max_tax_year_offset int; -- 068
+-- Design D8: 010's default 2025 would give a new workspace tax year 2024. A
+-- new workspace starts in season 2026; no existing row changes.
+alter table public.workspaces alter column current_season set default 2026; -- 068
 
 -- 2. -------------------------------------------------------------------------
 -- A bound the loader accepts: a JSON number, or {"taxYear": n} with n a whole
 -- number of at most four digits (so the int cast never overflows).
 create or replace function vitally_private.intake_bound_ok(p_bound jsonb) returns boolean
 language sql immutable security definer set search_path='' as $$
- select case pg_catalog.jsonb_typeof(p_bound)
+ -- Always true or false, never null: an object without taxYear is refused,
+ -- because `not null` inside put_intake_field's OR chain would not raise.
+ select coalesce(case pg_catalog.jsonb_typeof(p_bound)
   when 'number' then true
-  when 'object' then pg_catalog.jsonb_typeof(p_bound->'taxYear') = 'number'
+  when 'object' then p_bound ? 'taxYear'
+   and pg_catalog.jsonb_typeof(p_bound->'taxYear') = 'number'
    and (p_bound->>'taxYear') ~ '^-?[0-9]{1,4}$'
    and (select count(*) from pg_catalog.jsonb_object_keys(p_bound)) = 1
-  else false end
+  else false end, false)
 $$;
 
 -- 3. -------------------------------------------------------------------------

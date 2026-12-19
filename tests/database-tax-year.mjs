@@ -24,6 +24,13 @@ test("the database resolves year rules with the case's tax year", async (t) => {
       .current_season,
   );
   try {
+    await t.test("a new workspace starts in season 2026, so a draft's tax year is 2025 (design D8)", async () => {
+      // The fixture creates its workspace without naming a season, so it takes the column default.
+      assert.equal(startSeason, 2026);
+      const { caseId } = await f.draftCase(f.applicantA);
+      assert.equal(await taxYearOf(caseId), 2025);
+    });
+
     await t.test("case_tax_year gives season − 1, or the workspace's current season − 1 for a draft", async () => {
       try {
         await setSeason(2026);
@@ -140,7 +147,7 @@ test("the database resolves year rules with the case's tax year", async (t) => {
         f.sql("select vitally_private.put_intake_field(9::smallint, $1::jsonb, 1::smallint, null)", [
           JSON.stringify({ id: "x", type: "year", ...question }),
         ]);
-      for (const bad of [{ taxYear: "x" }, { taxYear: 1.5 }, {}, { taxYear: 0, extra: 1 }, "2025", [0]]) {
+      for (const bad of [{ taxYear: "x" }, { taxYear: 1.5 }, {}, { taxyear: 0 }, { foo: 1 }, { taxYear: 0, extra: 1 }, "2025", [0]]) {
         await assert.rejects(put({ max: bad }), rejected("VALIDATION"), `max ${JSON.stringify(bad)}`);
         await assert.rejects(put({ min: bad }), rejected("VALIDATION"), `min ${JSON.stringify(bad)}`);
         await assert.rejects(
