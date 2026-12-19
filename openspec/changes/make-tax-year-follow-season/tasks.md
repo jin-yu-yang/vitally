@@ -53,12 +53,12 @@
 
 ## 6. The draft 13614-C by tax year (plan Task 6)
 
-- [ ] 6.1 `draft-form.mjs`:
+- [x] 6.1 `draft-form.mjs`:
   - `FORM_FILES`, `FORM_SHA256` and `FIELD_MAPS` keyed by tax year (2025 only);
   - `hasForm`;
   - `draftFields` takes `taxYear` and throws `NO_FORM` for a year without a form;
   - the keys equal `FORM_TAX_YEARS` (D7)
-- [ ] 6.2 `app.mjs`: `viewDraft` and `editingCopy` refuse with `draft.no_form` when the case's tax year has no form, fetching nothing
+- [x] 6.2 `app.mjs`: `viewDraft` and `editingCopy` refuse with `draft.no_form` when the case's tax year has no form, fetching nothing
 
 ## 7. Docs and verification (plan Task 7)
 
