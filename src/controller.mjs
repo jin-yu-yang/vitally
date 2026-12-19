@@ -4350,7 +4350,7 @@ export function createController({
     // marital status changes, or on a whole, valid death year. A move re-sends
     // the page's answers, an unchanged marital status included, so only a
     // changed one counts; a year half typed or cleared keeps them, so retyping
-    // 2025 never loses "My spouse".
+    // the tax year never loses "My spouse".
     const statusChanged =
       Object.hasOwn(clean, "marital_status") && clean.marital_status !== (state.draftAnswers ?? {}).marital_status;
     // The year as the save sends it (trimmed), so "2020 " counts like "2020".

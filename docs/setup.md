@@ -590,6 +590,13 @@ change to the loader or the `intake_fields` columns bumps `LOADER_VERSION` in
 `tools/build-intake-catalogue.mjs` so the build writes a new catalogue migration. The full rules
 and the commands are in [`docs/developer/database.md`](developer/database.md#migrations).
 
+> **Before applying 068 and 069 to an existing database** (your own stack or hosted), run
+> `select id, current_season from public.workspaces`. 068 changes only the default season for new
+> workspaces, so a workspace still at season 2025 (010 gave it that) becomes tax year 2024 once 069
+> is applied: every client screen says 2024, a 2025 death year is refused, and every 13614-C draft is
+> refused. If a workspace is at 2025, relabel it to 2026 first with `tools/admin/relabel-season.mjs`
+> (a dry run, then `--apply`; see "If the season label is wrong" in [section 6](#6-classroom-and-hosted-setup-pending)).
+
 ### Migration failed (VT008)
 
 Three migrations refuse with `VT008`: 043, 045 and 052 ([045's guard](#045s-guard) and [052's guard](#052s-guard) below). The migrator

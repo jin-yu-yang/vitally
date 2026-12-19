@@ -418,6 +418,9 @@ function commentsFor(answers, members, lang) {
  * and the `fileName` the builder and the page use. `words.continuedOn` keeps
  * its `{page}` for the builder, which knows the page.
  */
+// Precondition: callers run this while the active tax year (`activeTaxYear` in
+// intake-catalogue.mjs) equals `taxYear`. `taxYear` picks the form and field maps, but the
+// rules inside read the window's active catalogue.
 export function draftFields(answers, { form = "en", taxYear = defaultTaxYear, reference = "", today, shaded = null, version = 2 } = {}) {
   const maps = mapsFor(taxYear);
   const names = familyOf(form, maps);

@@ -2059,9 +2059,10 @@ test("the footer names the tax year of the workspace's season, and 2026 keeps to
 test("the draft view and the editing copy refuse a tax year without a form before fetching", () => {
   const app = readFileSync(new URL("../src/app.mjs", import.meta.url), "utf8");
   const view = app.slice(app.indexOf("async function viewDraft("), app.indexOf("// ---- leaving Add a case"));
-  const refusal = view.search(/!hasForm\(taxYear\)[^\n]*\)\s*\{\s*writeTab\(tab, t\("draft\.no_form", \{\}, screenLang\(\)\), kind\);\s*return;/);
+  const refusal = view.search(/!hasForm\(taxYear\)[^\n]*\)\s*\{\s*writeTab\(tab, t\("draft\.no_form", \{\}, screenLang\(\)\), kind\);\s*(?:\/\/[^\n]*\s*)?(?:if \(!tab\) \{\s*controller\.noteLocalFailure[^\n]*\s*\}\s*)?return;/);
   assert.ok(refusal > 0, "viewDraft writes draft.no_form into the tab and returns");
   assert.ok(view.indexOf("screenTaxYear(") > 0 && view.indexOf("screenTaxYear(") < refusal);
+  assert.match(view.slice(refusal, view.indexOf("try {", refusal)), /if \(!tab\) \{\s*controller\.noteLocalFailure\(\{ code: "DRAFT", message: t\("draft\.no_form", \{\}, screenLang\(\)\) \}\);/, "a blocked tab still reports the refusal");
   assert.ok(refusal < view.indexOf("fetchBytes("), "before any fetch");
   assert.ok(refusal < view.indexOf("draftFields"), "before the fields are made");
   const refuse = app.slice(app.indexOf("function refuseNoForm("), app.indexOf("async function editingCopy("));

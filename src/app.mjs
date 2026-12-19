@@ -2076,6 +2076,10 @@ if (!config) {
     showDraftLink();
     if (kind !== "14446" && !hasForm(taxYear)) {
       writeTab(tab, t("draft.no_form", {}, screenLang()), kind);
+      // The browser blocked the tab: say it where the failures below do.
+      if (!tab) {
+        controller.noteLocalFailure({ code: "DRAFT", message: t("draft.no_form", {}, screenLang()) });
+      }
       return;
     }
     try {
