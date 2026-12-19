@@ -105,6 +105,18 @@ test("starting the next season is refused", async (t) => {
     // case: a case's season is fixed once it is numbered (010), so it is left
     // at Rejected and the workspace's season moves on by SQL. Clearance is per
     // season (045), so the staff are cleared for the new one too.
+    const clearAllStaff = async () => {
+      for (const member of f.setup.staff) {
+        const { id } = await one(f, "select id from public.people where workspace_id=$1 and person_key=$2", [
+          f.workspaceId,
+          member.personKey,
+        ]);
+        await f.clearStaff(id, member.capabilities, f.workspaceId, { siteCoordinator: member.siteCoordinator });
+      }
+    };
+    // The default is now 2026 (068, D8); starting at 2025 keeps today on or after 1 January of the moved-to season (033 check_taxslayer_date).
+    await f.sql("update public.workspaces set current_season=2025 where id=$1", [f.workspaceId]);
+    await clearAllStaff();
     const rejectedCase = await f.approvedCase();
     await f.act(f.siteCoordinator, rejectedCase, "MARK_READY_TO_EFILE", { confirmed: true });
     await f.act(f.siteCoordinator, rejectedCase, "MARK_EFILED", {
@@ -117,13 +129,7 @@ test("starting the next season is refused", async (t) => {
       results: { federal: { result: "rejected", date: day, code: "C1" } },
     });
     await f.sql("update public.workspaces set current_season=current_season+1 where id=$1", [f.workspaceId]);
-    for (const member of f.setup.staff) {
-      const { id } = await one(f, "select id from public.people where workspace_id=$1 and person_key=$2", [
-        f.workspaceId,
-        member.personKey,
-      ]);
-      await f.clearStaff(id, member.capabilities, f.workspaceId, { siteCoordinator: member.siteCoordinator });
-    }
+    await clearAllStaff();
     const season = await seasonOf(f);
     assert.equal(
       Number((await one(f, "select season from public.cases where id=$1 and workspace_id=$2", [rejectedCase, f.workspaceId])).season),
