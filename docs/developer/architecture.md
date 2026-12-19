@@ -192,8 +192,8 @@ app deletes in bulk, so no event announces one.
 3. The person types the code from the email. Supabase verifies it and issues a session.
 4. The browser reads the account's membership. No membership means no access.
 
-A resend cooldown (server interval plus five seconds) is enforced in the browser and survives a
-reload. Details in [Front end: sign-in](frontend.md#sign-in) and
+A resend cooldown (server interval plus five seconds) is enforced in the browser, per address, and
+survives a reload. Details in [Front end: sign-in](frontend.md#sign-in) and
 [Back end: Auth and email](backend.md#auth-and-email).
 
 ## Key decisions and trade-offs

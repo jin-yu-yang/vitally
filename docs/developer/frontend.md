@@ -1143,8 +1143,8 @@ which a cleared staff member opens from the sidebar account row. The database si
 - `verifyCode(email, code)` calls `verifyOtp`. An expired or wrong code and an unreachable server
   produce different, specific messages.
 - A resend cooldown of the server's interval plus five seconds (65 by default, from
-  `authResendCooldownSeconds` in the public config) is kept in session storage, so a reload does
-  not reset it.
+  `authResendCooldownSeconds` in the public config) is kept per address in session storage, so a
+  reload does not reset it. A different address (a corrected typo, say) is sent at once.
 
 There are no passwords anywhere in the app.
 
