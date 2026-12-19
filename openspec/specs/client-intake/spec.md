@@ -74,15 +74,17 @@ When the client answers "I consent" to Form 15080 (`gcf_consent = yes`), the pri
 - **THEN** submission is refused the same way as for a client
 
 ### Requirement: An unmarried client isn't asked about a spouse
-A client for whom filing with a spouse isn't possible SHALL see wording that names no spouse. That is a client whose marital status is anything other than married, including not yet answered, except a widowed client whose spouse died in 2025. The wording without a spouse applies in:
+A client for whom filing with a spouse isn't possible SHALL see wording that names no spouse. That is a client whose marital status is anything other than married, including not yet answered, except a widowed client whose spouse died in the tax year. The wording without a spouse applies in:
 - the questions Q5.2 (`claimed_by_other`), Q9.1a (`inc_wages_job_count`) and Q12.4 (`opt_veteran`);
 - the leads of the income, expense and event sub-steps;
 - section 6's household intro;
 - the direct-deposit document card's hint, and its office version.
 
-Married clients, and widowed clients whose spouse died in 2025, SHALL see the wording that names the spouse. The rule SHALL be "filing with the spouse possible": married, or widowed with `spouse_death_year` 2025. It SHALL be the same rule that decides whether the "My spouse" option is offered. Every screen that shows one application SHALL use that application's answers to choose: the client's form, review, the office's form and the staff answers panel. The senior version's married leads SHALL name the spouse as 您爱人 in Chinese.
+Married clients, and widowed clients whose spouse died in the tax year, SHALL see the wording that names the spouse. The rule SHALL be "filing with the spouse possible": married, or widowed with `spouse_death_year` equal to the tax year. It SHALL be the same rule that decides whether the "My spouse" option is offered. Every screen that shows one application SHALL use that application's answers to choose: the client's form, review, the office's form and the staff answers panel. The senior version's married leads SHALL name the spouse as 您爱人 in Chinese.
 
-For a widowed client whose spouse died in 2025, the direct-deposit hint SHALL instead read "The account must be in the name of one of the taxpayers on this return: your own account, or a joint account with your late spouse." (账户必须在该税单任一纳税人名下：您本人的账户，或您与已故配偶的联名账户。). Its office version SHALL read "The account must be in the name of one of the taxpayers on this return: the client's own account, or a joint account with their late spouse."
+For a widowed client whose spouse died in the tax year, the direct-deposit hint SHALL instead read "The account must be in the name of one of the taxpayers on this return: your own account, or a joint account with your late spouse." (账户必须在该税单任一纳税人名下：您本人的账户，或您与已故配偶的联名账户。). Its office version SHALL read "The account must be in the name of one of the taxpayers on this return: the client's own account, or a joint account with their late spouse."
+
+Years in this requirement follow the case's tax year (capability `case-tax-year`); the scenarios below are for a case whose tax year is 2025.
 
 #### Scenario: A never-married client
 - **WHEN** a client whose marital status is never married, and who answered yes to wages, opens the wages sub-step
@@ -131,9 +133,11 @@ For a client for whom filing with a spouse isn't possible, by the same rule ("fi
 
 Yes SHALL save the answer the client's own option saves (`["me"]`), and No SHALL save the "No one" answer (`["none"]`). So the saved answers, the document cards and the draft 13614-C SHALL be unchanged.
 
-A married client, and a widowed client whose spouse died in 2025, SHALL keep today's questions, with Me, My spouse and No one as check boxes. When filing with the spouse stops being possible, the "who" answers SHALL drop the spouse. That happens when marital status changes, or when a complete, valid year of the spouse's death is entered. A partly typed or cleared year SHALL NOT drop the spouse.
+A married client, and a widowed client whose spouse died in the tax year, SHALL keep today's questions, with Me, My spouse and No one as check boxes. When filing with the spouse stops being possible, the "who" answers SHALL drop the spouse. That happens when marital status changes, or when a complete, valid year of the spouse's death is entered. A partly typed or cleared year SHALL NOT drop the spouse.
 
 Every screen that shows one application's answers SHALL label such a client's "who" answers Yes or No: the review summary, the office's form, the staff answers panel, and the document cards' "Asked by:" lines.
+
+Years in this requirement follow the case's tax year (capability `case-tax-year`); the scenarios below are for a case whose tax year is 2025.
 
 #### Scenario: An unmarried client's citizenship question
 - **WHEN** a never-married client opens Q5.3
@@ -295,9 +299,9 @@ It SHALL NOT use letter abbreviations.
 - **THEN** the Language row reads "普通话、Vietnamese"
 
 ### Requirement: A recently widowed client gives their late spouse's details
-A widowed client whose spouse died in 2023 or later SHALL be asked about the spouse, under two rules defined once in the catalogue:
-- **"Spouse on the return"** (married, or widowed with `spouse_death_year` from 2023 to 2025) SHALL ask the spouse's first, middle and last name and date of birth.
-- **"Filing with the spouse possible"** (married, or widowed with `spouse_death_year` 2025) SHALL also ask the spouse's job title and the spouse's optional race question. It SHALL also give the spouse's Photo ID and Social Security card or ITIN letter document cards, and name the spouse in the who-question owners and the "For you and your spouse" owner line.
+A widowed client whose spouse died in or after the year two before the tax year SHALL be asked about the spouse, under two rules defined once in the catalogue:
+- **"Spouse on the return"** (married, or widowed with `spouse_death_year` from the tax year − 2 to the tax year) SHALL ask the spouse's first, middle and last name and date of birth.
+- **"Filing with the spouse possible"** (married, or widowed with `spouse_death_year` equal to the tax year) SHALL also ask the spouse's job title and the spouse's optional race question. It SHALL also give the spouse's Photo ID and Social Security card or ITIN letter document cards, and name the spouse in the who-question owners and the "For you and your spouse" owner line.
 
 These SHALL stay married only:
 - the spouse's phone;
@@ -306,6 +310,8 @@ These SHALL stay married only:
 - `lived_apart_last_6mo`.
 
 The custody document card (Form 8332) SHALL be offered on its usual condition to any client who isn't married, widowed clients of any year included. For a widowed client, the spouse sub-step's title SHALL read "Your late spouse" (已故配偶). The browser and the server SHALL evaluate both rules identically, for both visibility and the answers missing before submission.
+
+Years in this requirement follow the case's tax year (capability `case-tax-year`); the scenarios below are for a case whose tax year is 2025.
 
 #### Scenario: A spouse who died in 2024
 - **WHEN** a widowed client enters 2024 as the year of the spouse's death
@@ -336,15 +342,23 @@ The custody document card (Form 8332) SHALL be offered on its usual condition to
 - **THEN** the custody card (Form 8332) is offered as maybe needed
 
 ### Requirement: The year of a spouse's death is checked
-`spouse_death_year` SHALL accept a four-digit year from 1900 to 2025, in the browser and on the server. Any other value SHALL be shown as "Enter a year from 1900 to 2025." (请输入 1900 至 2025 之间的年份。), SHALL NOT be saved, and SHALL switch neither spouse rule on, even while it is still in the form.
+`spouse_death_year` SHALL accept a four-digit year from 1900 to the case's tax year (capability `case-tax-year`), in the browser and on the server. Any other value SHALL be shown as "Enter a year from 1900 to <tax year>." (请输入 1900 至 <tax year> 之间的年份。), SHALL NOT be saved, and SHALL switch neither spouse rule on, even while it is still in the form.
 
 #### Scenario: A year after the tax year
-- **WHEN** a widowed client enters 2205 as the year of the spouse's death
+- **WHEN** a widowed client whose case's tax year is 2025 enters 2205 as the year of the spouse's death
 - **THEN** the field shows "Enter a year from 1900 to 2025.", and no spouse sub-step appears
 
 #### Scenario: The boundary years
-- **WHEN** a widowed client enters 1900, and then 2025
+- **WHEN** a widowed client whose case's tax year is 2025 enters 1900, and then 2025
 - **THEN** both are accepted
+
+#### Scenario: A 2026 death in the 2027 season
+- **WHEN** a widowed client in a workspace whose current season is 2027 enters 2026 as the year of the spouse's death on their draft
+- **THEN** the browser accepts it and the server saves it, and the "Your late spouse" sub-step asks the spouse's name, date of birth and job title
+
+#### Scenario: A 2026 death in the 2026 season
+- **WHEN** a widowed client in a workspace whose current season is 2026 sends 2026 as the year of the spouse's death
+- **THEN** the field shows "Enter a year from 1900 to 2025.", and the server refuses the save with `VALIDATION`
 
 ### Requirement: A client consents to the virtual process before the rest of the form
 "Before you start" SHALL end with a fourth sub-step, 0.4 "Virtual VITA consent (Form 14446)" (虚拟 VITA 纳税人同意书). It SHALL show the Form 14446 page text, then one required checkbox, `vc_agree`: "I agree to use PCDC's Virtual VITA/TCE process" (本人同意使用此服务处的虚拟 VITA/TCE 流程).
@@ -390,13 +404,15 @@ Unticking the box SHALL lock those steps again and keep every answer. The submis
 - `vc_tp_signature`, the client's typed full name, required;
 - `vc_tp_date`, the date, optional, shown once the client's signature is filled.
 
-While filing with the spouse is possible (rule `joint_possible`: married, or widowed with the spouse's death in 2025), 1.5 SHALL also ask:
+While filing with the spouse is possible (rule `joint_possible`: married, or widowed with the spouse's death in the tax year), 1.5 SHALL also ask:
 - `vc_sp_signature`, the spouse's typed full name, optional;
 - `vc_sp_date`, its date, optional, shown once the spouse signature is filled.
 
-For a widowed client, the spouse signature SHALL carry the tip "Type your late spouse's full name. You sign for them because a joint return is possible for 2025." For a married client, it SHALL carry the tip "Leave this empty if you won't file a joint return." (如不合并申报，请留空。), and 1.5 SHALL also ask the spouse's email, `vc_sp_email`, optional.
+For a widowed client, the spouse signature SHALL carry the tip "Type your late spouse's full name. You sign for them because a joint return is possible for 2025." (with the case's tax year in place of 2025) For a married client, it SHALL carry the tip "Leave this empty if you won't file a joint return." (如不合并申报，请留空。), and 1.5 SHALL also ask the spouse's email, `vc_sp_email`, optional.
 
 A client for whom filing with the spouse isn't possible SHALL NOT be asked any spouse part of 1.5. The same rules SHALL apply whoever fills the application, the client or the office.
+
+Years in this requirement follow the case's tax year (capability `case-tax-year`); the scenarios below are for a case whose tax year is 2025.
 
 #### Scenario: A never-married client
 - **WHEN** a never-married client opens 1.5
