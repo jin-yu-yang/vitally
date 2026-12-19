@@ -43,13 +43,13 @@
 
 ## 5. Screen text and cards (plan Task 5)
 
-- [ ] 5.1 `client-text.mjs`:
+- [x] 5.1 `client-text.mjs`:
   - `{taxYear}` in `frame.title`, `footer.note`, `print.return`, `signin.footnote` and `ref.tax_year`;
   - add `draft.no_form`;
   - pass `{ taxYear }` from `app.mjs`, `views.mjs` and `client-views.mjs`;
   - replace the progress page's hard-coded 2025 (D5, D6)
-- [ ] 5.2 `document-cards.mjs`: `{taxYear}` in the visa line and the 1099-DA label, resolved in `cardsFor` (D5)
-- [ ] 5.3 Run `npm run build:hant`; `shell.test.mjs` compares the static title with `frame.title` filled with `defaultTaxYear`
+- [x] 5.2 `document-cards.mjs`: `{taxYear}` in the visa line and the 1099-DA label, resolved in `cardsFor` (D5)
+- [x] 5.3 Run `npm run build:hant`; `shell.test.mjs` compares the static title with `frame.title` filled with `defaultTaxYear`
 
 ## 6. The draft 13614-C by tax year (plan Task 6)
 
