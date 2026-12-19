@@ -6,7 +6,7 @@
 
 **Architecture:**
 - **Catalogue:** keeps placeholders. Text uses `{taxYear}`/`{taxYear±n}`; numbers use `{ "taxYear": n }`.
-- **Database:** migration 066 resolves the placeholders with `case_tax_year(p_case)`, passed down from every caller that holds the case.
+- **Database:** migration 068 resolves the placeholders with `case_tax_year(p_case)`, passed down from every caller that holds the case.
 - **Browser:** keeps one active tax year per window. It sits in `src/intake-catalogue.mjs` and is set by the controller from the open case (or the workspace's current season).
 
 **Tech Stack:**
@@ -46,7 +46,7 @@
     - zh: "ViTally 还没有今年的 13614-C 表。请联系负责维护 ViTally 的人。"
 - **Project rules:**
   - Migrations are final once applied; never edit an earlier one.
-  - New SQL copies each replaced function from its latest migration and marks changed lines `-- 066`.
+  - New SQL copies each replaced function from its latest migration and marks changed lines `-- 068`.
   - The catalogue changes only through `docs/intake-questions/` plus `npm run build:intake`.
   - 繁體 changes only through `npm run build:hant`.
   - Staff screens stay English.
@@ -102,10 +102,10 @@
 - [ ] **Step 4: Run `npm test`.** Expected: all PASS, including `tests/exit-form.test.mjs`.
 - [ ] **Step 5: Commit.** Message: `Add the tax-year helper and {name±N} templates (make-tax-year-follow-season)`.
 
-### Task 2: The database resolves the case's tax year (migration 066)
+### Task 2: The database resolves the case's tax year (migration 068)
 
 **Files:**
-- Create: `supabase/migrations/066_tax_year_follows_season.sql`, `tests/database-tax-year.mjs`
+- Create: `supabase/migrations/068_tax_year_follows_season.sql`, `tests/database-tax-year.mjs`
 - Modify (the database tests that call the old signatures):
   - `tests/database-intake.mjs:458,526,537,588,604,633,671,688`
   - `tests/database-intake-default.mjs:94`
@@ -132,7 +132,7 @@
   - `put_intake_field refuses a malformed offset`: `{"taxYear":"x"}` and `{"taxYear":1.5}` as `max`, and as a gte value, each raise `VT007`. Call it inside a rolled-back transaction, as the existing loader tests do.
   - `the callers pass the case's tax year`: `act_update_contact` still accepts a valid best-contact time. This is a smoke test: the behavioural 2026 tests come in Task 4.
 - [ ] **Step 2: Update the existing calls** in the files listed above to the new signatures, passing `2025` where a test checks today's behaviour.
-- [ ] **Step 3: Write `066_tax_year_follows_season.sql`** per design D3 (items 1–10). Its rules:
+- [ ] **Step 3: Write `068_tax_year_follows_season.sql`** per design D3 (items 1–10). Its rules:
   - Copy `put_intake_field`, `intake_show_if_ok`, `intake_holds` and `check_intake_value` from 027.
   - Copy `intake_visible` and `intake_missing` from 011.
   - Copy `check_related` and `act_update_contact` from 023, `act_submit` from 032, and `household_rows` and `act_save_preparer_fields` from 050.
@@ -144,7 +144,7 @@
   - The catalogue in the database still holds plain numbers at this point, so behaviour is unchanged.
 - [ ] **Step 4: Run `npm test`**, which includes `tests/migrations*.test.mjs` if present (find them with `ls tests | grep -i migrat`). Expected: PASS.
 - [ ] **Step 5: Commit, push, and run the database tests.**
-  - Commit: `Resolve intake year rules with the case's tax year (migration 066)`.
+  - Commit: `Resolve intake year rules with the case's tax year (migration 068)`.
   - Push, then run `gh workflow run database-quick.yml --ref make-tax-year-follow-season -f files="tests/database-tax-year.mjs tests/database-intake.mjs tests/database-intake-default.mjs tests/database-shaded.mjs"`.
   - Watch it with a timeout. Expected: PASS.
 
@@ -208,12 +208,12 @@
 - [ ] **Step 4: Run `npm test`.** Expected: PASS. Nothing visible changes, because the data still holds plain years.
 - [ ] **Step 5: Commit.** Message: `Keep one active tax year for the intake catalogue in each window`.
 
-### Task 4: The catalogue holds placeholders (build, drafts, migration 067)
+### Task 4: The catalogue holds placeholders (build, drafts, migration 069)
 
 **Files:**
 - Create:
   - `tests/fixtures/intake-catalogue-ty2025.json` (a copy of `main`'s `src/intake-catalogue-data.mjs` default export, made before rebuilding)
-  - `supabase/migrations/067_intake_catalogue_<hash8>.sql` (generated)
+  - `supabase/migrations/069_intake_catalogue_<hash8>.sql` (generated)
 - Modify:
   - `tools/build-intake-catalogue.mjs`: lines 50-64 (rules); 99-110 (leads); 154 and 211 (titles); 528-540 (range parse); 640-660 (show-if check); 732-735 (guard); `LOADER_VERSION`.
   - `docs/intake-questions/intake-questions.md` and `docs/intake-questions/intake-questions-senior-v2.md`: every line listed by `grep -n "20[0-9][0-9]"`, except line 3 (`Source: … Rev. 10-2025`) and the appendix table rows that aren't loaded (confirm each by building).
@@ -249,7 +249,7 @@
     - Replace each loaded year with `{taxYear}` (2027 with `{taxYear+2}`), in English and Chinese, standard and senior.
     - In the builder, replace the `RECEIVED`/`PAID`/`HAPPENED` leads and the titles "Your 2025 situation" / "2025 年基本情况" and "Things that happened in 2025" / "2025 年发生的事项" the same way.
     - Set each draft's header note to `> Tax year: \`{taxYear}\` (the case's season − 1)`.
-- [ ] **Step 5: Run `npm run build:intake`.** Expected: it writes `src/intake-catalogue-data.mjs` and `supabase/migrations/067_intake_catalogue_<hash8>.sql`. If it names 066, Task 2 isn't in the tree; stop.
+- [ ] **Step 5: Run `npm run build:intake`.** Expected: it writes `src/intake-catalogue-data.mjs` and `supabase/migrations/069_intake_catalogue_<hash8>.sql`. If it names 068, Task 2 isn't in the tree; stop.
 - [ ] **Step 6: Update the existing tests.**
   - `tests/intake-build.test.mjs` 934-980: `TAX_YEAR` assertions become the offset assertions above, and `[min, max]` becomes `[1900, {taxYear:0}]` on the committed raw data.
   - `tests/support/intake-value-cases.mjs`: the death-year cases state their tax year (2025), so the database's shared cases pass `2025`.
@@ -275,7 +275,7 @@
   - `npm run build:hant -- --check`: it may fail, because the catalogue zh strings now hold `{taxYear}`. If so, run `npm run build:hant`, and check that the new map keys are the placeholder strings and their conversions keep `{taxYear}` intact.
   - Clean check: `git status --porcelain` after `npm run build:intake` shows only committed files.
 - [ ] **Step 10: Commit, push, run the database tests, then review the diff.**
-  - Commit: `Intake years follow the case's tax year (catalogue placeholders, migration 067)`.
+  - Commit: `Intake years follow the case's tax year (catalogue placeholders, migration 069)`.
   - Push and run `database-quick.yml` with `tests/database-tax-year.mjs tests/database-intake.mjs tests/database-intake-default.mjs tests/database-redesign.mjs tests/database-shaded.mjs`. Expected: PASS.
   - Then run `git diff main -- src/zh-hant.mjs | head -80` to review.
 
@@ -364,7 +364,7 @@
   - `npx openspec validate --all`: expected valid.
 - [ ] **Step 3: Commit, sync with `main` and push.**
   - Commit: `Docs: the tax year follows the season`.
-  - Run `git merge main` (renumber 066/067 if `main` took those numbers, then re-run `npm run build:intake`). Push.
+  - Run `git merge main` (renumber 068/069 if `main` took those numbers, then re-run `npm run build:intake`). Push.
 - [ ] **Step 4: Run full CI and record it.**
   - Run `gh workflow run ci.yml --ref make-tax-year-follow-season`.
   - Watch it with a bounded wait. Expected: `checks`, `database`, `sign-in` and both `story` legs PASS on the pushed commit.

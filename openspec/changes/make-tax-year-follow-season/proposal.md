@@ -52,7 +52,7 @@ Out of scope:
   - `docs/intake-questions/*.md`
   - `tools/build-intake-catalogue.mjs` (`LOADER_VERSION` 3)
   - `src/intake-catalogue-data.mjs`
-  - new migrations `066_tax_year_follows_season.sql` and `067_intake_catalogue_<hash>.sql`
+  - new migrations `068_tax_year_follows_season.sql` and `069_intake_catalogue_<hash>.sql`
 - **Front end:**
   - `src/tax-year.mjs` (new)
   - `src/intake-catalogue.mjs` (active tax year)
@@ -64,7 +64,7 @@ Out of scope:
   - `src/app.mjs`, `src/views.mjs`, `src/client-views.mjs`
   - `src/season-export.mjs`
 - **No new RPC, policy or realtime message.** Client windows read their own workspace row, which RLS already allows.
-- **Hosted:** deploy 066 and 067 on merge day. Season 2026 behaves exactly as today.
+- **Hosted:** deploy 068 and 069 on merge day. Season 2026 behaves exactly as today.
 - **Tests:**
   - intake-build, intake-catalogue, intake-form, client-text/shell, draft-form, document-cards, exit-form and season-export unit tests;
   - `tests/database-intake.mjs` (TY 2026 and past-season cases);

@@ -92,8 +92,8 @@ writing the change, not something Hailey decided; it is listed for review.
   max). The object is typed: JSON number = fixed, object = relative.
 
 ### C2. How the database stores and resolves it
-- **Choice:** a new migration, `066_tax_year_follows_season.sql`, before the
-  generated catalogue migration (067):
+- **Choice:** a new migration, `068_tax_year_follows_season.sql`, before the
+  generated catalogue migration (069):
   - adds `min_tax_year_offset` and `max_tax_year_offset` (int, null) to
     `intake_fields`;
   - `put_intake_field` accepts a number or `{taxYear: int}` for min/max;

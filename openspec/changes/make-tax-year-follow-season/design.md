@@ -77,7 +77,7 @@
 - `LOADER_VERSION` becomes 3, so a catalogue migration is written even if only the loader changed.
 
 ### D3: The database resolves with the case's tax year
-- **New migration `066_tax_year_follows_season.sql`.** Replaced functions are copied from their latest migration, with changed lines marked `-- 066`. It:
+- **New migration `068_tax_year_follows_season.sql`.** Replaced functions are copied from their latest migration, with changed lines marked `-- 068`. It:
   1. Adds `min_tax_year_offset int` and `max_tax_year_offset int` to `vitally_private.intake_fields`.
   2. Redefines `put_intake_field`. A `min`/`max` is a number (stored in `min_value`/`max_value`) or `{taxYear: int}` (stored in the offset column). Anything else is `VALIDATION`.
   3. Redefines `intake_show_if_ok`: a `gte`/`lte` value is a number or `{taxYear: int}`.
@@ -102,7 +102,7 @@
 
      A search of `supabase/migrations/` for each name, at apply time, must show no other caller.
   10. Revokes as the other migrations do.
-- **Then the generated `067_intake_catalogue_<hash8>.sql`** loads the catalogue with the offsets.
+- **Then the generated `069_intake_catalogue_<hash8>.sql`** loads the catalogue with the offsets.
 - **Why:** each caller already holds `p_case`, so nothing new is read from the client.
 - **Past seasons:** they are read-only (055), so writes only ever check current-season cases and drafts. The past-season guarantee is tested through the helpers.
 
@@ -179,7 +179,7 @@
 
 ## Migration Plan
 
-- **Order:** 066 (loader and checks), then 067 (catalogue). Both are hand-applied on hosted on merge day, after the PR is approved and before merging, like earlier catalogue changes. Season 2026 behaves the same before and after.
+- **Order:** 068 (loader and checks), then 069 (catalogue). Both are hand-applied on hosted on merge day, after the PR is approved and before merging, like earlier catalogue changes. Season 2026 behaves the same before and after.
 - **Rollback:** a later migration restores the fixed numbers. Reverting the code alone would break the hosted database, because the old signatures are dropped. So roll back with a new migration plus the code.
 - **CI:** `checks`, `database`, `sign-in` and both `story` legs on the PR. Use `database-quick.yml` with `tests/database-intake.mjs` while iterating. No local Docker.
 

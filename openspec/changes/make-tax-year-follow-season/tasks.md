@@ -5,7 +5,7 @@
 
 ## 2. The database resolves the case's tax year (plan Task 2)
 
-- [ ] 2.1 Write `supabase/migrations/066_tax_year_follows_season.sql`:
+- [ ] 2.1 Write `supabase/migrations/068_tax_year_follows_season.sql`:
   - the offset columns;
   - `put_intake_field` and `intake_show_if_ok`;
   - `case_tax_year`;
@@ -36,7 +36,7 @@
   - compare the death-year guard as offsets;
   - `LOADER_VERSION` 3 (D2)
 - [ ] 4.3 Replace every loaded year in both drafts, and in the builder's titles and leads, with the placeholder (the 15080 date as `{taxYear+2}`); update each draft's header note (D2, C8)
-- [ ] 4.4 Run `npm run build:intake` (writes `067_intake_catalogue_<hash8>.sql` and the data module); update the existing build tests and the shared database value cases
+- [ ] 4.4 Run `npm run build:intake` (writes `069_intake_catalogue_<hash8>.sql` and the data module); update the existing build tests and the shared database value cases
 - [ ] 4.5 Season-2027 unit tests (wording, `checkValue`, the spouse rules, `missingToSubmit`, the 15080 date, the range text) and database tests (2026 death year at season 2027, refused at 2026, submit rules, past-season case after Start next season); run them on `database-quick.yml`
 - [ ] 4.6 Regenerate `src/zh-hant.mjs` with `npm run build:hant` if needed
 
