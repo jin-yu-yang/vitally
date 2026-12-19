@@ -91,7 +91,7 @@ test("private functions, the seed's answers, and version-2 round trips", async (
           assert.equal(row.intake_version, 2, row.id);
           const { rows: checks } = await f.sql(
             `select a.key, f.field_id is not null as known,
-               coalesce(vitally_private.check_intake_value(f, a.value), false) as ok
+               coalesce(vitally_private.check_intake_value(f, a.value, 2025), false) as ok
              from jsonb_each($1::jsonb) a
              left join vitally_private.intake_fields f
                on f.version=2 and f.group_id is null and f.field_id=a.key`,

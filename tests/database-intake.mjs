@@ -455,7 +455,7 @@ test("version-2 intake: versions, answers, submit and contacts", async (t) => {
       // A member with every required field never has a missing member_id.
       const missing = (
         await f.sql(
-          "select vitally_private.intake_missing(2::smallint, $1::jsonb, '{}'::jsonb) as missing",
+          "select vitally_private.intake_missing(2::smallint, $1::jsonb, '{}'::jsonb, 2025) as missing",
           [JSON.stringify(completeAnswers({ has_household_members: "yes", hh: [member(), member()] }))],
         )
       ).rows[0].missing;
@@ -523,7 +523,7 @@ test("version-2 intake: versions, answers, submit and contacts", async (t) => {
       for (const row of INTAKE_VALUE_CASES) {
         const found = (
           await f.sql(
-            "select vitally_private.check_intake_value(f, $2::jsonb) as ok from vitally_private.intake_fields f where version=2 and group_id is null and field_id=$1",
+            "select vitally_private.check_intake_value(f, $2::jsonb, 2025) as ok from vitally_private.intake_fields f where version=2 and group_id is null and field_id=$1",
             [row.field, JSON.stringify(row.value)],
           )
         ).rows;
@@ -534,7 +534,7 @@ test("version-2 intake: versions, answers, submit and contacts", async (t) => {
       for (const value of ["2025-13-01", "2025-00-10", "2025-01-00", "2025-02-29"]) {
         const server = (
           await f.sql(
-            "select vitally_private.check_intake_value(i, $1::jsonb) as ok from vitally_private.intake_fields i where version=2 and field_id='tp_dob'",
+            "select vitally_private.check_intake_value(i, $1::jsonb, 2025) as ok from vitally_private.intake_fields i where version=2 and field_id='tp_dob'",
             [JSON.stringify(value)],
           )
         ).rows[0].ok;
@@ -585,7 +585,7 @@ test("version-2 intake: versions, answers, submit and contacts", async (t) => {
       for (const [answers, contact] of sets) {
         const server = (
           await f.sql(
-            "select vitally_private.intake_missing(2::smallint, $1::jsonb, $2::jsonb) as missing",
+            "select vitally_private.intake_missing(2::smallint, $1::jsonb, $2::jsonb, 2025) as missing",
             [JSON.stringify(answers), JSON.stringify(contact)],
           )
         ).rows[0].missing;
@@ -601,7 +601,7 @@ test("version-2 intake: versions, answers, submit and contacts", async (t) => {
       const visible = async (id, answers, contact = {}) =>
         (
           await f.sql(
-            "select vitally_private.intake_visible(2::smallint, $1, $2::jsonb, $3::jsonb) as shown",
+            "select vitally_private.intake_visible(2::smallint, $1, $2::jsonb, $3::jsonb, 2025) as shown",
             [id, JSON.stringify(answers), JSON.stringify(contact)],
           )
         ).rows[0].shown;
@@ -630,7 +630,7 @@ test("version-2 intake: versions, answers, submit and contacts", async (t) => {
     await t.test("intake_holds reads gte, lte and any as the browser does (add-widowed-spouse-rules)", async () => {
       const holds = async (showIf, answers) =>
         (
-          await f.sql("select vitally_private.intake_holds($1::jsonb, $2::jsonb) as held", [
+          await f.sql("select vitally_private.intake_holds($1::jsonb, $2::jsonb, 2025) as held", [
             JSON.stringify(showIf),
             JSON.stringify(answers),
           ])
@@ -668,7 +668,7 @@ test("version-2 intake: versions, answers, submit and contacts", async (t) => {
     await t.test("the spouse questions' visibility follows the two rules on both sides (add-widowed-spouse-rules)", async () => {
       const visible = async (id, answers) =>
         (
-          await f.sql("select vitally_private.intake_visible(2::smallint, $1, $2::jsonb, '{}'::jsonb) as shown", [
+          await f.sql("select vitally_private.intake_visible(2::smallint, $1, $2::jsonb, '{}'::jsonb, 2025) as shown", [
             id,
             JSON.stringify(answers),
           ])
@@ -685,7 +685,7 @@ test("version-2 intake: versions, answers, submit and contacts", async (t) => {
       assert.equal(await visible("sp_last_name", widowed("2024")), true);
       assert.equal(await visible("sp_job_title", widowed("2024")), false);
       const missing = (
-        await f.sql("select vitally_private.intake_missing(2::smallint, $1::jsonb, '{}'::jsonb) as missing", [
+        await f.sql("select vitally_private.intake_missing(2::smallint, $1::jsonb, '{}'::jsonb, 2025) as missing", [
           // completeAnswers fills every visible required question, so drop the last name it filled.
           JSON.stringify((({ sp_last_name: _l, ...rest }) => rest)(completeAnswers({ marital_status: "widowed", spouse_death_year: "2025", sp_first_name: "Wei", sp_dob: "1960-02-03", sp_job_title: "Retired" }))),
         ])
