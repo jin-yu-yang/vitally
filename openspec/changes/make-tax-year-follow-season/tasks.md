@@ -29,17 +29,17 @@
 
 ## 4. The catalogue holds placeholders (plan Task 4)
 
-- [ ] 4.1 Save the catalogue as it is on `main` as `tests/fixtures/intake-catalogue-ty2025.json`; add tests that `catalogueFor(2025)` equals it text-for-text, and that `catalogueFor(2026)` names 2026 (Q7)
-- [ ] 4.2 Builder:
+- [x] 4.1 Save the catalogue as it is on `main` as `tests/fixtures/intake-catalogue-ty2025.json`; add tests that `catalogueFor(2025)` equals it text-for-text, and that `catalogueFor(2026)` names 2026 (Q7)
+- [x] 4.2 Builder:
   - replace `TAX_YEAR` with `{ taxYear: n }` offsets in `RULES`;
   - parse `Year 1900–{taxYear}`;
   - accept only `{taxYear}` / `{taxYear±n}` placeholders, and refuse a fixed year 2000–2099 in loaded text;
   - compare the death-year guard as offsets;
   - `LOADER_VERSION` 3 (D2)
-- [ ] 4.3 Replace every loaded year in both drafts, and in the builder's titles and leads, with the placeholder (the 15080 date as `{taxYear+2}`); update each draft's header note (D2, C8)
-- [ ] 4.4 Run `npm run build:intake` (writes `069_intake_catalogue_<hash8>.sql` and the data module); update the existing build tests and the shared database value cases
-- [ ] 4.5 Season-2027 unit tests (wording, `checkValue`, the spouse rules, `missingToSubmit`, the 15080 date, the range text) and database tests (2026 death year at season 2027, refused at 2026, submit rules, past-season case after Start next season); run them on `database-quick.yml`
-- [ ] 4.6 Regenerate `src/zh-hant.mjs` with `npm run build:hant` if needed
+- [x] 4.3 Replace every loaded year in both drafts, and in the builder's titles and leads, with the placeholder (the 15080 date as `{taxYear+2}`); update each draft's header note (D2, C8)
+- [x] 4.4 Run `npm run build:intake` (writes `069_intake_catalogue_<hash8>.sql` and the data module); update the existing build tests and the shared database value cases
+- [x] 4.5 Season-2027 unit tests (wording, `checkValue`, the spouse rules, `missingToSubmit`, the 15080 date, the range text) and database tests (2026 death year at season 2027, refused at 2026, submit rules, past-season case after Start next season); run them on `database-quick.yml`
+- [x] 4.6 Regenerate `src/zh-hant.mjs` with `npm run build:hant` if needed
 
 ## 5. Screen text and cards (plan Task 5)
 
