@@ -1,7 +1,7 @@
 ## 1. The tax-year helper and templates (plan Task 1)
 
-- [ ] 1.1 Add `src/tax-year.mjs` with `caseTaxYear(record, workspace)`, `screenTaxYear(state)`, `FORM_TAX_YEARS = [2025]` and `defaultTaxYear`; make `exitFormTaxYear` a re-export of `caseTaxYear` (D1, D6)
-- [ ] 1.2 Teach `fill` in `src/language.mjs` `{name+n}` / `{name-n}` for numeric params, with a test that no current template uses `+`/`-` in braces (D5)
+- [x] 1.1 Add `src/tax-year.mjs` with `caseTaxYear(record, workspace)`, `screenTaxYear(state)`, `FORM_TAX_YEARS = [2025]` and `defaultTaxYear`; make `exitFormTaxYear` a re-export of `caseTaxYear` (D1, D6)
+- [x] 1.2 Teach `fill` in `src/language.mjs` `{name+n}` / `{name-n}` for numeric params, with a test that no current template uses `+`/`-` in braces (D5)
 
 ## 2. The database resolves the case's tax year (plan Task 2)
 
