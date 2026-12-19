@@ -409,6 +409,17 @@ print the saved section (the 14446 has none and ignores it). `buildDraftPdf` in
 Additional Comments; what does not fit goes ahead of the comments under "Continued from page
 <n>, <block> notes:" and then onto continued pages like any comment.
 
+**The form for a tax year.** The forms are keyed by tax year: `FORM_FILES`, `FORM_SHA256` and
+`FIELD_MAPS` in [`src/draft-form.mjs`](../../src/draft-form.mjs) each have a `2025` entry, and
+`hasForm(taxYear)` says whether a year has one. For a year with no form, `draftFields` throws an
+error with `.code` `NO_FORM`, and `viewDraft` and the editing copy refuse with the client text
+`draft.no_form`. **To add a tax year (#42):** put the new form files under the new key in
+`FORM_FILES`, their hashes in `FORM_SHA256` and the field map in `FIELD_MAPS`; add the year to
+`FORM_TAX_YEARS` in [`src/tax-year.mjs`](../../src/tax-year.mjs); and add the files to the
+allowlist in `server.mjs`. Screen text that names the year (`frame.title`, `footer.note`,
+`print.return`, `signin.footnote`, `ref.tax_year`) takes `{taxYear}`, and `fill` in the client text
+accepts `{name±N}`.
+
 **The editing copy.** `buildEditingCopy({ PDFLib, fontkit, formBytes, fontFiles, fields, shaded,
 reference, version })` is the same build with `editing` set:
 
