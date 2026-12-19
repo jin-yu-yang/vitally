@@ -7,7 +7,7 @@ import { saveStatus } from "../src/client-views.mjs";
 import { closeUnsignedDialogBody, closeUnsignedListKey } from "../src/office-views.mjs";
 import { dialog, showsNoAccess, staffScreen } from "../src/views.mjs";
 import { staffEligibility } from "../src/staff-views.mjs";
-import { CONTACT_FIELDS, activeTaxYear, findQuestion, isMemberId, useTaxYear } from "../src/intake-catalogue.mjs";
+import { CONTACT_FIELDS, activeTaxYear, findQuestion, isMemberId, spouseShown, useTaxYear } from "../src/intake-catalogue.mjs";
 import { createAppError } from "../src/errors.mjs";
 import { newMemberId, renderQuestion, reviewAlerts, valuesFromControls, withholdInvalid } from "../src/intake-form.mjs";
 import { fictionalAnswers, fillBlankAnswers, makeSampleAnswers } from "../src/sample-data.mjs";
@@ -2444,8 +2444,20 @@ test("switching cases switches the tax year", async () => {
   });
   const seen = [];
   let controller = null;
+  // selectCase writes the session after it assigns the case and before it
+  // draws: what the year is there, with no render in between.
+  const session = fakeSession();
+  const writes = [];
+  const sessionStorage = {
+    ...session,
+    setItem: (key, value) => {
+      writes.push({ year: activeTaxYear(), open: controller?.getState().savedCase?.id ?? null, renders: seen.length });
+      session.setItem(key, value);
+    },
+  };
   const built = build({
     store,
+    sessionStorage,
     onRender: () => seen.push({ year: activeTaxYear(), open: controller?.getState().savedCase?.id ?? null }),
   });
   controller = built.controller;
@@ -2458,6 +2470,14 @@ test("switching cases switches the tax year", async () => {
     const years = (id) => [...new Set(seen.filter((entry) => entry.open === id).map((entry) => entry.year))];
     assert.deepEqual(years("case-2026"), [2025]);
     assert.deepEqual(years("case-2027"), [2026]);
+    // Back to the 2026 case: the workspace's year (2026) differs from the
+    // case's (2025), so only the assignment itself can have set it.
+    const mark = seen.length;
+    writes.length = 0;
+    await controller.selectCase("case-2026");
+    const undrawn = writes.filter((entry) => entry.open === "case-2026" && entry.renders === mark);
+    assert.ok(undrawn.length > 0, "a session write came between the assignment and the draw");
+    assert.deepEqual([...new Set(undrawn.map((entry) => entry.year))], [2025]);
   } finally {
     controller.stop();
     useTaxYear(null);
@@ -2492,7 +2512,7 @@ test("a client window loads its workspace; the staff-only follow-ups stay staff-
   }
 });
 
-test("a 2027 draft keeps the spouse when 2026 is retyped", { todo: "Task 4 rebuilds the catalogue with {taxYear} placeholders" }, async () => {
+test("a 2027 draft keeps the spouse when 2026 is retyped", async () => {
   useTaxYear(2026);
   const { controller } = await openV2({
     answers: { marital_status: "widowed", spouse_death_year: "2026", us_citizen: ["me", "spouse"] },
@@ -2504,6 +2524,7 @@ test("a 2027 draft keeps the spouse when 2026 is retyped", { todo: "Task 4 rebui
       controller.editAnswers({ spouse_death_year: typed });
       assert.deepEqual(controller.getState().draftAnswers.us_citizen, ["me", "spouse"], `after "${typed}"`);
     }
+    assert.equal(spouseShown(controller.getState().draftAnswers), true, "2026 is the tax year: My spouse is offered");
     controller.editAnswers({ spouse_death_year: "2206" });
     assert.deepEqual(controller.getState().draftAnswers.us_citizen, ["me", "spouse"], "an invalid year waits for a whole one");
     controller.editAnswers({ marital_status: "widowed", spouse_death_year: "202" });

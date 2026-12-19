@@ -996,12 +996,12 @@ export default {
               },
               "wording": {
                 "general": {
-                  "en": "As of December 31, 2025, what was your marital status?",
-                  "zh": "截至 2025 年 12 月 31 日，您的婚姻状况是？"
+                  "en": "As of December 31, {taxYear}, what was your marital status?",
+                  "zh": "截至 {taxYear} 年 12 月 31 日，您的婚姻状况是？"
                 },
                 "senior": {
-                  "en": "On December 31, 2025, were you…",
-                  "zh": "在 2025 年 12 月 31 日，您的婚姻状况是？"
+                  "en": "On December 31, {taxYear}, were you…",
+                  "zh": "在 {taxYear} 年 12 月 31 日，您的婚姻状况是？"
                 }
               }
             },
@@ -1026,12 +1026,12 @@ export default {
               ],
               "wording": {
                 "general": {
-                  "en": "Were you married on the last day of 2025 (December 31)?",
-                  "zh": "2025 年最后一天（12 月 31 日），您是否仍处于已婚状态？"
+                  "en": "Were you married on the last day of {taxYear} (December 31)?",
+                  "zh": "{taxYear} 年最后一天（12 月 31 日），您是否仍处于已婚状态？"
                 },
                 "senior": {
-                  "en": "Were you still married on the last day of 2025 (December 31)?",
-                  "zh": "在 2025 年最后一天（12 月 31 日），您和您爱人还是夫妻吗？"
+                  "en": "Were you still married on the last day of {taxYear} (December 31)?",
+                  "zh": "在 {taxYear} 年最后一天（12 月 31 日），您和您爱人还是夫妻吗？"
                 }
               }
             },
@@ -1056,12 +1056,12 @@ export default {
               ],
               "wording": {
                 "general": {
-                  "en": "Did you and your spouse live apart for all of the last 6 months of 2025 (July 1 – December 31)?",
-                  "zh": "2025 年最后 6 个月（7 月 1 日至 12 月 31 日），您和配偶是否一直分开居住？"
+                  "en": "Did you and your spouse live apart for all of the last 6 months of {taxYear} (July 1 – December 31)?",
+                  "zh": "{taxYear} 年最后 6 个月（7 月 1 日至 12 月 31 日），您和配偶是否一直分开居住？"
                 },
                 "senior": {
-                  "en": "From July 1 to December 31, 2025, did you and your spouse live in different homes the whole time?",
-                  "zh": "2025 年 7 月 1 日到 12 月 31 日，您和您爱人是不是一直分开住？"
+                  "en": "From July 1 to December 31, {taxYear}, did you and your spouse live in different homes the whole time?",
+                  "zh": "{taxYear} 年 7 月 1 日到 12 月 31 日，您和您爱人是不是一直分开住？"
                 }
               }
             },
@@ -1142,7 +1142,9 @@ export default {
               "type": "year",
               "required": true,
               "min": 1900,
-              "max": 2025,
+              "max": {
+                "taxYear": 0
+              },
               "showIf": [
                 {
                   "field": "marital_status",
@@ -1200,12 +1202,16 @@ export default {
                       {
                         "field": "spouse_death_year",
                         "op": "gte",
-                        "value": 2023
+                        "value": {
+                          "taxYear": -2
+                        }
                       },
                       {
                         "field": "spouse_death_year",
                         "op": "lte",
-                        "value": 2025
+                        "value": {
+                          "taxYear": 0
+                        }
                       }
                     ]
                   ]
@@ -1260,12 +1266,16 @@ export default {
                       {
                         "field": "spouse_death_year",
                         "op": "gte",
-                        "value": 2023
+                        "value": {
+                          "taxYear": -2
+                        }
                       },
                       {
                         "field": "spouse_death_year",
                         "op": "lte",
-                        "value": 2025
+                        "value": {
+                          "taxYear": 0
+                        }
                       }
                     ]
                   ]
@@ -1320,12 +1330,16 @@ export default {
                       {
                         "field": "spouse_death_year",
                         "op": "gte",
-                        "value": 2023
+                        "value": {
+                          "taxYear": -2
+                        }
                       },
                       {
                         "field": "spouse_death_year",
                         "op": "lte",
-                        "value": 2025
+                        "value": {
+                          "taxYear": 0
+                        }
                       }
                     ]
                   ]
@@ -1366,12 +1380,16 @@ export default {
                       {
                         "field": "spouse_death_year",
                         "op": "gte",
-                        "value": 2023
+                        "value": {
+                          "taxYear": -2
+                        }
                       },
                       {
                         "field": "spouse_death_year",
                         "op": "lte",
-                        "value": 2025
+                        "value": {
+                          "taxYear": 0
+                        }
                       }
                     ]
                   ]
@@ -1412,12 +1430,16 @@ export default {
                       {
                         "field": "spouse_death_year",
                         "op": "gte",
-                        "value": 2025
+                        "value": {
+                          "taxYear": 0
+                        }
                       },
                       {
                         "field": "spouse_death_year",
                         "op": "lte",
-                        "value": 2025
+                        "value": {
+                          "taxYear": 0
+                        }
                       }
                     ]
                   ]
@@ -1476,12 +1498,12 @@ export default {
           "n": 5,
           "title": {
             "general": {
-              "en": "Your Situation in 2025",
-              "zh": "2025 年基本情况"
+              "en": "Your Situation in {taxYear}",
+              "zh": "{taxYear} 年基本情况"
             },
             "senior": {
-              "en": "Your Situation in 2025",
-              "zh": "您 2025 年的情况"
+              "en": "Your Situation in {taxYear}",
+              "zh": "您 {taxYear} 年的情况"
             }
           },
           "questions": [
@@ -1516,12 +1538,12 @@ export default {
               },
               "wording": {
                 "general": {
-                  "en": "Did you live or work in two or more states in 2025?",
-                  "zh": "2025 年，您是否在两个或以上的州居住或工作过？"
+                  "en": "Did you live or work in two or more states in {taxYear}?",
+                  "zh": "{taxYear} 年，您是否在两个或以上的州居住或工作过？"
                 },
                 "senior": {
-                  "en": "In 2025, did you live or work in 2 or more states?",
-                  "zh": "2025 年，您有没有在两个或更多的州住过或工作过？"
+                  "en": "In {taxYear}, did you live or work in 2 or more states?",
+                  "zh": "{taxYear} 年，您有没有在两个或更多的州住过或工作过？"
                 }
               }
             },
@@ -1642,22 +1664,22 @@ export default {
               },
               "wording": {
                 "general": {
-                  "en": "Who was in the U.S. on a visa in 2025?",
-                  "zh": "2025 年，以下谁持签证在美国？"
+                  "en": "Who was in the U.S. on a visa in {taxYear}?",
+                  "zh": "{taxYear} 年，以下谁持签证在美国？"
                 },
                 "senior": {
-                  "en": "Who was in the U.S. on a visa in 2025?",
-                  "zh": "2025 年，您和您爱人，谁是拿签证待在美国的？"
+                  "en": "Who was in the U.S. on a visa in {taxYear}?",
+                  "zh": "{taxYear} 年，您和您爱人，谁是拿签证待在美国的？"
                 }
               },
               "wordingUnmarried": {
                 "general": {
-                  "en": "Were you in the U.S. on a visa in 2025?",
-                  "zh": "2025 年，您是否持签证在美国？"
+                  "en": "Were you in the U.S. on a visa in {taxYear}?",
+                  "zh": "{taxYear} 年，您是否持签证在美国？"
                 },
                 "senior": {
-                  "en": "Were you in the U.S. on a visa in 2025?",
-                  "zh": "2025 年，您是拿签证待在美国的吗？"
+                  "en": "Were you in the U.S. on a visa in {taxYear}?",
+                  "zh": "{taxYear} 年，您是拿签证待在美国的吗？"
                 }
               }
             },
@@ -1687,22 +1709,22 @@ export default {
               },
               "wording": {
                 "general": {
-                  "en": "Who was a full-time student in 2025?",
-                  "zh": "2025 年，以下谁是全日制学生？"
+                  "en": "Who was a full-time student in {taxYear}?",
+                  "zh": "{taxYear} 年，以下谁是全日制学生？"
                 },
                 "senior": {
-                  "en": "Who was a full-time student in 2025?",
-                  "zh": "2025 年，您和您爱人，谁至少有 5 个月是学校认定的全日制学生？"
+                  "en": "Who was a full-time student in {taxYear}?",
+                  "zh": "{taxYear} 年，您和您爱人，谁至少有 5 个月是学校认定的全日制学生？"
                 }
               },
               "wordingUnmarried": {
                 "general": {
-                  "en": "Were you a full-time student in 2025?",
-                  "zh": "2025 年，您是否为全日制学生？"
+                  "en": "Were you a full-time student in {taxYear}?",
+                  "zh": "{taxYear} 年，您是否为全日制学生？"
                 },
                 "senior": {
-                  "en": "Were you a full-time student in 2025?",
-                  "zh": "2025 年，您有没有至少 5 个月是学校认定的全日制学生？"
+                  "en": "Were you a full-time student in {taxYear}?",
+                  "zh": "{taxYear} 年，您有没有至少 5 个月是学校认定的全日制学生？"
                 }
               }
             },
@@ -1873,22 +1895,22 @@ export default {
               ],
               "wording": {
                 "general": {
-                  "en": "Who owned or held any digital assets (such as Bitcoin, Ethereum, or other cryptocurrency) in 2025?",
-                  "zh": "2025 年，以下谁拥有或持有数字资产（如比特币、以太坊等加密货币）？"
+                  "en": "Who owned or held any digital assets (such as Bitcoin, Ethereum, or other cryptocurrency) in {taxYear}?",
+                  "zh": "{taxYear} 年，以下谁拥有或持有数字资产（如比特币、以太坊等加密货币）？"
                 },
                 "senior": {
-                  "en": "Who owned or held any digital money (like Bitcoin or other crypto) in 2025?",
-                  "zh": "2025 年，您和您爱人，谁拥有过数字货币（比如比特币、以太坊、狗狗币）？"
+                  "en": "Who owned or held any digital money (like Bitcoin or other crypto) in {taxYear}?",
+                  "zh": "{taxYear} 年，您和您爱人，谁拥有过数字货币（比如比特币、以太坊、狗狗币）？"
                 }
               },
               "wordingUnmarried": {
                 "general": {
-                  "en": "Did you own or hold any digital assets (such as Bitcoin, Ethereum, or other cryptocurrency) in 2025?",
-                  "zh": "2025 年，您是否拥有或持有数字资产（如比特币、以太坊等加密货币）？"
+                  "en": "Did you own or hold any digital assets (such as Bitcoin, Ethereum, or other cryptocurrency) in {taxYear}?",
+                  "zh": "{taxYear} 年，您是否拥有或持有数字资产（如比特币、以太坊等加密货币）？"
                 },
                 "senior": {
-                  "en": "Did you own or hold any digital money (like Bitcoin or other crypto) in 2025?",
-                  "zh": "2025 年，您拥有过数字货币（比如比特币、以太坊、狗狗币）吗？"
+                  "en": "Did you own or hold any digital money (like Bitcoin or other crypto) in {taxYear}?",
+                  "zh": "{taxYear} 年，您拥有过数字货币（比如比特币、以太坊、狗狗币）吗？"
                 }
               }
             }
@@ -2147,12 +2169,16 @@ export default {
                       {
                         "field": "spouse_death_year",
                         "op": "gte",
-                        "value": 2025
+                        "value": {
+                          "taxYear": 0
+                        }
                       },
                       {
                         "field": "spouse_death_year",
                         "op": "lte",
-                        "value": 2025
+                        "value": {
+                          "taxYear": 0
+                        }
                       }
                     ]
                   ]
@@ -2197,19 +2223,23 @@ export default {
                             {
                               "field": "spouse_death_year",
                               "op": "gte",
-                              "value": 2025
+                              "value": {
+                                "taxYear": 0
+                              }
                             },
                             {
                               "field": "spouse_death_year",
                               "op": "lte",
-                              "value": 2025
+                              "value": {
+                                "taxYear": 0
+                              }
                             }
                           ]
                         ]
                       }
                     ],
-                    "en": "Type your late spouse's full name. You sign for them because a joint return is possible for 2025.",
-                    "zh": "请输入您已故配偶的全名。由于 2025 年仍可合并申报，由您代为签名。"
+                    "en": "Type your late spouse's full name. You sign for them because a joint return is possible for {taxYear}.",
+                    "zh": "请输入您已故配偶的全名。由于 {taxYear} 年仍可合并申报，由您代为签名。"
                   }
                 ],
                 "senior": [
@@ -2250,19 +2280,23 @@ export default {
                             {
                               "field": "spouse_death_year",
                               "op": "gte",
-                              "value": 2025
+                              "value": {
+                                "taxYear": 0
+                              }
                             },
                             {
                               "field": "spouse_death_year",
                               "op": "lte",
-                              "value": 2025
+                              "value": {
+                                "taxYear": 0
+                              }
                             }
                           ]
                         ]
                       }
                     ],
-                    "en": "Type your late spouse's full name. You sign for them because a joint return is possible for 2025.",
-                    "zh": "请输入您已故爱人的全名。因为 2025 年还可以合并申报，所以由您替他/她签名。"
+                    "en": "Type your late spouse's full name. You sign for them because a joint return is possible for {taxYear}.",
+                    "zh": "请输入您已故爱人的全名。因为 {taxYear} 年还可以合并申报，所以由您替他/她签名。"
                   }
                 ]
               },
@@ -2301,12 +2335,16 @@ export default {
                       {
                         "field": "spouse_death_year",
                         "op": "gte",
-                        "value": 2025
+                        "value": {
+                          "taxYear": 0
+                        }
                       },
                       {
                         "field": "spouse_death_year",
                         "op": "lte",
-                        "value": 2025
+                        "value": {
+                          "taxYear": 0
+                        }
                       }
                     ]
                   ]
@@ -2480,12 +2518,12 @@ export default {
           "kind": "questions",
           "title": {
             "general": {
-              "en": "Your 2025 situation",
-              "zh": "2025 年基本情况"
+              "en": "Your {taxYear} situation",
+              "zh": "{taxYear} 年基本情况"
             },
             "senior": {
-              "en": "Your 2025 situation",
-              "zh": "2025 年基本情况"
+              "en": "Your {taxYear} situation",
+              "zh": "{taxYear} 年基本情况"
             }
           },
           "questions": [
@@ -2543,22 +2581,22 @@ export default {
           },
           "intro": {
             "general": {
-              "en": "List **everyone who lived with you in 2025** (except your spouse), and **anyone you financially supported** who did not live with you.",
-              "zh": "请列出 2025 年与您同住的所有人（配偶除外），以及未与您同住但由您提供经济支持的人。"
+              "en": "List **everyone who lived with you in {taxYear}** (except your spouse), and **anyone you financially supported** who did not live with you.",
+              "zh": "请列出 {taxYear} 年与您同住的所有人（配偶除外），以及未与您同住但由您提供经济支持的人。"
             },
             "senior": {
-              "en": "Tell us about **everyone who lived with you in 2025** (not your spouse).\nAlso tell us about **anyone you gave money to for living costs**, even if they did not live with you.\nFor example: your children, your parents, other family members.",
-              "zh": "请告诉我们 2025 年和您住在一起的所有人（您爱人除外），以及虽然不住在一起、但您出钱养的人。\n比如：您的孩子、父母、其他家人。"
+              "en": "Tell us about **everyone who lived with you in {taxYear}** (not your spouse).\nAlso tell us about **anyone you gave money to for living costs**, even if they did not live with you.\nFor example: your children, your parents, other family members.",
+              "zh": "请告诉我们 {taxYear} 年和您住在一起的所有人（您爱人除外），以及虽然不住在一起、但您出钱养的人。\n比如：您的孩子、父母、其他家人。"
             }
           },
           "introUnmarried": {
             "general": {
-              "en": "List **everyone who lived with you in 2025**, and **anyone you financially supported** who did not live with you.",
-              "zh": "请列出 2025 年与您同住的所有人，以及未与您同住但由您提供经济支持的人。"
+              "en": "List **everyone who lived with you in {taxYear}**, and **anyone you financially supported** who did not live with you.",
+              "zh": "请列出 {taxYear} 年与您同住的所有人，以及未与您同住但由您提供经济支持的人。"
             },
             "senior": {
-              "en": "Tell us about **everyone who lived with you in 2025**.\nAlso tell us about **anyone you gave money to for living costs**, even if they did not live with you.\nFor example: your children, your parents, other family members.",
-              "zh": "请告诉我们 2025 年和您住在一起的所有人，以及虽然不住在一起、但您出钱养的人。\n比如：您的孩子、父母、其他家人。"
+              "en": "Tell us about **everyone who lived with you in {taxYear}**.\nAlso tell us about **anyone you gave money to for living costs**, even if they did not live with you.\nFor example: your children, your parents, other family members.",
+              "zh": "请告诉我们 {taxYear} 年和您住在一起的所有人，以及虽然不住在一起、但您出钱养的人。\n比如：您的孩子、父母、其他家人。"
             }
           },
           "questions": [
@@ -2576,12 +2614,12 @@ export default {
               ],
               "wording": {
                 "general": {
-                  "en": "Did anyone live with you or receive financial support from you in 2025?",
-                  "zh": "2025 年，是否有人与您同住或由您提供经济支持？"
+                  "en": "Did anyone live with you or receive financial support from you in {taxYear}?",
+                  "zh": "{taxYear} 年，是否有人与您同住或由您提供经济支持？"
                 },
                 "senior": {
-                  "en": "Did anyone live with you or depend on you for money in 2025?",
-                  "zh": "2025 年，有没有人和您住在一起，或者靠您出钱生活？"
+                  "en": "Did anyone live with you or depend on you for money in {taxYear}?",
+                  "zh": "{taxYear} 年，有没有人和您住在一起，或者靠您出钱生活？"
                 }
               }
             },
@@ -2842,25 +2880,25 @@ export default {
                   "tips": {
                     "general": [
                       {
-                        "en": "If born in 2025 and lived with you since birth, enter 12.",
-                        "zh": "如 2025 年出生且出生后一直与您同住，请填 12。"
+                        "en": "If born in {taxYear} and lived with you since birth, enter 12.",
+                        "zh": "如 {taxYear} 年出生且出生后一直与您同住，请填 12。"
                       }
                     ],
                     "senior": [
                       {
-                        "en": "If they were born in 2025 and lived with you since birth, choose 12.",
-                        "zh": "如果是 2025 年出生、一出生就和您住在一起，请选 12。"
+                        "en": "If they were born in {taxYear} and lived with you since birth, choose 12.",
+                        "zh": "如果是 {taxYear} 年出生、一出生就和您住在一起，请选 12。"
                       }
                     ]
                   },
                   "wording": {
                     "general": {
-                      "en": "Number of months lived in your home in 2025",
-                      "zh": "2025 年在您家居住的月数"
+                      "en": "Number of months lived in your home in {taxYear}",
+                      "zh": "{taxYear} 年在您家居住的月数"
                     },
                     "senior": {
-                      "en": "How many months did this person live in your home in 2025?",
-                      "zh": "2025 年，这个人在您家住了几个月？"
+                      "en": "How many months did this person live in your home in {taxYear}?",
+                      "zh": "{taxYear} 年，这个人在您家住了几个月？"
                     }
                   }
                 },
@@ -2898,12 +2936,12 @@ export default {
                   ],
                   "wording": {
                     "general": {
-                      "en": "Marital status as of December 31, 2025",
-                      "zh": "截至 2025 年 12 月 31 日的婚姻状况"
+                      "en": "Marital status as of December 31, {taxYear}",
+                      "zh": "截至 {taxYear} 年 12 月 31 日的婚姻状况"
                     },
                     "senior": {
-                      "en": "Was this person married on December 31, 2025?",
-                      "zh": "在 2025 年 12 月 31 日，这个人结婚了吗？"
+                      "en": "Was this person married on December 31, {taxYear}?",
+                      "zh": "在 {taxYear} 年 12 月 31 日，这个人结婚了吗？"
                     }
                   }
                 },
@@ -2950,12 +2988,12 @@ export default {
                   ],
                   "wording": {
                     "general": {
-                      "en": "In 2025, was this person a resident of the U.S., Canada, or Mexico?",
-                      "zh": "2025 年，此人是否居住在美国、加拿大或墨西哥？"
+                      "en": "In {taxYear}, was this person a resident of the U.S., Canada, or Mexico?",
+                      "zh": "{taxYear} 年，此人是否居住在美国、加拿大或墨西哥？"
                     },
                     "senior": {
-                      "en": "In 2025, did this person live in the U.S., Canada, or Mexico?",
-                      "zh": "2025 年，这个人是住在美国、加拿大或墨西哥吗？"
+                      "en": "In {taxYear}, did this person live in the U.S., Canada, or Mexico?",
+                      "zh": "{taxYear} 年，这个人是住在美国、加拿大或墨西哥吗？"
                     }
                   }
                 },
@@ -2976,12 +3014,12 @@ export default {
                   ],
                   "wording": {
                     "general": {
-                      "en": "Full-time student in 2025 (at least 5 months)?",
-                      "zh": "2025 年是否为全日制学生（至少 5 个月）？"
+                      "en": "Full-time student in {taxYear} (at least 5 months)?",
+                      "zh": "{taxYear} 年是否为全日制学生（至少 5 个月）？"
                     },
                     "senior": {
-                      "en": "Was this person a full-time student in 2025?",
-                      "zh": "2025 年，这个人有没有至少 5 个月是学校认定的全日制学生？"
+                      "en": "Was this person a full-time student in {taxYear}?",
+                      "zh": "{taxYear} 年，这个人有没有至少 5 个月是学校认定的全日制学生？"
                     }
                   }
                 },
@@ -3099,12 +3137,12 @@ export default {
           "n": 9,
           "title": {
             "general": {
-              "en": "Income in 2025",
-              "zh": "2025 年收入"
+              "en": "Income in {taxYear}",
+              "zh": "{taxYear} 年收入"
             },
             "senior": {
-              "en": "Money You Got in 2025 (Income)",
-              "zh": "您 2025 年收到的钱（收入）"
+              "en": "Money You Got in {taxYear} (Income)",
+              "zh": "您 {taxYear} 年收到的钱（收入）"
             }
           },
           "questions": [
@@ -3175,22 +3213,22 @@ export default {
               },
               "wording": {
                 "general": {
-                  "en": "How many jobs did you and your spouse have in 2025?",
-                  "zh": "2025 年您和配偶共有几份工作？"
+                  "en": "How many jobs did you and your spouse have in {taxYear}?",
+                  "zh": "{taxYear} 年您和配偶共有几份工作？"
                 },
                 "senior": {
-                  "en": "How many jobs did you and your spouse have in 2025?",
-                  "zh": "2025 年，您和您爱人一共做了几份工作？"
+                  "en": "How many jobs did you and your spouse have in {taxYear}?",
+                  "zh": "{taxYear} 年，您和您爱人一共做了几份工作？"
                 }
               },
               "wordingUnmarried": {
                 "general": {
-                  "en": "How many jobs did you have in 2025?",
-                  "zh": "2025 年您共有几份工作？"
+                  "en": "How many jobs did you have in {taxYear}?",
+                  "zh": "{taxYear} 年您共有几份工作？"
                 },
                 "senior": {
-                  "en": "How many jobs did you have in 2025?",
-                  "zh": "2025 年，您一共做了几份工作？"
+                  "en": "How many jobs did you have in {taxYear}?",
+                  "zh": "{taxYear} 年，您一共做了几份工作？"
                 }
               }
             },
@@ -3212,14 +3250,14 @@ export default {
               "tips": {
                 "general": [
                   {
-                    "en": "All tips, including cash tips, are income. Some tips may be deductible starting in 2025. You will upload your tip records (your tip log, or the tip page of your app's tax summary) in the Documents step.",
-                    "zh": "所有小费（含现金小费）均需申报。自 2025 年起部分小费可能可以扣除。您将在「上传文件」步骤上传小费记录（自己记的小费账，或平台年度报税摘要中的小费页）。"
+                    "en": "All tips, including cash tips, are income. Some tips may be deductible starting in {taxYear}. You will upload your tip records (your tip log, or the tip page of your app's tax summary) in the Documents step.",
+                    "zh": "所有小费（含现金小费）均需申报。自 {taxYear} 年起部分小费可能可以扣除。您将在「上传文件」步骤上传小费记录（自己记的小费账，或平台年度报税摘要中的小费页）。"
                   }
                 ],
                 "senior": [
                   {
-                    "en": "All tips count as income, including cash tips. Some tips may lower your tax starting in 2025. You will upload your tip records (your tip log, or the tip page of your app's tax summary) in the Documents step.",
-                    "zh": "所有小费都要报，包括现金小费。从 2025 年起，部分小费可能可以减税。您将在「上传文件」步骤上传小费记录（自己记的小费账，或平台年度报税摘要中的小费页）。"
+                    "en": "All tips count as income, including cash tips. Some tips may lower your tax starting in {taxYear}. You will upload your tip records (your tip log, or the tip page of your app's tax summary) in the Documents step.",
+                    "zh": "所有小费都要报，包括现金小费。从 {taxYear} 年起，部分小费可能可以减税。您将在「上传文件」步骤上传小费记录（自己记的小费账，或平台年度报税摘要中的小费页）。"
                   }
                 ]
               },
@@ -3655,12 +3693,12 @@ export default {
               ],
               "wording": {
                 "general": {
-                  "en": "Did you also use it as your home AND rent it out for fewer than 15 days in 2025?",
-                  "zh": "该房屋是否同时为您的自住房，且 2025 年出租不足 15 天？"
+                  "en": "Did you also use it as your home AND rent it out for fewer than 15 days in {taxYear}?",
+                  "zh": "该房屋是否同时为您的自住房，且 {taxYear} 年出租不足 15 天？"
                 },
                 "senior": {
-                  "en": "Did you also live in that home, AND rent it out for less than 15 days in 2025?",
-                  "zh": "这个房子您自己也住，而且 2025 年一共租出去不到 15 天吗？"
+                  "en": "Did you also live in that home, AND rent it out for less than 15 days in {taxYear}?",
+                  "zh": "这个房子您自己也住，而且 {taxYear} 年一共租出去不到 15 天吗？"
                 }
               }
             },
@@ -3898,22 +3936,22 @@ export default {
           },
           "lead": {
             "general": {
-              "en": "Did you or your spouse receive any of these in 2025?",
-              "zh": "2025 年，您或配偶是否有以下收入？"
+              "en": "Did you or your spouse receive any of these in {taxYear}?",
+              "zh": "{taxYear} 年，您或配偶是否有以下收入？"
             },
             "senior": {
-              "en": "Did you or your spouse receive any of these in 2025?",
-              "zh": "2025 年，您或您爱人是否有以下收入？"
+              "en": "Did you or your spouse receive any of these in {taxYear}?",
+              "zh": "{taxYear} 年，您或您爱人是否有以下收入？"
             }
           },
           "leadUnmarried": {
             "general": {
-              "en": "Did you receive any of these in 2025?",
-              "zh": "2025 年，您是否有以下收入？"
+              "en": "Did you receive any of these in {taxYear}?",
+              "zh": "{taxYear} 年，您是否有以下收入？"
             },
             "senior": {
-              "en": "Did you receive any of these in 2025?",
-              "zh": "2025 年，您是否有以下收入？"
+              "en": "Did you receive any of these in {taxYear}?",
+              "zh": "{taxYear} 年，您是否有以下收入？"
             }
           },
           "questions": [
@@ -3937,22 +3975,22 @@ export default {
           },
           "lead": {
             "general": {
-              "en": "Did you or your spouse receive any of these in 2025?",
-              "zh": "2025 年，您或配偶是否有以下收入？"
+              "en": "Did you or your spouse receive any of these in {taxYear}?",
+              "zh": "{taxYear} 年，您或配偶是否有以下收入？"
             },
             "senior": {
-              "en": "Did you or your spouse receive any of these in 2025?",
-              "zh": "2025 年，您或您爱人是否有以下收入？"
+              "en": "Did you or your spouse receive any of these in {taxYear}?",
+              "zh": "{taxYear} 年，您或您爱人是否有以下收入？"
             }
           },
           "leadUnmarried": {
             "general": {
-              "en": "Did you receive any of these in 2025?",
-              "zh": "2025 年，您是否有以下收入？"
+              "en": "Did you receive any of these in {taxYear}?",
+              "zh": "{taxYear} 年，您是否有以下收入？"
             },
             "senior": {
-              "en": "Did you receive any of these in 2025?",
-              "zh": "2025 年，您是否有以下收入？"
+              "en": "Did you receive any of these in {taxYear}?",
+              "zh": "{taxYear} 年，您是否有以下收入？"
             }
           },
           "questions": [
@@ -3978,22 +4016,22 @@ export default {
           },
           "lead": {
             "general": {
-              "en": "Did you or your spouse receive any of these in 2025?",
-              "zh": "2025 年，您或配偶是否有以下收入？"
+              "en": "Did you or your spouse receive any of these in {taxYear}?",
+              "zh": "{taxYear} 年，您或配偶是否有以下收入？"
             },
             "senior": {
-              "en": "Did you or your spouse receive any of these in 2025?",
-              "zh": "2025 年，您或您爱人是否有以下收入？"
+              "en": "Did you or your spouse receive any of these in {taxYear}?",
+              "zh": "{taxYear} 年，您或您爱人是否有以下收入？"
             }
           },
           "leadUnmarried": {
             "general": {
-              "en": "Did you receive any of these in 2025?",
-              "zh": "2025 年，您是否有以下收入？"
+              "en": "Did you receive any of these in {taxYear}?",
+              "zh": "{taxYear} 年，您是否有以下收入？"
             },
             "senior": {
-              "en": "Did you receive any of these in 2025?",
-              "zh": "2025 年，您是否有以下收入？"
+              "en": "Did you receive any of these in {taxYear}?",
+              "zh": "{taxYear} 年，您是否有以下收入？"
             }
           },
           "questions": [
@@ -4017,22 +4055,22 @@ export default {
           },
           "lead": {
             "general": {
-              "en": "Did you or your spouse receive any of these in 2025?",
-              "zh": "2025 年，您或配偶是否有以下收入？"
+              "en": "Did you or your spouse receive any of these in {taxYear}?",
+              "zh": "{taxYear} 年，您或配偶是否有以下收入？"
             },
             "senior": {
-              "en": "Did you or your spouse receive any of these in 2025?",
-              "zh": "2025 年，您或您爱人是否有以下收入？"
+              "en": "Did you or your spouse receive any of these in {taxYear}?",
+              "zh": "{taxYear} 年，您或您爱人是否有以下收入？"
             }
           },
           "leadUnmarried": {
             "general": {
-              "en": "Did you receive any of these in 2025?",
-              "zh": "2025 年，您是否有以下收入？"
+              "en": "Did you receive any of these in {taxYear}?",
+              "zh": "{taxYear} 年，您是否有以下收入？"
             },
             "senior": {
-              "en": "Did you receive any of these in 2025?",
-              "zh": "2025 年，您是否有以下收入？"
+              "en": "Did you receive any of these in {taxYear}?",
+              "zh": "{taxYear} 年，您是否有以下收入？"
             }
           },
           "questions": [
@@ -4056,22 +4094,22 @@ export default {
           },
           "lead": {
             "general": {
-              "en": "Did you or your spouse receive any of these in 2025?",
-              "zh": "2025 年，您或配偶是否有以下收入？"
+              "en": "Did you or your spouse receive any of these in {taxYear}?",
+              "zh": "{taxYear} 年，您或配偶是否有以下收入？"
             },
             "senior": {
-              "en": "Did you or your spouse receive any of these in 2025?",
-              "zh": "2025 年，您或您爱人是否有以下收入？"
+              "en": "Did you or your spouse receive any of these in {taxYear}?",
+              "zh": "{taxYear} 年，您或您爱人是否有以下收入？"
             }
           },
           "leadUnmarried": {
             "general": {
-              "en": "Did you receive any of these in 2025?",
-              "zh": "2025 年，您是否有以下收入？"
+              "en": "Did you receive any of these in {taxYear}?",
+              "zh": "{taxYear} 年，您是否有以下收入？"
             },
             "senior": {
-              "en": "Did you receive any of these in 2025?",
-              "zh": "2025 年，您是否有以下收入？"
+              "en": "Did you receive any of these in {taxYear}?",
+              "zh": "{taxYear} 年，您是否有以下收入？"
             }
           },
           "questions": [
@@ -4094,22 +4132,22 @@ export default {
           },
           "lead": {
             "general": {
-              "en": "Did you or your spouse receive any of these in 2025?",
-              "zh": "2025 年，您或配偶是否有以下收入？"
+              "en": "Did you or your spouse receive any of these in {taxYear}?",
+              "zh": "{taxYear} 年，您或配偶是否有以下收入？"
             },
             "senior": {
-              "en": "Did you or your spouse receive any of these in 2025?",
-              "zh": "2025 年，您或您爱人是否有以下收入？"
+              "en": "Did you or your spouse receive any of these in {taxYear}?",
+              "zh": "{taxYear} 年，您或您爱人是否有以下收入？"
             }
           },
           "leadUnmarried": {
             "general": {
-              "en": "Did you receive any of these in 2025?",
-              "zh": "2025 年，您是否有以下收入？"
+              "en": "Did you receive any of these in {taxYear}?",
+              "zh": "{taxYear} 年，您是否有以下收入？"
             },
             "senior": {
-              "en": "Did you receive any of these in 2025?",
-              "zh": "2025 年，您是否有以下收入？"
+              "en": "Did you receive any of these in {taxYear}?",
+              "zh": "{taxYear} 年，您是否有以下收入？"
             }
           },
           "questions": [
@@ -4133,12 +4171,12 @@ export default {
           "n": 10,
           "title": {
             "general": {
-              "en": "Expenses in 2025",
-              "zh": "2025 年支出"
+              "en": "Expenses in {taxYear}",
+              "zh": "{taxYear} 年支出"
             },
             "senior": {
-              "en": "Money You Spent in 2025 (Expenses)",
-              "zh": "您 2025 年花的钱（开销）"
+              "en": "Money You Spent in {taxYear} (Expenses)",
+              "zh": "您 {taxYear} 年花的钱（开销）"
             }
           },
           "questions": [
@@ -4528,12 +4566,12 @@ export default {
           "n": 11,
           "title": {
             "general": {
-              "en": "Tax-Related Events in 2025",
-              "zh": "2025 年税务相关事项"
+              "en": "Tax-Related Events in {taxYear}",
+              "zh": "{taxYear} 年税务相关事项"
             },
             "senior": {
-              "en": "Things That Happened in 2025",
-              "zh": "2025 年发生的事"
+              "en": "Things That Happened in {taxYear}",
+              "zh": "{taxYear} 年发生的事"
             }
           },
           "questions": [
@@ -4697,7 +4735,7 @@ export default {
                 },
                 "senior": {
                   "en": "You bought health insurance from the Marketplace (HealthCare.gov or your state's site)",
-                  "zh": "2025 年，您有没有在政府医保网站上买医疗保险（HealthCare.gov 或州政府的网站，俗称\"奥巴马保险\"）？"
+                  "zh": "{taxYear} 年，您有没有在政府医保网站上买医疗保险（HealthCare.gov 或州政府的网站，俗称\"奥巴马保险\"）？"
                 }
               }
             },
@@ -4994,12 +5032,12 @@ export default {
               },
               "wording": {
                 "general": {
-                  "en": "Made estimated tax payments or applied last year's refund to 2025 taxes",
-                  "zh": "缴纳过预估税，或将去年的退税用于抵缴 2025 年税款"
+                  "en": "Made estimated tax payments or applied last year's refund to {taxYear} taxes",
+                  "zh": "缴纳过预估税，或将去年的退税用于抵缴 {taxYear} 年税款"
                 },
                 "senior": {
-                  "en": "Did you pay tax early during the year (estimated tax), or put last year's refund toward 2025 taxes?",
-                  "zh": "2025 年，您有没有提前预交过税，或者把去年的退税留着抵 2025 年的税？"
+                  "en": "Did you pay tax early during the year (estimated tax), or put last year's refund toward {taxYear} taxes?",
+                  "zh": "{taxYear} 年，您有没有提前预交过税，或者把去年的退税留着抵 {taxYear} 年的税？"
                 }
               }
             },
@@ -5045,22 +5083,22 @@ export default {
           },
           "lead": {
             "general": {
-              "en": "Did you or your spouse pay for any of these in 2025?",
-              "zh": "2025 年，您或配偶是否支付过以下费用？"
+              "en": "Did you or your spouse pay for any of these in {taxYear}?",
+              "zh": "{taxYear} 年，您或配偶是否支付过以下费用？"
             },
             "senior": {
-              "en": "Did you or your spouse pay for any of these in 2025?",
-              "zh": "2025 年，您或您爱人是否支付过以下费用？"
+              "en": "Did you or your spouse pay for any of these in {taxYear}?",
+              "zh": "{taxYear} 年，您或您爱人是否支付过以下费用？"
             }
           },
           "leadUnmarried": {
             "general": {
-              "en": "Did you pay for any of these in 2025?",
-              "zh": "2025 年，您是否支付过以下费用？"
+              "en": "Did you pay for any of these in {taxYear}?",
+              "zh": "{taxYear} 年，您是否支付过以下费用？"
             },
             "senior": {
-              "en": "Did you pay for any of these in 2025?",
-              "zh": "2025 年，您是否支付过以下费用？"
+              "en": "Did you pay for any of these in {taxYear}?",
+              "zh": "{taxYear} 年，您是否支付过以下费用？"
             }
           },
           "questions": [
@@ -5085,22 +5123,22 @@ export default {
           },
           "lead": {
             "general": {
-              "en": "Did you or your spouse pay for any of these in 2025?",
-              "zh": "2025 年，您或配偶是否支付过以下费用？"
+              "en": "Did you or your spouse pay for any of these in {taxYear}?",
+              "zh": "{taxYear} 年，您或配偶是否支付过以下费用？"
             },
             "senior": {
-              "en": "Did you or your spouse pay for any of these in 2025?",
-              "zh": "2025 年，您或您爱人是否支付过以下费用？"
+              "en": "Did you or your spouse pay for any of these in {taxYear}?",
+              "zh": "{taxYear} 年，您或您爱人是否支付过以下费用？"
             }
           },
           "leadUnmarried": {
             "general": {
-              "en": "Did you pay for any of these in 2025?",
-              "zh": "2025 年，您是否支付过以下费用？"
+              "en": "Did you pay for any of these in {taxYear}?",
+              "zh": "{taxYear} 年，您是否支付过以下费用？"
             },
             "senior": {
-              "en": "Did you pay for any of these in 2025?",
-              "zh": "2025 年，您是否支付过以下费用？"
+              "en": "Did you pay for any of these in {taxYear}?",
+              "zh": "{taxYear} 年，您是否支付过以下费用？"
             }
           },
           "questions": [
@@ -5116,32 +5154,32 @@ export default {
           "kind": "questions",
           "title": {
             "general": {
-              "en": "Things that happened in 2025",
-              "zh": "2025 年发生的事项"
+              "en": "Things that happened in {taxYear}",
+              "zh": "{taxYear} 年发生的事项"
             },
             "senior": {
-              "en": "Things that happened in 2025",
-              "zh": "2025 年发生的事项"
+              "en": "Things that happened in {taxYear}",
+              "zh": "{taxYear} 年发生的事项"
             }
           },
           "lead": {
             "general": {
-              "en": "Did any of these happen to you or your spouse in 2025?",
-              "zh": "2025 年，您或配偶是否发生过以下事项？"
+              "en": "Did any of these happen to you or your spouse in {taxYear}?",
+              "zh": "{taxYear} 年，您或配偶是否发生过以下事项？"
             },
             "senior": {
-              "en": "Did any of these happen to you or your spouse in 2025?",
-              "zh": "2025 年，您或您爱人是否发生过以下事项？"
+              "en": "Did any of these happen to you or your spouse in {taxYear}?",
+              "zh": "{taxYear} 年，您或您爱人是否发生过以下事项？"
             }
           },
           "leadUnmarried": {
             "general": {
-              "en": "Did any of these happen to you in 2025?",
-              "zh": "2025 年，您是否发生过以下事项？"
+              "en": "Did any of these happen to you in {taxYear}?",
+              "zh": "{taxYear} 年，您是否发生过以下事项？"
             },
             "senior": {
-              "en": "Did any of these happen to you in 2025?",
-              "zh": "2025 年，您是否发生过以下事项？"
+              "en": "Did any of these happen to you in {taxYear}?",
+              "zh": "{taxYear} 年，您是否发生过以下事项？"
             }
           },
           "questions": [
@@ -5397,12 +5435,12 @@ export default {
           },
           "intro": {
             "general": {
-              "en": "**This consent is optional. Declining will not affect the tax preparation service you receive.**\n\nIf you consent, TaxSlayer (the VITA/TCE software provider) may make your tax return information available to **any** VITA/TCE site using TaxSlayer that you visit next filing season, so your return can be pre-filled.\n\nInformation disclosed includes: name, address, date of birth, phone, SSN, filing status, occupation, employer, income, deductions, and credits, plus your dependents' names, SSNs, dates of birth, and relationship to you.\n\nThis consent is valid through **November 30, 2027**.\n\n**Note:** Once disclosed, federal law may not protect your information from further use or distribution.\n\nConsent is not needed for the site preparing your return this year; it only helps if you visit a **different** site next year.\n\nYou have the right to receive a signed copy of this form.",
-              "zh": "**此同意书为自愿签署。不同意不会影响我们为您提供报税服务。**\n\n如您同意，TaxSlayer（VITA/TCE 报税软件提供商）可将您的报税信息提供给您明年前往的**任何**使用 TaxSlayer 的 VITA/TCE 报税点，用于自动预填。\n\n披露的信息包括：姓名、地址、出生日期、电话、社会安全号码、报税身份、职业、雇主、收入、扣除项和抵免项，以及受抚养人的姓名、社会安全号码、出生日期和与您的关系。\n\n本同意有效期至 **2027 年 11 月 30 日**。\n\n**注意：**信息披露后，联邦法律可能无法防止其被进一步使用或传播。\n\n今年为您报税的站点无需此同意；仅在您明年前往**其他**站点时有用。\n\n您有权获得本表签署后的副本。"
+              "en": "**This consent is optional. Declining will not affect the tax preparation service you receive.**\n\nIf you consent, TaxSlayer (the VITA/TCE software provider) may make your tax return information available to **any** VITA/TCE site using TaxSlayer that you visit next filing season, so your return can be pre-filled.\n\nInformation disclosed includes: name, address, date of birth, phone, SSN, filing status, occupation, employer, income, deductions, and credits, plus your dependents' names, SSNs, dates of birth, and relationship to you.\n\nThis consent is valid through **November 30, {taxYear+2}**.\n\n**Note:** Once disclosed, federal law may not protect your information from further use or distribution.\n\nConsent is not needed for the site preparing your return this year; it only helps if you visit a **different** site next year.\n\nYou have the right to receive a signed copy of this form.",
+              "zh": "**此同意书为自愿签署。不同意不会影响我们为您提供报税服务。**\n\n如您同意，TaxSlayer（VITA/TCE 报税软件提供商）可将您的报税信息提供给您明年前往的**任何**使用 TaxSlayer 的 VITA/TCE 报税点，用于自动预填。\n\n披露的信息包括：姓名、地址、出生日期、电话、社会安全号码、报税身份、职业、雇主、收入、扣除项和抵免项，以及受抚养人的姓名、社会安全号码、出生日期和与您的关系。\n\n本同意有效期至 **{taxYear+2} 年 11 月 30 日**。\n\n**注意：**信息披露后，联邦法律可能无法防止其被进一步使用或传播。\n\n今年为您报税的站点无需此同意；仅在您明年前往**其他**站点时有用。\n\n您有权获得本表签署后的副本。"
             },
             "senior": {
-              "en": "**This page is optional. You will still get tax help if you say No.**\n\nIf you say **Yes**: next year you can go to **any** free tax help site that uses TaxSlayer software, and your information from this year will already be filled in. This saves time.\n\nInformation that will be shared: your name, address, birthday, phone, Social Security number, filing status, job, employer, income, deductions, credits, and your dependents' names, SSNs, birthdays, and relationship to you.\n\nThis permission lasts until **November 30, 2027**.\n\n**Important:** Once shared, federal law may not protect this information from further use.\n\nYou do **not** need to say Yes for the site helping you this year. This only helps if you go to a **different** site next year.\n\nYou have the right to get a signed copy of this form.",
-              "zh": "**此页可选。即使您选\"不同意\"，我们也照样帮您报税。**\n\n如果您同意：明年您去**任何一个**使用 TaxSlayer 软件的免费报税点，今年的资料都会自动填好，可以节省时间。\n\n会共享的资料：您的姓名、地址、生日、电话、社安号码、报税身份、工作、工作单位、收入、减税和补助项目，以及您家属的姓名、社安号码、生日和与您的关系。\n\n这个同意有效期到 **2027 年 11 月 30 日**。\n\n**注意：**资料共享出去以后，联邦法律可能无法保护它不被再次使用。\n\n今年帮您报税的地方，**不需要**您同意这一页。只有明年您去**别的**报税点时，这一页才有用。\n\n您有权拿到一份签过名的表格副本。"
+              "en": "**This page is optional. You will still get tax help if you say No.**\n\nIf you say **Yes**: next year you can go to **any** free tax help site that uses TaxSlayer software, and your information from this year will already be filled in. This saves time.\n\nInformation that will be shared: your name, address, birthday, phone, Social Security number, filing status, job, employer, income, deductions, credits, and your dependents' names, SSNs, birthdays, and relationship to you.\n\nThis permission lasts until **November 30, {taxYear+2}**.\n\n**Important:** Once shared, federal law may not protect this information from further use.\n\nYou do **not** need to say Yes for the site helping you this year. This only helps if you go to a **different** site next year.\n\nYou have the right to get a signed copy of this form.",
+              "zh": "**此页可选。即使您选\"不同意\"，我们也照样帮您报税。**\n\n如果您同意：明年您去**任何一个**使用 TaxSlayer 软件的免费报税点，今年的资料都会自动填好，可以节省时间。\n\n会共享的资料：您的姓名、地址、生日、电话、社安号码、报税身份、工作、工作单位、收入、减税和补助项目，以及您家属的姓名、社安号码、生日和与您的关系。\n\n这个同意有效期到 **{taxYear+2} 年 11 月 30 日**。\n\n**注意：**资料共享出去以后，联邦法律可能无法保护它不被再次使用。\n\n今年帮您报税的地方，**不需要**您同意这一页。只有明年您去**别的**报税点时，这一页才有用。\n\n您有权拿到一份签过名的表格副本。"
             }
           },
           "questions": [
@@ -6203,12 +6241,16 @@ export default {
                       {
                         "field": "spouse_death_year",
                         "op": "gte",
-                        "value": 2025
+                        "value": {
+                          "taxYear": 0
+                        }
                       },
                       {
                         "field": "spouse_death_year",
                         "op": "lte",
-                        "value": 2025
+                        "value": {
+                          "taxYear": 0
+                        }
                       }
                     ]
                   ]
@@ -6553,12 +6595,16 @@ export default {
               {
                 "field": "spouse_death_year",
                 "op": "gte",
-                "value": 2025
+                "value": {
+                  "taxYear": 0
+                }
               },
               {
                 "field": "spouse_death_year",
                 "op": "lte",
-                "value": 2025
+                "value": {
+                  "taxYear": 0
+                }
               }
             ]
           ]
@@ -6630,12 +6676,16 @@ export default {
             {
               "field": "spouse_death_year",
               "op": "gte",
-              "value": 2023
+              "value": {
+                "taxYear": -2
+              }
             },
             {
               "field": "spouse_death_year",
               "op": "lte",
-              "value": 2025
+              "value": {
+                "taxYear": 0
+              }
             }
           ]
         ]
@@ -6661,12 +6711,16 @@ export default {
             {
               "field": "spouse_death_year",
               "op": "gte",
-              "value": 2025
+              "value": {
+                "taxYear": 0
+              }
             },
             {
               "field": "spouse_death_year",
               "op": "lte",
-              "value": 2025
+              "value": {
+                "taxYear": 0
+              }
             }
           ]
         ]

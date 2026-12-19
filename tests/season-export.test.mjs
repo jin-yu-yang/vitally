@@ -323,7 +323,7 @@ test("season export runs under its own season's tax year and restores the window
   }
 });
 
-test("season export uses its own season's tax year", { todo: "Task 4 puts {taxYear} in the catalogue's wording" }, () => {
+test("season export uses its own season's tax year", () => {
   useTaxYear(2025);
   try {
     const answers = { marital_status: "married" };

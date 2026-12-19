@@ -31,6 +31,11 @@ const member = (overrides = {}) => ({
 
 const both = (field, value, ok) => ({ field, value, js: ok, sql: ok });
 
+// The tax year the rows assume: spouse_death_year runs from 1900 to the tax
+// year ({taxYear} in the catalogue). The browser checks them at the default
+// year; the server is passed this year.
+export const VALUE_CASES_TAX_YEAR = 2025;
+
 export const INTAKE_VALUE_CASES = [
   // text, signature, longtext
   both("tp_first_name", "Mei", true),
@@ -92,7 +97,7 @@ export const INTAKE_VALUE_CASES = [
   both("tp_dob", "0050-01-01", false),
   both("tp_dob", "1980-1-2", false),
 
-  // year
+  // year (tax year VALUE_CASES_TAX_YEAR)
   both("spouse_death_year", "2020", true),
   both("spouse_death_year", "20201", false),
   both("spouse_death_year", "1899", false),

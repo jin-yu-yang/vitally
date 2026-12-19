@@ -9,9 +9,9 @@ import {
   resolveCatalogue, catalogueFor, useTaxYear, withTaxYear, activeTaxYear, CATALOGUE_SOURCE,
 } from "../src/intake-catalogue.mjs";
 import { defaultTaxYear } from "../src/tax-year.mjs";
-import { sourceText } from "../src/language.mjs";
+import { fill, sourceText } from "../src/language.mjs";
 import { makeSampleAnswers } from "../src/sample-data.mjs";
-import { INTAKE_VALUE_CASES } from "./support/intake-value-cases.mjs";
+import { INTAKE_VALUE_CASES, VALUE_CASES_TAX_YEAR } from "./support/intake-value-cases.mjs";
 import { setHantMap } from "../src/hant.mjs";
 import HANT_MAP from "../src/zh-hant.mjs";
 
@@ -216,11 +216,13 @@ test("canSeeContact: office staff always, a volunteer only on their own case (D5
 });
 
 test("the value-check contract table: checkValue gives each row's js result (spec §6)", () => {
-  for (const row of INTAKE_VALUE_CASES) {
-    const question = q(row.field);
-    assert.ok(question, `unknown catalogue id ${row.field}`);
-    assert.equal(checkValue(question, row.value) === null, row.js, `${row.field} ${JSON.stringify(row.value).slice(0, 60)}`);
-  }
+  withTaxYear(VALUE_CASES_TAX_YEAR, () => {
+    for (const row of INTAKE_VALUE_CASES) {
+      const question = q(row.field);
+      assert.ok(question, `unknown catalogue id ${row.field}`);
+      assert.equal(checkValue(question, row.value) === null, row.js, `${row.field} ${JSON.stringify(row.value).slice(0, 60)}`);
+    }
+  });
   const marked = INTAKE_VALUE_CASES.filter((row) => row.js !== row.sql);
   assert.deepEqual(marked.map((row) => [row.field, row.value]), [["email", "mei lin@example.com"], ["email", "a b@c"]]);
   const types = new Set(INTAKE_VALUE_CASES.map((row) => q(row.field).type));
@@ -332,9 +334,12 @@ test("wording in the screen language: zh-Hans is the catalogue's zh, zh-Hant the
         const w = question.wording[variant] ?? question.wording.general;
         assert.equal(wording(question, { variant }), w.en, question.id);
         assert.equal(wording(question, { variant, lang: "en" }), w.en, question.id);
-        assert.equal(wording(question, { variant, lang: "zh-Hans" }), w.zh, question.id);
-        assert.equal(wording(question, { variant, lang: "zh-Hant" }), HANT_MAP[w.zh], question.id);
-        assert.notEqual(HANT_MAP[w.zh], undefined, question.id);
+        // A zh naming the tax year is { template, params }: the map is keyed by the template.
+        const source = typeof w.zh === "string" ? w.zh : w.zh.template;
+        const filled = (text) => (typeof w.zh === "string" ? text : fill(text, w.zh.params));
+        assert.equal(wording(question, { variant, lang: "zh-Hans" }), filled(source), question.id);
+        assert.equal(wording(question, { variant, lang: "zh-Hant" }), filled(HANT_MAP[source]), question.id);
+        assert.notEqual(HANT_MAP[source], undefined, question.id);
       }
     assert.equal(wording(q("tp_first_name"), { lang: "fr" }), q("tp_first_name").wording.general.en);
   } finally {
@@ -624,7 +629,9 @@ test("resolveCatalogue returns plain numbers and strings unchanged, deep-frozen"
 test("catalogueFor is memoised per year; the default year is today's catalogue", () => {
   assert.equal(catalogueFor(2026), catalogueFor(2026));
   assert.notEqual(catalogueFor(2026), catalogueFor(2025));
-  assert.deepEqual(catalogueFor(defaultTaxYear), { ...CATALOGUE_SOURCE });
+  assert.equal(defaultTaxYear, 2025);
+  assert.deepEqual(catalogueFor(defaultTaxYear), resolveCatalogue(CATALOGUE_SOURCE, defaultTaxYear));
+  assert.notDeepEqual(catalogueFor(defaultTaxYear), { ...CATALOGUE_SOURCE }, "the source holds placeholders");
 });
 
 test("withTaxYear switches for fn and restores the year afterwards, also when fn throws", () => {
@@ -646,4 +653,48 @@ test("useTaxYear(null) gives the default year", () => {
   assert.equal(activeTaxYear(), 2025);
   assert.equal(activeTaxYear(), defaultTaxYear);
   assert.equal(CATALOGUE, catalogueFor(defaultTaxYear));
+});
+
+// A 2027 draft: tax year 2026 (make-tax-year-follow-season, spec scenarios).
+test("tax year 2026: the married wages lead names 2026", () => {
+  withTaxYear(2026, () => {
+    const wages = findSubstep("income.wages");
+    assert.equal(leadOf(wages, { answers: { marital_status: "married" } }), "Did you or your spouse receive any of these in 2026?");
+    assert.equal(leadOf(wages, { answers: { marital_status: "never_married" } }), "Did you receive any of these in 2026?");
+    assert.equal(leadOf(wages, { lang: "zh-Hans", answers: { marital_status: "married" } }), "2026 年，您或配偶是否有以下收入？");
+  });
+});
+
+test("tax year 2026: the death year runs from 1900 to 2026", () => {
+  withTaxYear(2026, () => {
+    assert.equal(checkValue(q("spouse_death_year"), "2026"), null);
+    assert.equal(checkValue(q("spouse_death_year"), "2027"), "Enter a year from 1900 to 2026.");
+  });
+  assert.equal(checkValue(q("spouse_death_year"), "2026"), "Enter a year from 1900 to 2025.", "tax year 2025 is unchanged");
+});
+
+test("tax year 2026: the spouse rules move with it", () => {
+  withTaxYear(2026, () => {
+    const died2024 = { marital_status: "widowed", spouse_death_year: "2024" };
+    assert.equal(spouseOnReturn(died2024), true);
+    assert.equal(spouseShown(died2024), false);
+    assert.ok(missingToSubmit(2, died2024).includes("sp_last_name"));
+    const died2023 = { marital_status: "widowed", spouse_death_year: "2023" };
+    assert.equal(spouseOnReturn(died2023), false);
+    assert.ok(!missingToSubmit(2, died2023).includes("sp_last_name"));
+    assert.equal(spouseShown({ marital_status: "widowed", spouse_death_year: "2026" }), true);
+  });
+  assert.equal(spouseOnReturn({ marital_status: "widowed", spouse_death_year: "2023" }), true, "tax year 2025 is unchanged");
+});
+
+test("tax year 2026: the Form 15080 consent runs to November 30, 2028", () => {
+  withTaxYear(2026, () => {
+    const section = stepsFor(2).flatMap((s) => s.sections).find((x) => /November 30/.test(x.intro?.general?.en ?? ""));
+    assert.ok(section, "the 15080 section");
+    for (const variant of ["general", "senior"]) {
+      assert.match(introOf(section, { variant }), /November 30, 2028/);
+      assert.doesNotMatch(introOf(section, { variant }), /2027/);
+      assert.match(introOf(section, { variant, lang: "zh-Hans" }), /2028 年 11 月 30 日/);
+    }
+  });
 });

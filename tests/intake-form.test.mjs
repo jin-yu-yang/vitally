@@ -2,6 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import {
   CATALOGUE, stepsFor, findQuestion, wording, checkValue, substepsFor, substepQuestions, isMemberId, isVisible, isAnswered, missingToSubmit,
+  withTaxYear,
 } from "../src/intake-catalogue.mjs";
 import { cardsFor } from "../src/document-cards.mjs";
 import { esc } from "../src/ui.mjs";
@@ -14,6 +15,7 @@ import {
 } from "../src/intake-form.mjs";
 import { setHantMap } from "../src/hant.mjs";
 import HANT_MAP from "../src/zh-hant.mjs";
+import { fill } from "../src/language.mjs";
 import { INTAKE_VALUE_CASES } from "./support/intake-value-cases.mjs";
 import { readFileSync } from "node:fs";
 
@@ -815,7 +817,14 @@ test("formatAnswer", () => {
 
 const LANGUAGES = ["en", "zh-Hans", "zh-Hant"];
 const HAN = /\p{Script=Han}/u;
-const inLang = (pair, lang) => (lang === "en" ? pair.en : lang === "zh-Hans" ? pair.zh : HANT_MAP[pair.zh]);
+// A zh that names the tax year is { template, params }: the map is keyed by the
+// template, and the year is filled in after the conversion.
+const inLang = (pair, lang) => {
+  if (lang === "en") return pair.en;
+  const { zh } = pair;
+  if (zh && typeof zh === "object") return fill((lang === "zh-Hans" ? zh.template : HANT_MAP[zh.template]) ?? "", zh.params);
+  return lang === "zh-Hans" ? zh : HANT_MAP[zh];
+};
 const withHant = (fn) => {
   setHantMap(HANT_MAP);
   try {
@@ -1137,4 +1146,17 @@ test("issue 147: no autocomplete for anyone else's fields, a signature, or the o
   // Household members (a group) get none.
   assert.equal(q("hh").type, "group");
   assert.doesNotMatch(renderQuestion(q("hh"), [{ first_name: "", last_name: "" }], { scope: "client" }), /autocomplete=/);
+});
+
+test("tax year 2026: the marital sub-step's death year reads 1900 to 2026 (make-tax-year-follow-season)", () => {
+  withTaxYear(2026, () => {
+    const answers = { marital_status: "widowed", spouse_death_year: "2027" };
+    assert.ok(visibleIds("about.marital", answers).has("spouse_death_year"));
+    const html = renderQuestion(findQuestion(2, "spouse_death_year"), "2027", { answers, revealed: new Set(["spouse_death_year"]) });
+    assert.match(html, /1900 to 2026/);
+    assert.doesNotMatch(html, /2025/);
+    const zh = renderQuestion(findQuestion(2, "spouse_death_year"), "2027", { answers, lang: "zh-Hans", revealed: new Set(["spouse_death_year"]) });
+    assert.match(zh, /1900 至 2026/);
+    assert.equal(renderQuestion(findQuestion(2, "spouse_death_year"), "2026", { answers, revealed: new Set(["spouse_death_year"]) }).includes("Enter a year"), false);
+  });
 });

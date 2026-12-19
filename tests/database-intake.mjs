@@ -6,9 +6,11 @@ import {
   rejected,
   PREPARER,
 } from "./support/database-fixture.mjs";
-import { INTAKE_VALUE_CASES } from "./support/intake-value-cases.mjs";
-import CATALOGUE from "../src/intake-catalogue-data.mjs";
+import { INTAKE_VALUE_CASES, VALUE_CASES_TAX_YEAR } from "./support/intake-value-cases.mjs";
+import { completeAnswers, member } from "./support/complete-answers.mjs";
+import CATALOGUE_SOURCE from "../src/intake-catalogue-data.mjs";
 import {
+  catalogueFor,
   checkValue,
   isAnswered,
   isVisible,
@@ -19,75 +21,20 @@ import {
 // Part 4a, Task 3 (docs/superpowers/specs/2026-09-29-intake-catalogue-design.md §3):
 // versions, the field table, version-2 SAVE_ANSWERS / SUBMIT, and case_contacts.
 
-const TOP = CATALOGUE.steps.flatMap((step) =>
-  step.sections.flatMap((section) =>
-    section.questions.map((question) => ({ ...question, step: step.n })),
-  ),
-);
+// The catalogue at the fresh workspaces' tax year, 2025 (season 2026, 068 D8),
+// for the browser-side helpers; the field table holds the raw catalogue, with
+// {taxYear: n} offsets (make-tax-year-follow-season).
+const CATALOGUE = catalogueFor(VALUE_CASES_TAX_YEAR);
+const topOf = (catalogue) =>
+  catalogue.steps.flatMap((step) =>
+    step.sections.flatMap((section) =>
+      section.questions.map((question) => ({ ...question, step: step.n })),
+    ),
+  );
+const TOP = topOf(CATALOGUE);
 const byId = new Map(TOP.map((question) => [question.id, question]));
-const HH = byId.get("hh");
 
-// A valid value for one question, preferring answers that reveal little.
-function sampleValue(question) {
-  switch (question.type) {
-    case "text":
-    case "signature":
-    case "longtext":
-      return "Sample";
-    case "email":
-      return "sample@example.test";
-    case "phone":
-      return "2155550100";
-    case "zip":
-      return "19107";
-    case "date":
-      return "1980-01-02";
-    case "year":
-      return "2025";
-    case "number":
-      return String(question.min ?? 1);
-    case "yesno":
-      return "no";
-    case "id":
-      return crypto.randomUUID().replaceAll("-", "");
-    case "who":
-      return ["none"];
-    case "multi":
-      return [question.options[0].value];
-    case "choice":
-      return question.options[0].value;
-    default:
-      throw new Error(`no sample for ${question.type}`);
-  }
-}
-const member = (overrides = {}) => ({
-  ...Object.fromEntries(HH.fields.map((field) => [field.id, sampleValue(field)])),
-  ...overrides,
-});
-// Fills every required, visible question until the browser's own
-// missingToSubmit is empty: never married, no household, self-employed.
-// `complete: false` keeps deliberately incomplete members as they are.
-function completeAnswers(base = {}, { complete = true } = {}) {
-  const answers = {
-    marital_status: "never_married",
-    has_household_members: "no",
-    inc_self_employed: "yes",
-    ...base,
-  };
-  for (let pass = 0; pass < 10; pass++) {
-    let added = false;
-    for (const question of TOP) {
-      if (question.id in answers || !question.required) continue;
-      if (!isVisible(question, answers)) continue;
-      answers[question.id] =
-        question.type === "group" ? [member()] : sampleValue(question);
-      added = true;
-    }
-    if (!added) break;
-  }
-  if (complete) assert.deepEqual(missingToSubmit(2, answers, {}), []);
-  return answers;
-}
+// sampleValue, member and completeAnswers: tests/support/complete-answers.mjs.
 
 const caseRow = async (f, caseId) =>
   (await f.sql("select * from public.cases where id=$1", [caseId])).rows[0];
@@ -464,7 +411,10 @@ test("version-2 intake: versions, answers, submit and contacts", async (t) => {
 
     await t.test("the field table matches the catalogue", async () => {
       const expected = [];
-      for (const question of TOP) {
+      // A bound is a number, or {taxYear: n} stored as its offset.
+      const fixed = (bound) => (typeof bound === "number" ? bound : null);
+      const offset = (bound) => bound?.taxYear ?? null;
+      for (const question of topOf(CATALOGUE_SOURCE)) {
         expected.push({
           field_id: question.id,
           type: question.type,
@@ -473,8 +423,10 @@ test("version-2 intake: versions, answers, submit and contacts", async (t) => {
           show_if: question.showIf ?? [],
           step: question.step,
           group_id: null,
-          min_value: question.min ?? null,
-          max_value: question.max ?? null,
+          min_value: fixed(question.min),
+          max_value: fixed(question.max),
+          min_tax_year_offset: offset(question.min),
+          max_tax_year_offset: offset(question.max),
           sensitive: question.type === "phone",
         });
         for (const field of question.fields ?? [])
@@ -486,14 +438,16 @@ test("version-2 intake: versions, answers, submit and contacts", async (t) => {
             show_if: field.showIf ?? [],
             step: question.step,
             group_id: question.id,
-            min_value: field.min ?? null,
-            max_value: field.max ?? null,
+            min_value: fixed(field.min),
+            max_value: fixed(field.max),
+            min_tax_year_offset: offset(field.min),
+            max_tax_year_offset: offset(field.max),
             sensitive: field.type === "phone",
           });
       }
       const actual = (
         await f.sql(
-          `select field_id,type,options,required_to_submit,show_if,step,group_id,min_value,max_value,sensitive
+          `select field_id,type,options,required_to_submit,show_if,step,group_id,min_value,max_value,min_tax_year_offset,max_tax_year_offset,sensitive
              from vitally_private.intake_fields where version=2 order by field_id`,
         )
       ).rows;
@@ -523,8 +477,8 @@ test("version-2 intake: versions, answers, submit and contacts", async (t) => {
       for (const row of INTAKE_VALUE_CASES) {
         const found = (
           await f.sql(
-            "select vitally_private.check_intake_value(f, $2::jsonb, 2025) as ok from vitally_private.intake_fields f where version=2 and group_id is null and field_id=$1",
-            [row.field, JSON.stringify(row.value)],
+            "select vitally_private.check_intake_value(f, $2::jsonb, $3::int) as ok from vitally_private.intake_fields f where version=2 and group_id is null and field_id=$1",
+            [row.field, JSON.stringify(row.value), VALUE_CASES_TAX_YEAR],
           )
         ).rows;
         assert.equal(found.length, 1, `one top-level field ${row.field}`);

@@ -12,9 +12,11 @@ import {
   nextCatalogueMigration,
   readMigrationEntries,
   RULES,
-  TAX_YEAR,
 } from "../tools/build-intake-catalogue.mjs";
 import COMMITTED from "../src/intake-catalogue-data.mjs";
+import { catalogueFor } from "../src/intake-catalogue.mjs";
+import { fill } from "../src/language.mjs";
+import TY2025_FIXTURE from "./fixtures/intake-catalogue-ty2025.json" with { type: "json" };
 
 // ---------------------------------------------------------------------------
 // Fixture drafts: one question per type, a group, every condition form, a
@@ -196,6 +198,18 @@ const allQuestions = (catalogue) =>
   );
 
 const both = (en, zh) => ({ general: { en, zh }, senior: { en, zh } });
+
+// The catalogue with every { template, params } zh filled, as text.
+const flatten = (value) => {
+  if (Array.isArray(value)) return value.map(flatten);
+  if (value && typeof value === "object") {
+    if (typeof value.template === "string" && value.params) return fill(value.template, value.params);
+    return Object.fromEntries(Object.entries(value).map(([k, v]) => [k, flatten(v)]));
+  }
+  return value;
+};
+// The committed catalogue at the default tax year, 2025, as text.
+const TY2025 = () => flatten(catalogueFor(2025));
 
 // The fixture's Q1.1 names a spouse so it may take a "Not married" line.
 const SPOUSE_NAME = ["**Q1.1** Name / 名字", "**Q1.1** Your or your spouse's name / 您或配偶的名字"];
@@ -583,6 +597,7 @@ test("the real catalogue has the ten steps of the redesign", () => {
 });
 
 test("the real sub-steps carry their kind, cards and lead lines", () => {
+  const COMMITTED = TY2025();
   const subs = COMMITTED.steps.flatMap((s) => s.substeps);
   assert.equal(subs.length, 34);
   const kinds = (id) => subs.find((x) => x.id === id).kind;
@@ -609,6 +624,7 @@ test("the real sub-steps carry their kind, cards and lead lines", () => {
 });
 
 test("the real catalogue's unmarried wording, leads and intro", () => {
+  const COMMITTED = TY2025();
   const questions = allQuestions(COMMITTED);
   const unmarried = (id) => findQuestion(COMMITTED, id).wordingUnmarried;
   assert.deepEqual(questions.filter((q) => q.wordingUnmarried).map((q) => q.id).sort(), [
@@ -879,9 +895,9 @@ test("012 exists, the newest catalogue migration carries the current hash, and n
 });
 
 test("catalogueHash is the SHA-256 of the key-sorted, unspaced JSON of the loader version and catalogue", () => {
-  assert.equal(LOADER_VERSION, 2);
+  assert.equal(LOADER_VERSION, 3);
   const expected = createHash("sha256")
-    .update('{"catalogue":{"a":[{"x":1,"y":2}],"b":1},"loaderVersion":2}')
+    .update('{"catalogue":{"a":[{"x":1,"y":2}],"b":1},"loaderVersion":3}')
     .digest("hex");
   assert.equal(catalogueHash({ b: 1, a: [{ y: 2, x: 1 }] }), expected);
 });
@@ -927,16 +943,15 @@ test("nextCatalogueMigration names, skips and round-trips catalogue migrations",
   assert.deepEqual(JSON.parse(literal[1].replaceAll("''", "'")), catalogue);
 });
 
-test("the spouse rules, exactly (add-widowed-spouse-rules)", () => {
+test("RULES are offsets from the tax year (make-tax-year-follow-season)", () => {
   const married = { field: "marital_status", op: "eq", value: "married" };
-  const widowedFrom = (year) => [
+  const widowedFrom = (offset) => [
     { field: "marital_status", op: "eq", value: "widowed" },
-    { field: "spouse_death_year", op: "gte", value: year },
-    { field: "spouse_death_year", op: "lte", value: 2025 },
+    { field: "spouse_death_year", op: "gte", value: { taxYear: offset } },
+    { field: "spouse_death_year", op: "lte", value: { taxYear: 0 } },
   ];
-  assert.equal(TAX_YEAR, 2025);
-  assert.deepEqual(RULES.spouse_on_return, [{ op: "any", groups: [[married], widowedFrom(2023)] }]);
-  assert.deepEqual(RULES.joint_possible, [{ op: "any", groups: [[married], widowedFrom(2025)] }]);
+  assert.deepEqual(RULES.spouse_on_return, [{ op: "any", groups: [[married], widowedFrom(-2)] }]);
+  assert.deepEqual(RULES.joint_possible, [{ op: "any", groups: [[married], widowedFrom(0)] }]);
 });
 
 test("a 'rule' clause expands to the named rule, and AND joins it with other clauses (add-widowed-spouse-rules)", () => {
@@ -951,15 +966,19 @@ test("a 'rule' clause expands to the named rule, and AND joins it with other cla
   assert.throws(() => parseDraft(unknown, { role: "standard" }), /unreadable condition/);
 });
 
-test("a Year can carry a range, and spouse_death_year's must end at the tax year (add-widowed-spouse-rules)", () => {
+test("Year 1900–{taxYear} parses to min 1900, max {taxYear:0}, and spouse_death_year's range must end at {taxYear:0}", () => {
   const year = parseDraft(STANDARD_TEXT, { role: "standard" }).sections.flatMap((s) => s.questions).find((q) => q.id === "spouse_death_year");
-  assert.deepEqual([year.type, year.min, year.max], ["year", 1900, 2025]);
-  const range = "`spouse_death_year` · Year 1900–2025 · Required";
+  assert.deepEqual([year.type, year.min, year.max], ["year", 1900, { taxYear: 0 }]);
+  const range = "`spouse_death_year` · Year 1900–{taxYear} · Required";
   assert.ok(STANDARD_TEXT.includes(range) && SENIOR_TEXT.includes(range));
-  const backwards = (text) => text.replace(range, "`spouse_death_year` · Year 2025–1900 · Required");
+  const backwards = (text) => text.replace(range, "`spouse_death_year` · Year 2100–1900 · Required");
   assert.throws(() => parseDraft(backwards(STANDARD_TEXT), { role: "standard" }), /low to high/);
-  const early = (text) => text.replace(range, "`spouse_death_year` · Year 1900–2024 · Required");
-  assert.throws(() => buildCatalogue(early(STANDARD_TEXT), early(SENIOR_TEXT)), /tax year 2025/);
+  const offset = (text) => text.replace(range, "`spouse_death_year` · Year 1900–{taxYear+3} · Required");
+  assert.deepEqual(parseDraft(offset(STANDARD_TEXT), { role: "standard" }).sections.flatMap((s) => s.questions).find((q) => q.id === "spouse_death_year").max, { taxYear: 3 });
+  const early = (text) => text.replace(range, "`spouse_death_year` · Year 1900–{taxYear-1} · Required");
+  assert.throws(() => buildCatalogue(early(STANDARD_TEXT), early(SENIOR_TEXT)), /must end at \{taxYear\}/);
+  const fixed = (text) => text.replace(range, "`spouse_death_year` · Year 1900–2025 · Required");
+  assert.throws(() => buildCatalogue(fixed(STANDARD_TEXT), fixed(SENIOR_TEXT)), /must end at \{taxYear\}/);
 });
 
 test("the real catalogue's spouse questions follow the two rules (add-widowed-spouse-rules)", () => {
@@ -977,7 +996,7 @@ test("the real catalogue's spouse questions follow the two rules (add-widowed-sp
     senior: { en: "Your late spouse", zh: "已故配偶" },
   });
   const year = findQuestion(COMMITTED, "spouse_death_year");
-  assert.deepEqual([year.min, year.max], [1900, TAX_YEAR]);
+  assert.deepEqual([year.min, year.max], [1900, { taxYear: 0 }]);
 });
 
 test("Form 14446: the consent in 'Before you start' and the signatures in 'About you' (add-form-14446-consent)", () => {
@@ -1005,4 +1024,64 @@ test("Form 14446: the consent in 'Before you start' and the signatures in 'About
   assert.ok(section16.introUnmarried?.general?.en, "Section 16 has a not-married intro");
   assert.doesNotMatch(section16.introUnmarried.general.en, /spouse/i);
   assert.ok(section16.introUnmarried.senior?.zh, "and the senior draft has one too");
+});
+
+// ---------------------------------------------------------------------------
+// Tax-year placeholders (make-tax-year-follow-season, design D2).
+
+test("a fixed year in loaded text fails the build, naming the line", () => {
+  const cases = [
+    ["**Q0.2** Toppings / 配料", "**Q0.2** Toppings in 2026 / 配料"],
+    ["> Tip (show if `colour = red`): Red is warm. / 红色是暖色。", "> Tip (show if `colour = red`): Red is warm. / 2026 年红色是暖色。"],
+    ["Questions? Ask us. / 有问题？请问我们。", "Questions in 2026? Ask us. / 有问题？请问我们。"],
+    ["- `ham` Ham / 火腿", "- `ham` Ham 2030 / 火腿"],
+  ];
+  for (const [from, to] of cases) {
+    assert.ok(STANDARD.includes(from), from);
+    const text = STANDARD.replace(from, to);
+    assert.throws(() => parseDraft(text, { role: "standard" }), (error) => {
+      assert.match(error.message, new RegExp(`^intake-questions\\.md:${lineOf(text, to)}: .*fixed year`));
+      return true;
+    }, to);
+  }
+  // A developer note isn't loaded, so it may name a year.
+  const note = STANDARD.replace("> Note for developers: ignored.", "> Note for developers: ignored in 2026.");
+  assert.doesNotThrow(() => parseDraft(note, { role: "standard" }));
+  // The placeholders themselves are accepted.
+  const ok = STANDARD.replace("**Q0.2** Toppings / 配料", "**Q0.2** Toppings in {taxYear}, {taxYear-1} or {taxYear+2} / {taxYear} 年配料");
+  const parsed = parseDraft(ok, { role: "standard" }).sections.flatMap((s) => s.questions).find((q) => q.id === "toppings");
+  assert.deepEqual(parsed.wording, { en: "Toppings in {taxYear}, {taxYear-1} or {taxYear+2}", zh: "{taxYear} 年配料" });
+});
+
+test("an unknown placeholder fails the build, naming the line", () => {
+  for (const bad of ["{taxyear}", "{year}", "{taxYear+}", "{ taxYear }", "{taxYear*2}"]) {
+    const to = `**Q0.2** Toppings in ${bad} / 配料`;
+    const text = STANDARD.replace("**Q0.2** Toppings / 配料", to);
+    assert.throws(() => parseDraft(text, { role: "standard" }), (error) => {
+      assert.match(error.message, new RegExp(`^intake-questions\\.md:${lineOf(text, to)}: .*placeholder`));
+      return true;
+    }, bad);
+  }
+});
+
+test("catalogueFor(2025) equals the TY 2025 fixture, text for text", () => {
+  assert.deepEqual(flatten(catalogueFor(2025)), TY2025_FIXTURE);
+});
+
+test("catalogueFor(2026) names 2026 where the fixture names 2025", () => {
+  const moved = JSON.parse(
+    JSON.stringify(TY2025_FIXTURE).replaceAll("2025", "2026").replaceAll("2027", "2028").replaceAll("2023", "2024"),
+  );
+  assert.deepEqual(flatten(catalogueFor(2026)), moved);
+});
+
+test("the raw catalogue holds no fixed year in its text", () => {
+  const texts = [];
+  const walk = (value, key) => {
+    if (typeof value === "string" && (key === "en" || key === "zh")) texts.push(value);
+    else if (value && typeof value === "object") for (const [k, v] of Object.entries(value)) walk(v, k);
+  };
+  walk(COMMITTED, null);
+  assert.ok(texts.some((t) => t.includes("{taxYear}")));
+  assert.deepEqual(texts.filter((t) => /\b20\d\d\b/.test(t)), []);
 });

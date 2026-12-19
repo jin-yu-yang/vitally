@@ -47,21 +47,22 @@ const TYPES = {
 
 // The spouse rules (change add-widowed-spouse-rules, design D2), written once.
 // A draft names one with the show-if clause rule `spouse_on_return`. IRS
-// Publication 501 (2025): a survivor is considered married for the year the
-// spouse died (a joint return is possible), and may be a qualifying surviving
-// spouse for the two years after. Each group stops at the tax year, so a
-// mistyped later year switches neither rule on.
-export const TAX_YEAR = 2025;
+// Publication 501: a survivor is considered married for the year the spouse
+// died (a joint return is possible), and may be a qualifying surviving spouse
+// for the two years after. Each group stops at the tax year, so a mistyped
+// later year switches neither rule on. The years are offsets from the case's
+// tax year, `{ taxYear: n }` (make-tax-year-follow-season, design D2).
 const MARRIED = { field: "marital_status", op: "eq", value: "married" };
 const WIDOWED = { field: "marital_status", op: "eq", value: "widowed" };
-const diedFrom = (year) => [
+const TAX_YEAR_ITSELF = Object.freeze({ taxYear: 0 });
+const diedFrom = (from) => [
   WIDOWED,
-  { field: "spouse_death_year", op: "gte", value: year },
-  { field: "spouse_death_year", op: "lte", value: TAX_YEAR },
+  { field: "spouse_death_year", op: "gte", value: from },
+  { field: "spouse_death_year", op: "lte", value: { ...TAX_YEAR_ITSELF } },
 ];
 export const RULES = Object.freeze({
-  spouse_on_return: [{ op: "any", groups: [[MARRIED], diedFrom(2023)] }],
-  joint_possible: [{ op: "any", groups: [[MARRIED], diedFrom(TAX_YEAR)] }],
+  spouse_on_return: [{ op: "any", groups: [[MARRIED], diedFrom({ taxYear: -2 })] }],
+  joint_possible: [{ op: "any", groups: [[MARRIED], diedFrom({ taxYear: 0 })] }],
 });
 
 // Fixed value sets of the types that carry no option lines.
@@ -97,16 +98,16 @@ const documents = (id, title, cards) => ({ id, kind: "documents", title: both(..
 const review = (id, title) => ({ id, kind: "review", title: both(...title), questions: [] });
 
 const RECEIVED = leads(
-  "Did you or your spouse receive any of these in 2025?", "2025 年，您或配偶是否有以下收入？", "2025 年，您或您爱人是否有以下收入？",
-  "Did you receive any of these in 2025?", "2025 年，您是否有以下收入？",
+  "Did you or your spouse receive any of these in {taxYear}?", "{taxYear} 年，您或配偶是否有以下收入？", "{taxYear} 年，您或您爱人是否有以下收入？",
+  "Did you receive any of these in {taxYear}?", "{taxYear} 年，您是否有以下收入？",
 );
 const PAID = leads(
-  "Did you or your spouse pay for any of these in 2025?", "2025 年，您或配偶是否支付过以下费用？", "2025 年，您或您爱人是否支付过以下费用？",
-  "Did you pay for any of these in 2025?", "2025 年，您是否支付过以下费用？",
+  "Did you or your spouse pay for any of these in {taxYear}?", "{taxYear} 年，您或配偶是否支付过以下费用？", "{taxYear} 年，您或您爱人是否支付过以下费用？",
+  "Did you pay for any of these in {taxYear}?", "{taxYear} 年，您是否支付过以下费用？",
 );
 const HAPPENED = leads(
-  "Did any of these happen to you or your spouse in 2025?", "2025 年，您或配偶是否发生过以下事项？", "2025 年，您或您爱人是否发生过以下事项？",
-  "Did any of these happen to you in 2025?", "2025 年，您是否发生过以下事项？",
+  "Did any of these happen to you or your spouse in {taxYear}?", "{taxYear} 年，您或配偶是否发生过以下事项？", "{taxYear} 年，您或您爱人是否发生过以下事项？",
+  "Did any of these happen to you in {taxYear}?", "{taxYear} 年，您是否发生过以下事项？",
 );
 
 export const STEPS = [
@@ -151,7 +152,7 @@ export const STEPS = [
       ),
       questions(
         "about.situation",
-        ["Your 2025 situation", "2025 年基本情况"],
+        ["Your {taxYear} situation", "{taxYear} 年基本情况"],
         "multi_state claimed_by_other us_citizen on_visa fulltime_student legally_blind disabled ippin digital_assets",
       ),
       questions("about.irs", ["IRS letters and election fund", "国税局信件与选举基金"], "irs_language_pref irs_language pecf"),
@@ -208,7 +209,7 @@ export const STEPS = [
       ),
       questions(
         "expenses.events",
-        ["Things that happened in 2025", "2025 年发生的事项"],
+        ["Things that happened in {taxYear}", "{taxYear} 年发生的事项"],
         "evt_education evt_sold_home evt_hsa evt_marketplace evt_energy evt_other evt_other_desc evt_debt_canceled evt_disaster evt_credit_disallowed evt_irs_letter evt_estimated_payments evt_brought_prior_return",
         HAPPENED,
       ),
@@ -354,6 +355,22 @@ const VALUE = "[a-z0-9_]+";
 // ---------------------------------------------------------------------------
 // Parsing one draft.
 
+// Loaded text names the tax year only as {taxYear}, {taxYear-n} or
+// {taxYear+n}, filled in for each case (make-tax-year-follow-season, D2).
+const TAX_YEAR_PLACEHOLDER = /^\{taxYear(?:[+-]\d+)?\}$/;
+const FIXED_YEAR = /\b20\d\d\b/;
+// "{taxYear}" → { taxYear: 0 }, "{taxYear-2}" → { taxYear: -2 }.
+const yearOffset = (placeholder) => ({ taxYear: Number(placeholder.slice(8, -1) || 0) });
+// Why a loaded line can't be loaded, or null.
+function loadedTextProblem(text) {
+  for (const [braces] of text.matchAll(/\{[^}]*\}?/g))
+    if (!TAX_YEAR_PLACEHOLDER.test(braces))
+      return `unknown placeholder '${braces}'; a year is {taxYear}, {taxYear-n} or {taxYear+n}`;
+  const year = text.replace(/\{[^}]*\}/g, "").match(FIXED_YEAR);
+  if (year) return `fixed year ${year[0]} in loaded text; write {taxYear} (or {taxYear±n}) instead`;
+  return null;
+}
+
 // "English / 中文": split at the last " / " before the first Chinese character,
 // so English that itself contains " / " ("Son / Daughter / 子女") stays whole.
 function splitWording(text) {
@@ -452,6 +469,8 @@ export function parseDraft(markdownText, { role = "standard", file = FILES[role]
         mode = /^## Design Conventions\b/.test(line) ? "conventions" : "skip";
         continue;
       }
+      const titleProblem = loadedTextProblem(m[2]);
+      if (titleProblem) fail(lineNo, titleProblem);
       const title = splitWording(m[2]);
       if (!title) fail(lineNo, "a section title must be 'English / 中文'");
       section = { n: Number(m[1]), title, questions: [] };
@@ -464,6 +483,10 @@ export function parseDraft(markdownText, { role = "standard", file = FILES[role]
       continue;
     }
     if (mode === "skip") continue;
+    if (!/^> Note for developers:/.test(line)) {
+      const problem = loadedTextProblem(line);
+      if (problem) fail(lineNo, problem);
+    }
     if (mode === "conventions") {
       // The labels of the fixed option sets: "`me` (Me / 本人)", "`not_sure` (I'm not sure / 不确定)".
       for (const cm of line.matchAll(new RegExp(`\`(${VALUE})\` \\(([^)]*)\\)`, "g"))) {
@@ -527,12 +550,14 @@ export function parseDraft(markdownText, { role = "standard", file = FILES[role]
       let typeName = parts[1];
       let min;
       let max;
-      const range = typeName.match(/^(Number|Year) (\d+)[–-](\d+)$/);
+      // A bound is a number, or {taxYear} / {taxYear±n} kept as { taxYear: n }.
+      const range = typeName.match(/^(Number|Year) (\d+)[–-](\d+|\{taxYear(?:[+-]\d+)?\})$/);
       if (range) {
         typeName = range[1];
         min = Number(range[2]);
-        max = Number(range[3]);
-        if (min > max) fail(idLineNo, `a ${range[1].toLowerCase()} range must run low to high`);
+        max = /^\d+$/.test(range[3]) ? Number(range[3]) : yearOffset(range[3]);
+        if (typeof max === "number" && min > max)
+          fail(idLineNo, `a ${range[1].toLowerCase()} range must run low to high`);
       }
       const type = TYPES[typeName];
       if (!type) fail(idLineNo, `unknown type '${parts[1]}'`);
@@ -654,6 +679,10 @@ export function parseDraft(markdownText, { role = "standard", file = FILES[role]
     if (c.op === "gte" || c.op === "lte") {
       if (target.type !== "year" && target.type !== "number")
         fail(lineNo, `show-if '${c.op}' needs a year or number field, not '${c.field}'`);
+      // A bound is a number or a tax-year offset, { taxYear: n }.
+      const offset = c.value && typeof c.value === "object" && Object.keys(c.value).join() === "taxYear" && Number.isInteger(c.value.taxYear);
+      if (!Number.isInteger(c.value) && !offset)
+        fail(lineNo, `show-if '${c.op}' needs a number or { taxYear: n }, not ${JSON.stringify(c.value)}`);
       return;
     }
     if (c.op !== "filled" && !(target.options ?? []).some((o) => o.value === c.value))
@@ -729,10 +758,10 @@ function fixedOptions(general, senior) {
 export function buildCatalogue(standardText, seniorText, { steps = STEPS } = {}) {
   const general = parseDraft(standardText, { role: "standard" });
   const senior = parseDraft(seniorText, { role: "senior" });
-  // The spouse rules stop at TAX_YEAR; the death year's range must too.
+  // The spouse rules stop at the tax year ({ taxYear: 0 }); the death year's range must too.
   const deathYear = general.sections.flatMap((s) => s.questions).find((q) => q.id === "spouse_death_year");
-  if (deathYear && deathYear.max !== TAX_YEAR)
-    throw new Error(`spouse_death_year's range must end at the tax year ${TAX_YEAR}, where the spouse rules stop`);
+  if (deathYear && JSON.stringify(deathYear.max) !== JSON.stringify(TAX_YEAR_ITSELF))
+    throw new Error("spouse_death_year's range must end at {taxYear}, the tax year, where the spouse rules stop");
   const sectionsNs = (d) => d.sections.map((s) => s.n).join(",");
   if (sectionsNs(general) !== sectionsNs(senior))
     throw new Error(`the drafts differ in their sections: ${sectionsNs(general)} / ${sectionsNs(senior)}`);
@@ -818,9 +847,10 @@ const canonical = (value) =>
 
 // Bump when the loader (011's load_intake_catalogue, redefined in 015) or the
 // intake_fields columns change; 015 added the `id` type and the sub-step table.
+// 3: min/max and show-if gte/lte values may be { taxYear: n } (068).
 // It is part of the hash, so a bump makes the build write a new catalogue
 // migration even though the catalogue itself is unchanged.
-export const LOADER_VERSION = 2;
+export const LOADER_VERSION = 3;
 
 /**
  * SHA-256 hex of the canonical JSON (keys sorted, no whitespace) of
