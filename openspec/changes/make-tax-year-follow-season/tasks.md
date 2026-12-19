@@ -5,7 +5,7 @@
 
 ## 2. The database resolves the case's tax year (plan Task 2)
 
-- [ ] 2.1 Write `supabase/migrations/068_tax_year_follows_season.sql`:
+- [x] 2.1 Write `supabase/migrations/068_tax_year_follows_season.sql`:
   - the offset columns;
   - `put_intake_field` and `intake_show_if_ok`;
   - `case_tax_year`;
@@ -13,7 +13,7 @@
   - redefinitions of `check_related`, `act_update_contact`, `act_submit` and `act_save_preparer_fields`;
   - drop the old signatures after a search shows no other caller (D3);
   - set `workspaces.current_season`'s default to 2026 (D8)
-- [ ] 2.2 Add `tests/database-tax-year.mjs` (helpers, offsets, malformed offsets), and move the existing database tests to the new signatures; run them on `database-quick.yml`
+- [x] 2.2 Add `tests/database-tax-year.mjs` (helpers, offsets, malformed offsets), and move the existing database tests to the new signatures; run them on `database-quick.yml`
 
 ## 3. The browser keeps one active tax year (plan Task 3)
 
