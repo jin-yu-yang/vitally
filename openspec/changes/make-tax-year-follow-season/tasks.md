@@ -62,7 +62,7 @@
 
 ## 7. Docs and verification (plan Task 7)
 
-- [ ] 7.1 Update the developer docs that describe the catalogue's years, the rules, the database functions or the form files, including how #42 adds a tax year
+- [x] 7.1 Update the developer docs that describe the catalogue's years, the rules, the database functions or the form files, including how #42 adds a tax year
 - [ ] 7.2 Run:
   - `npm test`;
   - `npm run build:hant -- --check`;
