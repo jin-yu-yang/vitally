@@ -6,7 +6,8 @@ import { runInNewContext } from "node:vm";
 import { createDraftOffer, draftLink } from "../src/draft-pdf.mjs";
 import { appShell, checkInStrip, staffSidebar, staffScreen, noAccessScreen, showsNoAccess, page, clientHeader, languageSwitch, dialog, DRAWERS } from "../src/views.mjs";
 import { icon, ICON_NAMES, describeFocus, focusSelectors } from "../src/ui.mjs";
-import { TEXT, SENTENCES } from "../src/client-text.mjs";
+import { TEXT, SENTENCES, t } from "../src/client-text.mjs";
+import { defaultTaxYear } from "../src/tax-year.mjs";
 import { toggleLabel } from "../src/sidebar-peek.mjs";
 import { isStaffWindow } from "../src/contracts.mjs";
 import { cleared } from "./support/clearance.mjs";
@@ -990,7 +991,7 @@ test("app.mjs: the switch, the saved language, other tabs, and the document's la
   // After every render: <html lang> and the title in the view language.
   assert.match(
     app,
-    /root\.innerHTML = views\.page\(state, screenFor\(state\)\);\s*applyPeek\(\);\s*const lang = viewLang\(state\);\s*document\.documentElement\.lang = lang;\s*document\.title = t\("frame\.title", \{\}, lang\);/,
+    /root\.innerHTML = views\.page\(state, screenFor\(state\)\);\s*applyPeek\(\);\s*const lang = viewLang\(state\);\s*document\.documentElement\.lang = lang;\s*document\.title = t\("frame\.title", \{ taxYear: screenTaxYear\(state\) \}, lang\);/,
   );
 });
 
@@ -999,7 +1000,7 @@ test("app/index.html keeps lang=\"en\" and today's title, which frame.title repe
   assert.match(html, /<html lang="en">/);
   assert.match(html, /<meta name="robots" content="noindex">/);
   const title = html.match(/<title>([^<]*)<\/title>/)[1];
-  assert.equal(TEXT["frame.title"].en, title);
+  assert.equal(t("frame.title", { taxYear: defaultTaxYear }), title);
 });
 
 test("src/ fetches site files through siteUrl, never page-relative", () => {
@@ -2046,4 +2047,11 @@ test("issue 147: the client bar's phone block comes after the 800 px block whose
   const block = /@media \(max-width: 600px\)\s*\{([\s\S]*?)\n\}/.exec(css.slice(phone))?.[1] ?? "";
   assert.match(block, /\.client-bar\s*\{[^}]*padding:\s*8px 12px/);
   assert.match(block, /\.client-wordmark\s*\{[^}]*font-size:\s*16px/);
+});
+
+test("the footer names the tax year of the workspace's season, and 2026 keeps today's string", () => {
+  const frame = (workspace) => page({ principal: { access: "applicant" }, connection: "online", screen: "access", workspace }, "<main></main>");
+  assert.match(frame({ currentSeason: 2027 }), /<span>Course prototype · Tax year 2026 · No real taxpayer data<\/span>/);
+  assert.match(frame({ currentSeason: 2026 }), /<span>Course prototype · Tax year 2025 · No real taxpayer data<\/span>/);
+  assert.match(frame(undefined), /Tax year 2025 · No real/);
 });

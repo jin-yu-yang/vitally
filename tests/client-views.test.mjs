@@ -2105,3 +2105,18 @@ test("the status panel shows the variant", () => {
   const legacy = progressScreen(baseState({ screen: "progress", savedCase: { ...record, signingPlan: null } }));
   assert.ok(!legacy.includes("Customer Portal"));
 });
+
+test("sign-in text, the reference card and the progress page name the case's tax year", () => {
+  const signIn = accessScreen(baseState({ principal: null, session: "none" }));
+  assert.ok(signIn.includes("for tax year 2025."));
+  const draft = caseRecord({ season: 2027 });
+  const ref = referenceScreen(baseState({ screen: "reference", savedCase: draft }));
+  assert.ok(ref.includes("2026 tax year"));
+  assert.ok(!ref.includes("2025 tax year"));
+  const received = caseRecord({ season: 2027, stage: "received" });
+  const progress = progressScreen(baseState({ screen: "progress", savedCase: received }));
+  assert.match(progress, /Tax year<\/span><strong>2026<\/strong>|2026/);
+  assert.ok(!progress.includes(">2025<"));
+  const old = progressScreen(baseState({ screen: "progress", savedCase: caseRecord({ stage: "received" }), workspace: { currentSeason: 2026 } }));
+  assert.ok(old.includes("2025"));
+});

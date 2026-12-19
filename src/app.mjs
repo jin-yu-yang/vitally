@@ -65,6 +65,7 @@ import { createGesture, dragIgnores, dragResult, gestureLive } from "./schedule-
 import { STORAGE_KEY, createLanguageRequests, isLang, loadHantWithin, viewLang } from "./language.mjs";
 import { createHantLoader, hantReady } from "./hant.mjs";
 import { t, SENTENCES } from "./client-text.mjs";
+import { screenTaxYear } from "./tax-year.mjs";
 import { createToastTimer } from "./toast.mjs";
 import { createExits } from "./leave-exits.mjs";
 import { contactEntryFromForm, contactSummary, contactSummaries } from "./contact-log.mjs";
@@ -302,7 +303,7 @@ if (!config) {
     applyPeek();
     const lang = viewLang(state);
     document.documentElement.lang = lang;
-    document.title = t("frame.title", {}, lang);
+    document.title = t("frame.title", { taxYear: screenTaxYear(state) }, lang);
     // The page behind an open dialog is inert; the dialog and the live
     // regions are not (screen-states). Every render, because a realtime
     // redraw replaces everything it applied to.
