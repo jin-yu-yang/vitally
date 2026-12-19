@@ -1,7 +1,7 @@
 # case-tax-year Specification
 
 ## Purpose
-TBD - created by archiving change make-tax-year-follow-season. Update Purpose after archive.
+Which tax year a case is about, and how every year a client or staff member reads or answers follows it. A case's tax year is its season − 1, or its workspace's current season − 1 while it is a draft. The browser and the database compute it the same way, and the intake catalogue stores years as placeholders resolved with it. Created by change make-tax-year-follow-season (#250).
 
 ## Requirements
 
