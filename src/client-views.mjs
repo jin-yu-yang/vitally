@@ -248,8 +248,9 @@ function conflictPanel(state, lang, rows) {
 // Catalogue helpers
 // ---------------------------------------------------------------------------
 
-const STEPS_V2 = stepsFor(2);
-const allQuestionsV2 = () => STEPS_V2.flatMap((step) => questionsFor(2, step));
+// Drawn as text: the active tax year's catalogue, on every call (design D4).
+const STEPS_V2 = () => stepsFor(2);
+const allQuestionsV2 = () => STEPS_V2().flatMap((step) => questionsFor(2, step));
 
 // Deep equality over strings, arrays and plain objects (key order ignored).
 function sameAnswer(a, b) {

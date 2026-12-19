@@ -6,9 +6,10 @@
 // wrappers over valuesFromControls, which holds every reading rule.
 import { esc, button } from "./ui.mjs";
 import {
-  CATALOGUE, stepsFor, findQuestion, wording, isVisible, isAnswered, spouseShown,
+  CATALOGUE, catalogueFor, findQuestion, wording, isVisible, isAnswered, spouseShown,
   checkValue, missingToSubmit, substepsFor, findSubstep, substepQuestions, memberNameParts,
 } from "./intake-catalogue.mjs";
+import { defaultTaxYear } from "./tax-year.mjs";
 import { sourceText, localeOf, isLang } from "./language.mjs";
 import { t, sentence } from "./client-text.mjs";
 
@@ -37,6 +38,8 @@ export function datePartsFor(lang = "en") {
 
 const isPlainObject = (value) => value !== null && typeof value === "object" && !Array.isArray(value);
 const asSet = (value) => (value instanceof Set ? value : new Set(Array.isArray(value) ? value : []));
+// A function, so it reads the active tax year's catalogue: its questions'
+// showIf may hold year values (design D4).
 const everySubstepQuestions = () =>
   substepsFor(2).filter((substep) => substep.kind === "questions").flatMap((substep) => substepQuestions(substep.id));
 // A sub-step id's questions, or every sub-step's when null.
@@ -705,7 +708,10 @@ export const mergeIntoDraft = (draft, patch) => ({ ...(draft ?? {}), ...(patch ?
 // Redraw decisions (spec §2.4 rule 3)
 // ---------------------------------------------------------------------------
 
+// Field ids only, which no tax year changes: read once from the default
+// year's catalogue, never the window's active one (design D4).
 const DRIVERS = (() => {
+  const catalogue = catalogueFor(defaultTaxYear);
   const fields = new Set();
   const add = (conditions) => {
     for (const condition of conditions ?? [])
@@ -717,8 +723,8 @@ const DRIVERS = (() => {
     for (const tips of Object.values(question.tips ?? {})) for (const tip of tips ?? []) add(tip.showIf);
     for (const field of question.fields ?? []) visit(field);
   };
-  for (const step of stepsFor(2)) for (const section of step.sections) for (const question of section.questions) visit(question);
-  add(CATALOGUE.fixedOptions?.who?.spouseShowIf);
+  for (const step of catalogue.steps) for (const section of step.sections) for (const question of section.questions) visit(question);
+  add(catalogue.fixedOptions?.who?.spouseShowIf);
   return fields;
 })();
 

@@ -8,7 +8,8 @@
 // nesting of "income from renting out your house", so each form gets its own
 // names for those. Every name below is written without the `form1[0].` prefix
 // that `draftFields` adds.
-import { CATALOGUE, findQuestion, isAnswered, memberNameParts, spouseShown, visibleAnswers, wording } from "./intake-catalogue.mjs";
+import { CATALOGUE, catalogueFor, isAnswered, memberNameParts, spouseShown, visibleAnswers, wording } from "./intake-catalogue.mjs";
+import { defaultTaxYear } from "./tax-year.mjs";
 import { formatAnswer, formatDate } from "./intake-form.mjs";
 import { sourceText } from "./language.mjs";
 import { t } from "./client-text.mjs";
@@ -274,7 +275,13 @@ const initial = (value) => {
   return first.toLocaleUpperCase("en-US");
 };
 
-const PHONE = findQuestion(2, "tp_phone");
+// The phone and household questions' types, fields and option labels carry
+// no tax year: read once from the default year's catalogue (design D4).
+const defaultQuestion = (id) =>
+  catalogueFor(defaultTaxYear).steps
+    .flatMap((step) => step.sections.flatMap((section) => section.questions))
+    .find((question) => question.id === id) ?? null;
+const PHONE = defaultQuestion("tp_phone");
 export const phone = (value) => oneLine(formatAnswer(PHONE, String(value ?? "")) ?? value);
 
 const write = (value, how) =>
@@ -298,7 +305,7 @@ export function draftStamp(reference, today, { preparerEntries = false } = {}) {
 // Additional Comments
 // ---------------------------------------------------------------------------
 
-const HH = findQuestion(2, "hh");
+const HH = defaultQuestion("hh");
 const hhField = (id) => (HH?.fields ?? []).find((field) => field.id === id);
 // An option's general label in `lang` (the table rows use English).
 const labelIn = (question, value, lang) => {
@@ -332,12 +339,13 @@ function memberLine(member, n, lang) {
   return t("draft.member_line", { person: t("member.person", { n }, lang), parts: parts.filter(isAnswered).join(" · ") }, lang);
 }
 
-const ALL_QUESTIONS = CATALOGUE.steps.flatMap((step) => step.sections.flatMap((section) => section.questions));
+// Drawn as text: the active tax year's catalogue, on every call (design D4).
+const ALL_QUESTIONS = () => CATALOGUE.steps.flatMap((step) => step.sections.flatMap((section) => section.questions));
 
 /** The wording of every visible not_sure answer, in catalogue order, in `lang`. */
 function notSureLabels(answers, lang) {
   const labels = [];
-  for (const question of ALL_QUESTIONS) {
+  for (const question of ALL_QUESTIONS()) {
     if (!Object.hasOwn(answers, question.id)) continue;
     const value = answers[question.id];
     if (question.type === "group") {

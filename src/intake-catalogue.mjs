@@ -1,8 +1,78 @@
 // Reads the generated intake catalogue (version 2).
 import CATALOGUE_DATA from "./intake-catalogue-data.mjs";
-import { sourceText } from "./language.mjs";
+import { fill, sourceText } from "./language.mjs";
+import { defaultTaxYear } from "./tax-year.mjs";
 
-export const CATALOGUE = CATALOGUE_DATA;
+// ---------------------------------------------------------------------------
+// The active tax year (make-tax-year-follow-season, design D4). The raw data
+// may hold {taxYear}, {taxYear-N} and {taxYear+N} in text and { taxYear: N }
+// as a number; a window resolves it for one tax year at a time.
+// ---------------------------------------------------------------------------
+
+/** The raw catalogue, placeholders and all (tools/hant-sources.mjs, fixtures). */
+export const CATALOGUE_SOURCE = CATALOGUE_DATA;
+
+const HOLDS_TAX_YEAR = /\{taxYear(?:[+-]\d+)?\}/;
+const isPlainObject = (value) => value !== null && typeof value === "object" && !Array.isArray(value);
+const isYearOffset = (value) =>
+  isPlainObject(value) && Object.keys(value).length === 1 && Number.isInteger(value.taxYear);
+
+/**
+ * A deep-frozen copy of `raw` for one tax year: every `en` string filled with
+ * the year, every `zh` string holding a placeholder turned into
+ * `{ template, params: { taxYear } }` (sourceText converts the template to
+ * 繁體, then fills it), and every `{ taxYear: n }` turned into year + n.
+ * Anything else is copied as it is.
+ */
+export function resolveCatalogue(raw, year) {
+  const params = { taxYear: year };
+  const walk = (value, key) => {
+    if (typeof value === "string") {
+      if (key === "en") return fill(value, params);
+      if (key === "zh" && HOLDS_TAX_YEAR.test(value)) return Object.freeze({ template: value, params: Object.freeze({ ...params }) });
+      return value;
+    }
+    if (Array.isArray(value)) return Object.freeze(value.map((item) => walk(item, null)));
+    if (isYearOffset(value)) return year + value.taxYear;
+    if (isPlainObject(value))
+      return Object.freeze(Object.fromEntries(Object.entries(value).map(([k, v]) => [k, walk(v, k)])));
+    return value;
+  };
+  return walk(raw, null);
+}
+
+const resolved = new Map();
+/** The catalogue for one tax year, resolved once and kept. */
+export function catalogueFor(year) {
+  if (!resolved.has(year)) resolved.set(year, resolveCatalogue(CATALOGUE_DATA, year));
+  return resolved.get(year);
+}
+
+let taxYear = defaultTaxYear;
+/** The active copy: a live binding, so every reader follows useTaxYear. */
+export let CATALOGUE = catalogueFor(taxYear);
+
+/** Switches the window's active tax year; null means the default year. */
+export function useTaxYear(year) {
+  taxYear = Number.isInteger(year) ? year : defaultTaxYear;
+  CATALOGUE = catalogueFor(taxYear);
+}
+
+/** The window's active tax year. */
+export const activeTaxYear = () => taxYear;
+
+/** Runs `fn` under `year` and puts the previous year back, also when it throws. */
+export function withTaxYear(year, fn) {
+  const previous = taxYear;
+  useTaxYear(year);
+  try {
+    return fn();
+  } finally {
+    useTaxYear(previous);
+  }
+}
+
+// Year-free (ids only), so read once.
 export const MATERIALS_ITEMS = CATALOGUE_DATA.materials;
 
 // `version` is kept for the callers' sake; every caller passes 2, the only one.

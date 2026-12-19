@@ -7,7 +7,7 @@ import { saveStatus } from "../src/client-views.mjs";
 import { closeUnsignedDialogBody, closeUnsignedListKey } from "../src/office-views.mjs";
 import { dialog, showsNoAccess, staffScreen } from "../src/views.mjs";
 import { staffEligibility } from "../src/staff-views.mjs";
-import { CONTACT_FIELDS, findQuestion, isMemberId } from "../src/intake-catalogue.mjs";
+import { CONTACT_FIELDS, activeTaxYear, findQuestion, isMemberId, useTaxYear } from "../src/intake-catalogue.mjs";
 import { createAppError } from "../src/errors.mjs";
 import { newMemberId, renderQuestion, reviewAlerts, valuesFromControls, withholdInvalid } from "../src/intake-form.mjs";
 import { fictionalAnswers, fillBlankAnswers, makeSampleAnswers } from "../src/sample-data.mjs";
@@ -410,6 +410,7 @@ function build(options = {}) {
     render: (focus = false) => {
       renders.count += 1;
       renders.focus.push(focus === true);
+      options.onRender?.();
     },
     sessionStorage,
     windowEvents: events,
@@ -1911,13 +1912,6 @@ test("a staff start reads the workspace its settings live on", async () => {
   });
   controller.stop();
 
-  // A client never reads the workspace.
-  const clientStore = fakeStore({ cases: [] });
-  const asClient = build({ store: clientStore });
-  await asClient.controller.start();
-  assert.ok(!clientStore.calls.includes("getWorkspace"));
-  assert.equal(asClient.controller.getState().workspace, null);
-  asClient.controller.stop();
 });
 
 test("a workspace update refetches the lists, the workspace and the open case", async () => {
@@ -2401,6 +2395,125 @@ test("retyping the death year keeps the spouse (add-widowed-spouse-rules)", asyn
   controller.editAnswers({ marital_status: "divorced" });
   assert.deepEqual(controller.getState().draftAnswers.us_citizen, ["me"], "a changed marital status cleans while J is off");
   controller.stop();
+});
+
+// The window's active tax year (make-tax-year-follow-season, design D4):
+// the open case's season − 1, else the workspace's current season − 1.
+const WORKSPACE_2027 = { id: "w1", defaultFollowupPersonId: "person-sam", defaultIntakeVersion: 2, currentSeason: 2027 };
+const yearCase = (id, season) => ({
+  id,
+  reference: `VT-${id.toUpperCase()}`,
+  stage: "draft",
+  revision: 1,
+  intakeVersion: 2,
+  season,
+  answers: { ...CONSENT_14446 },
+  contact: null,
+  intakeVisited: [],
+  documentCards: [],
+});
+
+test("controller sets the tax year before the first render of a loaded case", async () => {
+  useTaxYear(null);
+  const store = fakeStore({ cases: [yearCase("case-y", null)], workspace: { ...WORKSPACE_2027 } });
+  const seen = [];
+  let controller = null;
+  const built = build({
+    store,
+    onRender: () => seen.push({ year: activeTaxYear(), open: controller?.getState().savedCase?.id ?? null }),
+  });
+  controller = built.controller;
+  try {
+    await controller.start();
+    await controller.selectCase("case-y");
+    const opened = seen.filter((entry) => entry.open === "case-y");
+    assert.ok(opened.length > 0, "the loaded case was drawn");
+    assert.deepEqual([...new Set(opened.map((entry) => entry.year))], [2026]);
+    assert.equal(activeTaxYear(), 2026, "actions between renders see the case's year");
+  } finally {
+    controller.stop();
+    useTaxYear(null);
+  }
+});
+
+test("switching cases switches the tax year", async () => {
+  useTaxYear(null);
+  const store = adminStaffStore({
+    cases: [yearCase("case-2026", 2026), yearCase("case-2027", 2027)],
+    workspace: { ...WORKSPACE_2027 },
+  });
+  const seen = [];
+  let controller = null;
+  const built = build({
+    store,
+    onRender: () => seen.push({ year: activeTaxYear(), open: controller?.getState().savedCase?.id ?? null }),
+  });
+  controller = built.controller;
+  try {
+    await controller.start();
+    await controller.selectCase("case-2026");
+    assert.equal(activeTaxYear(), 2025);
+    await controller.selectCase("case-2027");
+    assert.equal(activeTaxYear(), 2026);
+    const years = (id) => [...new Set(seen.filter((entry) => entry.open === id).map((entry) => entry.year))];
+    assert.deepEqual(years("case-2026"), [2025]);
+    assert.deepEqual(years("case-2027"), [2026]);
+  } finally {
+    controller.stop();
+    useTaxYear(null);
+  }
+});
+
+test("a client window loads its workspace; the staff-only follow-ups stay staff-only", async () => {
+  useTaxYear(null);
+  const store = fakeStore({ cases: [yearCase("case-c", null)], workspace: { ...WORKSPACE_2027 } });
+  const { controller } = build({ store });
+  try {
+    await controller.start();
+    assert.ok(store.calls.includes("getWorkspace"));
+    const state = controller.getState();
+    assert.equal(state.workspace.currentSeason, 2027);
+    assert.equal(activeTaxYear(), 2026, "a client with no open case uses the workspace's season");
+    // No staff read, no office draft, no dialog.
+    for (const call of ["listPeople", "listAssistance", "listLabels", "getClearance"])
+      assert.equal(store.calls.includes(call), false, call);
+    assert.equal(state.officeDraft, false);
+    assert.equal(state.dialog, null);
+    // A workspace change re-reads it for the client too.
+    const before = store.calls.filter((entry) => entry === "getWorkspace").length;
+    store.workspace = { ...WORKSPACE_2027, currentSeason: 2028 };
+    await store.handlers.onChange({ table: "workspaces", eventType: "UPDATE", id: "w1" });
+    assert.equal(store.calls.filter((entry) => entry === "getWorkspace").length, before + 1);
+    assert.equal(controller.getState().workspace.currentSeason, 2028);
+    assert.equal(controller.getState().officeDraft, false);
+  } finally {
+    controller.stop();
+    useTaxYear(null);
+  }
+});
+
+test("a 2027 draft keeps the spouse when 2026 is retyped", { todo: "Task 4 rebuilds the catalogue with {taxYear} placeholders" }, async () => {
+  useTaxYear(2026);
+  const { controller } = await openV2({
+    answers: { marital_status: "widowed", spouse_death_year: "2026", us_citizen: ["me", "spouse"] },
+    workspace: { ...WORKSPACE_2027 },
+  });
+  try {
+    assert.equal(activeTaxYear(), 2026);
+    for (const typed of ["", "2", "20", "202", "2026"]) {
+      controller.editAnswers({ spouse_death_year: typed });
+      assert.deepEqual(controller.getState().draftAnswers.us_citizen, ["me", "spouse"], `after "${typed}"`);
+    }
+    controller.editAnswers({ spouse_death_year: "2206" });
+    assert.deepEqual(controller.getState().draftAnswers.us_citizen, ["me", "spouse"], "an invalid year waits for a whole one");
+    controller.editAnswers({ marital_status: "widowed", spouse_death_year: "202" });
+    assert.deepEqual(controller.getState().draftAnswers.us_citizen, ["me", "spouse"], "a move with an unchanged status keeps the spouse");
+    controller.editAnswers({ marital_status: "divorced" });
+    assert.deepEqual(controller.getState().draftAnswers.us_citizen, ["me"], "a changed marital status cleans while J is off");
+  } finally {
+    controller.stop();
+    useTaxYear(null);
+  }
 });
 
 test("goToSubstep records the sub-step being left, saves a dirty draft, then moves", async () => {

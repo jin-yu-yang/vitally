@@ -10,17 +10,18 @@ import {
 } from "./contracts.mjs";
 import {
   CONTACT_FIELDS,
+  catalogueFor,
   checkValue,
   findQuestion,
   findSubstep,
   isAnswered,
   isMemberId,
   missingToSubmit,
-  stepsFor,
   substepOfQuestion,
   spouseShown,
-  substepsFor,
+  useTaxYear,
 } from "./intake-catalogue.mjs";
+import { defaultTaxYear, screenTaxYear } from "./tax-year.mjs";
 import {
   adjacentSubstep,
   firstUnfinishedSubstep,
@@ -236,8 +237,10 @@ function pickAnswers(source) {
 
 // ---- intake helpers (spec 2026-09-30 §2.5, §3.3–§3.4; 2026-10-04 §3) ----
 
+// Ids and types only, which no tax year changes: read from the default
+// year's catalogue, never the window's active one (design D4).
 const V2_QUESTIONS = Object.freeze(
-  stepsFor(2).flatMap((step) => step.sections.flatMap((section) => section.questions)),
+  catalogueFor(defaultTaxYear).steps.flatMap((step) => step.sections.flatMap((section) => section.questions)),
 );
 const WHO_IDS = Object.freeze(
   V2_QUESTIONS.filter((question) => question.type === "who").map((question) => question.id),
@@ -251,7 +254,9 @@ const MEMBER_GROUPS = Object.freeze(
   ).map((question) => question.id),
 );
 // Every sub-step id, in catalogue order: the order visits are kept and sent in.
-const SUBSTEP_IDS = Object.freeze(substepsFor(2).map((substep) => substep.id));
+const SUBSTEP_IDS = Object.freeze(
+  catalogueFor(defaultTaxYear).steps.flatMap((step) => step.substeps.map((substep) => substep.id)),
+);
 const isPlainObject = (value) =>
   value !== null && typeof value === "object" && !Array.isArray(value);
 
@@ -697,7 +702,15 @@ export function createController({
   // one and the keyboard belongs at the top of it. Everything else — a data
   // refresh, somebody else's Realtime change, a refusal, a dialog — leaves the
   // keyboard exactly where the person put it.
-  const show = (focus = false) => render?.(focus);
+  // The window's one active tax year (make-tax-year-follow-season, design
+  // D4): the open case's, else the workspace's, else the default. Synced
+  // before every render and after every write of savedCase or workspace, so
+  // a draw and an action between draws both read the catalogue for it.
+  const syncTaxYear = () => useTaxYear(screenTaxYear(state));
+  const show = (focus = false) => {
+    syncTaxYear();
+    return render?.(focus);
+  };
 
   // ---- window-local state ------------------------------------------------
   //
@@ -904,6 +917,7 @@ export function createController({
     }
     mergeVisits(current?.id === next.id ? state.visitedSubsteps : [], next);
     state.savedCase = next;
+    syncTaxYear();
     if (state.dirty && state.editBaseRevision !== null) {
       state.conflict =
         Number(next.revision) > Number(state.editBaseRevision)
@@ -947,6 +961,7 @@ export function createController({
       if (!onlyVisits) return false;
       // The unsaved visits can't be saved any more: the server's set stands.
       state.savedCase = next;
+      syncTaxYear();
       state.visitedSubsteps = orderVisited(next.intakeVisited ?? []);
       state.draftAnswers = rebuildDraft(previousDraft, next);
       pruneRevealed();
@@ -962,6 +977,7 @@ export function createController({
       // A card mark, a visit, a stage-free action: only the base moves.
       mergeVisits(state.visitedSubsteps, next);
       state.savedCase = next;
+      syncTaxYear();
       movePin(next);
       return true;
     }
@@ -969,6 +985,7 @@ export function createController({
     // Nothing to choose between: take the newer answers, keep the visits.
     mergeVisits(state.visitedSubsteps, next);
     state.savedCase = next;
+    syncTaxYear();
     state.draftAnswers = rebuildDraft(previousDraft, next);
     pruneRevealed();
     movePin(next);
@@ -1050,12 +1067,16 @@ export function createController({
 
   // The workspace row carries what the staff screens need of the office: the
   // default follow-up person, the season and the intake version a new case
-  // starts at.
-  // Only a staff window reads it.
+  // starts at. Every signed-in window reads it, since its season gives a
+  // window with no open case its tax year (make-tax-year-follow-season, D6);
+  // RLS lets a client read their own workspace's row. What follows the read
+  // is staff-only.
   async function loadWorkspace() {
-    if (!staffWindow() || !store.getWorkspace) return;
+    if (!store.getWorkspace) return;
     state.workspace = await store.getWorkspace();
+    syncTaxYear();
     noteConnected();
+    if (!staffWindow()) return;
     enterOfficeDraftIfNeeded();
     await seasonMovedUnderDialog(state.workspace?.currentSeason);
   }
@@ -1213,6 +1234,7 @@ export function createController({
     state.labelMenu = null;
     state.selectedCaseId = null;
     state.savedCase = null;
+    syncTaxYear();
     state.draftAnswers = {};
     state.editBaseRevision = null;
     state.dirty = false;
@@ -1418,8 +1440,8 @@ export function createController({
     show();
   }
 
-  // Everything the first load reads (design D6): the cases, and for a staff
-  // window the people, the help requests and the workspace.
+  // Everything the first load reads (design D6): the cases and the
+  // workspace, and for a staff window the people and the help requests.
   // `dataLoaded` is true once one whole pass has succeeded; until then a
   // refresh reads everything, not only the lists.
   let dataLoaded = false;
@@ -1460,6 +1482,9 @@ export function createController({
       await readMyCheckIn();
     } else {
       state.lists.assistance = "ready";
+      // A client window reads its workspace too, last: its season is the
+      // tax year of a draft that has no season yet (design D6).
+      await loadWorkspace();
     }
     dataLoaded = true;
   }
@@ -3620,6 +3645,7 @@ export function createController({
     profileFormRevision = null;
     state.assistance = [];
     state.workspace = null;
+    syncTaxYear();
     state.openPanels = [];
     state.lookup = "";
     state.dialog = null;
@@ -4205,6 +4231,7 @@ export function createController({
     // draft, and nothing on the page resets.
     state.selectedCaseId = record.id;
     state.savedCase = record;
+    syncTaxYear();
     state.caseTab = "overview";
     state.officeDraft = false;
     state.officeDraftCaseId = null;

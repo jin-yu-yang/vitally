@@ -7,7 +7,7 @@ import {
   seasonExportReadme,
   seasonExportZip,
 } from "../src/season-export.mjs";
-import { CATALOGUE, findQuestion, wording } from "../src/intake-catalogue.mjs";
+import { CATALOGUE, activeTaxYear, findQuestion, useTaxYear, withTaxYear, wording } from "../src/intake-catalogue.mjs";
 import { readZip } from "./support/read-zip.mjs";
 
 // Splits a CSV into rows of cells: BOM off, CR LF lines, quoted cells.
@@ -297,4 +297,44 @@ test("no SSN, ITIN, routing or account-number question in the catalogue", () => 
     }
   }
   assert.deepEqual(hits, []);
+});
+
+// make-tax-year-follow-season, design D4 and Review Focus 5: the export of one
+// season reads the catalogue at that season's tax year, whatever case the
+// window opened last, and leaves the window's year as it was.
+test("season export runs under its own season's tax year and restores the window's", () => {
+  useTaxYear(2025);
+  try {
+    const seen = [];
+    const a = { ...empty(), season: 2027 };
+    a.cases = [{
+      ...answer().cases[0],
+      get answers() {
+        seen.push(activeTaxYear());
+        return { marital_status: "married" };
+      },
+    }];
+    seasonExportCsvs(a);
+    assert.ok(seen.length > 0);
+    assert.deepEqual([...new Set(seen)], [2026]);
+    assert.equal(activeTaxYear(), 2025);
+  } finally {
+    useTaxYear(null);
+  }
+});
+
+test("season export uses its own season's tax year", { todo: "Task 4 puts {taxYear} in the catalogue's wording" }, () => {
+  useTaxYear(2025);
+  try {
+    const answers = { marital_status: "married" };
+    const a = { ...empty(), season: 2027, cases: [{ ...answer().cases[0], answers }] };
+    const row = file(seasonExportCsvs(a), "intake-answers.csv").find((r) => r[2] === "marital_status");
+    const at2026 = withTaxYear(2026, () => wording(findQuestion(2, "marital_status"), { lang: "en", answers }));
+    assert.equal(row[3], at2026);
+    assert.match(row[3], /2026/);
+    assert.doesNotMatch(row[3], /2025/);
+    assert.equal(activeTaxYear(), 2025);
+  } finally {
+    useTaxYear(null);
+  }
 });

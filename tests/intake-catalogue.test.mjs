@@ -6,7 +6,10 @@ import {
   canSeeContact, substepsFor, findSubstep, substepOfQuestion, substepQuestions, visibleAnswers, isMemberId,
   memberNameParts, spouseShown, spouseOnReturn, substepTitleOf, leadOf, introOf,
   LANGUAGE_LETTERS, clientLanguages, languageLetters, languageNames, speaksLanguage, languageFilterLabels, languageSummary, languageOptions,
+  resolveCatalogue, catalogueFor, useTaxYear, withTaxYear, activeTaxYear, CATALOGUE_SOURCE,
 } from "../src/intake-catalogue.mjs";
+import { defaultTaxYear } from "../src/tax-year.mjs";
+import { sourceText } from "../src/language.mjs";
 import { makeSampleAnswers } from "../src/sample-data.mjs";
 import { INTAKE_VALUE_CASES } from "./support/intake-value-cases.mjs";
 import { setHantMap } from "../src/hant.mjs";
@@ -562,4 +565,85 @@ test("Form 14446: who sees which signing question, and what is missing (add-form
   const missing = missingToSubmit(2, unsigned);
   for (const id of ["vc_agree", "vc_review", "vc_tp_signature"]) assert.ok(missing.includes(id), id);
   assert.deepEqual(missingToSubmit(2, makeSampleAnswers()).filter((id) => id.startsWith("vc_")), []);
+});
+
+// ---------------------------------------------------------------------------
+// The active tax year (make-tax-year-follow-season, design D4).
+// ---------------------------------------------------------------------------
+
+test("resolveCatalogue fills English and turns a zh placeholder into a template", () => {
+  const resolved = resolveCatalogue({ title: { en: "in {taxYear}", zh: "{taxYear} 年" } }, 2026);
+  assert.equal(resolved.title.en, "in 2026");
+  assert.deepEqual(resolved.title.zh, { template: "{taxYear} 年", params: { taxYear: 2026 } });
+  assert.equal(sourceText(resolved.title, "zh-Hans"), "2026 年");
+  const offsets = resolveCatalogue({ t: { en: "{taxYear-1} to {taxYear+2}", zh: "{taxYear+2} 年" } }, 2026);
+  assert.equal(offsets.t.en, "2025 to 2028");
+  assert.equal(sourceText(offsets.t, "zh-Hans"), "2028 年");
+});
+
+test("resolveCatalogue's zh template converts to 繁體 before it is filled", () => {
+  setHantMap({ "{taxYear} 年基本情况": "{taxYear} 年基本情況" });
+  try {
+    const resolved = resolveCatalogue({ title: { en: "Your Situation in {taxYear}", zh: "{taxYear} 年基本情况" } }, 2026);
+    assert.equal(sourceText(resolved.title, "zh-Hant"), "2026 年基本情況");
+  } finally {
+    setHantMap(null);
+  }
+});
+
+test("resolveCatalogue turns { taxYear: n } into the year plus n", () => {
+  const resolved = resolveCatalogue(
+    {
+      showIf: [{ op: "lte", field: "spouse_death_year", value: { taxYear: 0 } }, { op: "gte", field: "x", value: { taxYear: -2 } }],
+      max: { taxYear: 0 },
+    },
+    2026,
+  );
+  assert.equal(resolved.showIf[0].value, 2026);
+  assert.equal(resolved.showIf[1].value, 2024);
+  assert.equal(resolved.max, 2026);
+});
+
+test("resolveCatalogue returns plain numbers and strings unchanged, deep-frozen", () => {
+  const raw = {
+    version: 2,
+    min: 1900,
+    max: 2025,
+    label: { en: "As of December 31, 2025", zh: "截至 2025 年 12 月 31 日" },
+    options: [{ value: "married", label: { general: { en: "Married", zh: "已婚" } } }],
+    extra: { taxYear: 0, other: 1 },
+    nothing: null,
+  };
+  const resolved = resolveCatalogue(raw, 2026);
+  assert.deepEqual(resolved, { ...raw });
+  assert.ok(Object.isFrozen(resolved));
+  assert.ok(Object.isFrozen(resolved.options[0].label.general));
+  assert.notEqual(resolved.options, raw.options, "a copy, never the raw data");
+});
+
+test("catalogueFor is memoised per year; the default year is today's catalogue", () => {
+  assert.equal(catalogueFor(2026), catalogueFor(2026));
+  assert.notEqual(catalogueFor(2026), catalogueFor(2025));
+  assert.deepEqual(catalogueFor(defaultTaxYear), { ...CATALOGUE_SOURCE });
+});
+
+test("withTaxYear switches for fn and restores the year afterwards, also when fn throws", () => {
+  useTaxYear(2025);
+  assert.equal(withTaxYear(2026, () => activeTaxYear()), 2026);
+  assert.equal(activeTaxYear(), 2025);
+  assert.equal(withTaxYear(2027, () => CATALOGUE), catalogueFor(2027), "the live binding follows the year");
+  assert.equal(CATALOGUE, catalogueFor(2025));
+  assert.throws(() => withTaxYear(2026, () => {
+    throw new Error("boom");
+  }), /boom/);
+  assert.equal(activeTaxYear(), 2025);
+});
+
+test("useTaxYear(null) gives the default year", () => {
+  useTaxYear(2027);
+  assert.equal(activeTaxYear(), 2026 + 1);
+  useTaxYear(null);
+  assert.equal(activeTaxYear(), 2025);
+  assert.equal(activeTaxYear(), defaultTaxYear);
+  assert.equal(CATALOGUE, catalogueFor(defaultTaxYear));
 });

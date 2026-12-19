@@ -24,7 +24,9 @@ import {
   stepRollup,
 } from "./intake-form.mjs";
 import {
+  CATALOGUE,
   CONTACT_FIELDS,
+  catalogueFor,
   stepsFor,
   substepsFor,
   findSubstep,
@@ -44,13 +46,18 @@ import { cardsFor } from "./document-cards.mjs";
 import { uploadControls } from "./document-upload.mjs";
 import { sourceText, viewLang } from "./language.mjs";
 import { t } from "./client-text.mjs";
+import { defaultTaxYear } from "./tax-year.mjs";
 
 const when = (condition, html) => (condition ? html : "");
 
-const STEPS = stepsFor(2);
-const SUBSTEPS = substepsFor(2);
+// Steps and sub-steps are drawn as text, so they are read from the window's
+// active tax year's catalogue on every call (design D4).
+const STEPS = () => stepsFor(2);
+const SUBSTEPS = () => substepsFor(2);
+// Ids only, which no tax year changes: read once from the default year's.
+const DEFAULT_CATALOGUE = catalogueFor(defaultTaxYear);
 // The client sees Steps 1–9: "Before you start" is shown unnumbered.
-const NUMBERED = STEPS.filter((step) => step.id !== "before").map((step) => step.id);
+const NUMBERED = DEFAULT_CATALOGUE.steps.filter((step) => step.id !== "before").map((step) => step.id);
 const stepNumber = (stepId) => {
   const at = NUMBERED.indexOf(stepId);
   return at < 0 ? null : at + 1;
@@ -89,18 +96,32 @@ export function serverAnswersV2(record) {
 
 // A section's intro shows on the first sub-step holding its questions, unless
 // that sub-step has a lead line (spec §2.1).
-const SECTION_OF = new Map(
-  STEPS.flatMap((step) => step.sections.flatMap((section) => section.questions.map((question) => [question.id, section]))),
-);
-const FIRST_SUBSTEP_OF = new Map();
-for (const substep of SUBSTEPS)
-  for (const id of substep.questions) {
-    const section = SECTION_OF.get(id);
-    if (section && !FIRST_SUBSTEP_OF.has(section)) FIRST_SUBSTEP_OF.set(section, substep.id);
+// The section is drawn (its intro), so the map is the active catalogue's,
+// built once per resolved catalogue.
+const sectionMaps = new WeakMap();
+function sectionsOf(catalogue) {
+  if (!sectionMaps.has(catalogue)) {
+    const sectionOf = new Map(
+      catalogue.steps.flatMap((step) =>
+        step.sections.flatMap((section) => section.questions.map((question) => [question.id, section])),
+      ),
+    );
+    const firstSubstepOf = new Map();
+    for (const step of catalogue.steps)
+      for (const substep of step.substeps)
+        for (const id of substep.questions) {
+          const section = sectionOf.get(id);
+          if (section && !firstSubstepOf.has(section)) firstSubstepOf.set(section, substep.id);
+        }
+    sectionMaps.set(catalogue, { sectionOf, firstSubstepOf });
   }
+  return sectionMaps.get(catalogue);
+}
 
-// Sub-step order, for the alerts list.
-const ORDER_OF = new Map(SUBSTEPS.flatMap((substep) => substep.questions).map((id, index) => [id, index]));
+// Sub-step order, for the alerts list. Ids only: the default year's.
+const ORDER_OF = new Map(
+  DEFAULT_CATALOGUE.steps.flatMap((step) => step.substeps.flatMap((substep) => substep.questions)).map((id, index) => [id, index]),
+);
 
 // ---------------------------------------------------------------------------
 // The view of the draft form
@@ -155,7 +176,7 @@ const markSpan = (id, status) =>
 
 function railStep(step, view) {
   const visible = new Set(view.visible);
-  const subs = SUBSTEPS.filter((substep) => substep.step.id === step.id && visible.has(substep.id));
+  const subs = SUBSTEPS().filter((substep) => substep.step.id === step.id && visible.has(substep.id));
   if (!subs.length) return "";
   const panels = view.openPanels;
   const isCurrent = view.substep.step.id === step.id;
@@ -193,7 +214,7 @@ function rail(view) {
   const count = view.visible.length;
   const say = (key, params) => esc(t(key, params, view.lang));
   // The phone bar shows at ≤800px only (CSS); the tree folds behind it there.
-  return `<div class="rail-phone"><span>${esc(stepTitle(view.substep.step, view.lang))} · ${esc(view.within)}</span><button type="button" class="btn secondary" data-action="toggle-panel" data-panel="rail-all" aria-expanded="${open}" aria-controls="rail-tree">${say("rail.all_steps")}</button></div><nav class="rail-nav" aria-label="${say("rail.nav")}"><ol id="rail-tree" class="rail-tree${open ? " is-open" : ""}">${STEPS.map((step) => railStep(step, view)).join("")}</ol></nav><div class="rail-progress"><progress class="rail-bar" max="${count}" value="${position}" aria-hidden="true"></progress><p>${say("rail.part", { n: position, total: count })}</p></div>`;
+  return `<div class="rail-phone"><span>${esc(stepTitle(view.substep.step, view.lang))} · ${esc(view.within)}</span><button type="button" class="btn secondary" data-action="toggle-panel" data-panel="rail-all" aria-expanded="${open}" aria-controls="rail-tree">${say("rail.all_steps")}</button></div><nav class="rail-nav" aria-label="${say("rail.nav")}"><ol id="rail-tree" class="rail-tree${open ? " is-open" : ""}">${STEPS().map((step) => railStep(step, view)).join("")}</ol></nav><div class="rail-progress"><progress class="rail-bar" max="${count}" value="${position}" aria-hidden="true"></progress><p>${say("rail.part", { n: position, total: count })}</p></div>`;
 }
 
 // ---------------------------------------------------------------------------
@@ -249,8 +270,9 @@ function questionsBody(view) {
   let intro = "";
   if (lead) intro = `<p class="q-lead">${esc(lead)}</p>`;
   else {
-    const section = SECTION_OF.get(questions[0]?.id);
-    const text = section && FIRST_SUBSTEP_OF.get(section) === substep.id ? introOf(section, { variant, lang, answers }) : "";
+    const { sectionOf, firstSubstepOf } = sectionsOf(CATALOGUE);
+    const section = sectionOf.get(questions[0]?.id);
+    const text = section && firstSubstepOf.get(section) === substep.id ? introOf(section, { variant, lang, answers }) : "";
     if (text) intro = `<div class="q-intro">${renderRichText(text)}${extra}</div>`;
   }
   if (extra && !intro.includes(extra)) intro += extra;
@@ -471,7 +493,7 @@ function checkBody(view, alerts) {
   const warnings = warningsOf(view);
   let body = "";
   if (alerts.length) {
-    const groups = STEPS.map((step) => ({
+    const groups = STEPS().map((step) => ({
       step,
       items: alerts.filter((item) => findSubstep(item.substep)?.step.id === step.id).sort(byOrder),
     })).filter((group) => group.items.length);
@@ -525,8 +547,8 @@ function answerSteps(answers, variant, { change, off = "", lang = "en", panels =
   const visible = new Set(visibleSubsteps(answers, []));
   const options = { variant, lang, answers };
   const [stepClass, subClass] = change ? ["summary-step", "summary-sub"] : ["answer-step", "answer-sub"];
-  return STEPS.map((step) => {
-    const subs = SUBSTEPS.filter((substep) => substep.step.id === step.id && substep.kind === "questions" && visible.has(substep.id))
+  return STEPS().map((step) => {
+    const subs = SUBSTEPS().filter((substep) => substep.step.id === step.id && substep.kind === "questions" && visible.has(substep.id))
       .map((substep) => {
         const rows = substepQuestions(substep.id)
           .filter((question) => isVisible(question, answers))
@@ -549,7 +571,7 @@ function answerSteps(answers, variant, { change, off = "", lang = "en", panels =
 // The cards and their status, so the printout shows what is still to come.
 function documentsSummary(view) {
   const { lang } = view;
-  const step = STEPS.find((candidate) => candidate.id === "documents");
+  const step = STEPS().find((candidate) => candidate.id === "documents");
   if (isSameDay(view.answers))
     return summarySection("documents", t("doc.bring", {}, lang), bringList(view.cards, lang), { panels: view.openPanels, lang, extraClass: " summary-documents" });
   const subs = view.visible
