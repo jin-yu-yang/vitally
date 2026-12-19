@@ -966,7 +966,7 @@ test("app.mjs: the switch, the saved language, other tabs, and the document's la
   assert.doesNotMatch(app, /await loadHant\(\)/, "nothing awaits the map without a timeout");
   assert.match(
     app,
-    /async function viewDraft\(form, by, kind = "13614c"\) \{[\s\S]{0,1400}if \(kind !== "14446" && form === "zh-t"\) await loadHantWithin\(\{ hantReady, loadHant \}, HANT_START_TIMEOUT_MS\);\s*const fields = \(kind === "14446" \? draft14446Fields : draftFields\)\(/,
+    /async function viewDraft\(form, by, kind = "13614c"\) \{[\s\S]{0,2000}if \(kind !== "14446" && form === "zh-t"\) await loadHantWithin\(\{ hantReady, loadHant \}, HANT_START_TIMEOUT_MS\);\s*const fields = \(kind === "14446" \? draft14446Fields : draftFields\)\(/,
   );
   // Startup waits five seconds at most for a saved 繁體's map, and the draft as long.
   assert.match(app, /const HANT_START_TIMEOUT_MS = 5000;/);
@@ -2054,4 +2054,22 @@ test("the footer names the tax year of the workspace's season, and 2026 keeps to
   assert.match(frame({ currentSeason: 2027 }), /<span>Course prototype · Tax year 2026 · No real taxpayer data<\/span>/);
   assert.match(frame({ currentSeason: 2026 }), /<span>Course prototype · Tax year 2025 · No real taxpayer data<\/span>/);
   assert.match(frame(undefined), /Tax year 2025 · No real/);
+});
+
+test("the draft view and the editing copy refuse a tax year without a form before fetching", () => {
+  const app = readFileSync(new URL("../src/app.mjs", import.meta.url), "utf8");
+  const view = app.slice(app.indexOf("async function viewDraft("), app.indexOf("// ---- leaving Add a case"));
+  const refusal = view.search(/!hasForm\(taxYear\)[^\n]*\)\s*\{\s*writeTab\(tab, t\("draft\.no_form", \{\}, screenLang\(\)\), kind\);\s*return;/);
+  assert.ok(refusal > 0, "viewDraft writes draft.no_form into the tab and returns");
+  assert.ok(view.indexOf("screenTaxYear(") > 0 && view.indexOf("screenTaxYear(") < refusal);
+  assert.ok(refusal < view.indexOf("fetchBytes("), "before any fetch");
+  assert.ok(refusal < view.indexOf("draftFields"), "before the fields are made");
+  const refuse = app.slice(app.indexOf("function refuseNoForm("), app.indexOf("async function editingCopy("));
+  assert.match(refuse, /!hasForm\(taxYear\)[^\n]*\{\s*shadedFailure\(t\("draft\.no_form", \{\}, screenLang\(\)\), "DRAFT"\);\s*return true;/);
+  const edit = app.slice(app.indexOf("async function editingCopy("), app.indexOf("async function downloadShadedCopy("));
+  const noForm = edit.search(/if \(refuseNoForm\(state\)\) return null;/);
+  assert.ok(noForm > 0, "editingCopy refuses first");
+  assert.ok(noForm < edit.indexOf("fetchBytes("), "before any fetch");
+  const opener = app.slice(app.indexOf("const bytes = editingCopy(state)") - 400, app.indexOf("const bytes = editingCopy(state)"));
+  assert.match(opener, /if \(refuseNoForm\(state\)\) return;/);
 });

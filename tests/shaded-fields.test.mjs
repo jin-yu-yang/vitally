@@ -17,8 +17,8 @@ test("the table names every shaded field in all three forms", async () => {
   assert.equal(new Set(SHADED_FIELDS.map((f) => f.key)).size, 106);
   assert.equal(new Set(SHADED_FIELDS.map((f) => f.label)).size, 106, "labels are unique");
   assert.equal(SHADED_PAIRS.length, 4);
-  for (const form of Object.keys(FORM_FILES)) {
-    const pdf = await PDFDocument.load(await readFile(new URL(`../${FORM_FILES[form]}`, import.meta.url)), { updateMetadata: false });
+  for (const form of Object.keys(FORM_FILES[2025])) {
+    const pdf = await PDFDocument.load(await readFile(new URL(`../${FORM_FILES[2025][form]}`, import.meta.url)), { updateMetadata: false });
     const pdfForm = pdf.getForm();
     const names = shadedNames(form);
     assert.equal(names.length, 106);

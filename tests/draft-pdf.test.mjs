@@ -23,7 +23,7 @@ import {
 // reaches the network. All names and data are fictional.
 const PDFLib = { PDFDocument, StandardFonts, rgb, PDFName, PDFBool, PDFHexString, pushGraphicsState, popGraphicsState, translate, drawObject, rotateInPlace };
 const sha256 = (bytes) => createHash("sha256").update(bytes).digest("hex");
-const formBytes = (form) => readFile(new URL(`../${FORM_FILES[form]}`, import.meta.url));
+const formBytes = (form) => readFile(new URL(`../${FORM_FILES[2025][form]}`, import.meta.url));
 const fixtureBytes = (url) => readFile(new URL(`../${DRAFT_FONT_FIXTURES[url].path}`, import.meta.url));
 const fontFilesFor = (form) => Promise.all(draftFontsFor(form).files.map((file) => fixtureBytes(file.url)));
 const F = (name) => `form1[0].${name}`;
@@ -188,11 +188,11 @@ function subsetProblems({ file, toUnicode }, sourceFonts) {
 }
 
 test("the three forms match their pinned sha256", async () => {
-  for (const form of Object.keys(FORM_FILES)) assert.equal(sha256(await formBytes(form)), FORM_SHA256[form], form);
+  for (const form of Object.keys(FORM_FILES[2025])) assert.equal(sha256(await formBytes(form)), FORM_SHA256[2025][form], form);
 });
 
 test("every name the map can produce exists in its form, with the right type", async () => {
-  for (const form of Object.keys(FORM_FILES)) {
+  for (const form of Object.keys(FORM_FILES[2025])) {
     const pdf = await PDFDocument.load(await formBytes(form));
     const fields = pdf.getForm();
     for (const name of draftFieldNames(form)) assert.ok(fields.getField(name), `${form}: ${name}`);

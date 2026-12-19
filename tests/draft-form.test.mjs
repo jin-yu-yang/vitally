@@ -1,8 +1,9 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import {
-  FORM_FILES, FORM_SHA256, draftFields, draftFieldNames, draftStamp,
+  FORM_FILES, FORM_SHA256, FIELD_MAPS, hasForm, draftFields, draftFieldNames, draftStamp,
 } from "../src/draft-form.mjs";
+import { FORM_TAX_YEARS } from "../src/tax-year.mjs";
 import { shadedName } from "../src/shaded-fields.mjs";
 import { findQuestion, wording } from "../src/intake-catalogue.mjs";
 import { setHantMap } from "../src/hant.mjs";
@@ -122,17 +123,42 @@ const MARRIED = Object.freeze({
 const OPTIONS = { form: "en", reference: "VT-ABCD-EFGH", today: "2026-10-04" };
 const draft = (answers = MARRIED, options = OPTIONS) => draftFields(answers, options);
 
-test("the three forms are named and pinned", () => {
+test("the three forms are named and pinned, by tax year", () => {
   assert.deepEqual(FORM_FILES, {
-    en: "src/forms/f13614c-2025.pdf",
-    "zh-s": "src/forms/f13614cn-2025.pdf",
-    "zh-t": "src/forms/f13614ct-2025.pdf",
+    2025: {
+      en: "src/forms/f13614c-2025.pdf",
+      "zh-s": "src/forms/f13614cn-2025.pdf",
+      "zh-t": "src/forms/f13614ct-2025.pdf",
+    },
   });
   assert.deepEqual(FORM_SHA256, {
-    en: "160507ac6daa8cc5e3126ad51ba5c2050c786337048f434f8336b48d92992c9d",
-    "zh-s": "a8c4909bf41a947cd7bcffdca4c106b8e5640fc4f24cc9bb4f29f018f121f5c2",
-    "zh-t": "f3eef75ca2683ab106281198b33c7ea0485f06dcadd9f16decfe4d790ac33487",
+    2025: {
+      en: "160507ac6daa8cc5e3126ad51ba5c2050c786337048f434f8336b48d92992c9d",
+      "zh-s": "a8c4909bf41a947cd7bcffdca4c106b8e5640fc4f24cc9bb4f29f018f121f5c2",
+      "zh-t": "f3eef75ca2683ab106281198b33c7ea0485f06dcadd9f16decfe4d790ac33487",
+    },
   });
+});
+
+test("the form tables are keyed by exactly the tax years that have a form", () => {
+  assert.deepEqual(Object.keys(FORM_FILES).map(Number), FORM_TAX_YEARS);
+  assert.deepEqual(Object.keys(FORM_SHA256).map(Number), FORM_TAX_YEARS);
+  assert.deepEqual(Object.keys(FIELD_MAPS).map(Number), FORM_TAX_YEARS);
+  assert.equal(hasForm(2025), true);
+  assert.equal(hasForm(2026), false);
+  assert.equal(hasForm(null), false);
+});
+
+test("a tax year without a form is refused with NO_FORM", () => {
+  assert.throws(() => draftFields(MARRIED, { ...OPTIONS, taxYear: 2026 }), (e) => e instanceof Error && e.code === "NO_FORM");
+  assert.throws(() => draftFieldNames("en", 2026), (e) => e.code === "NO_FORM");
+});
+
+test("naming the tax year 2025 changes nothing", () => {
+  for (const form of ["en", "zh-s", "zh-t"]) {
+    const options = { ...OPTIONS, form };
+    assert.deepEqual(draftFields(MARRIED, { ...options, taxYear: 2025 }), draftFields(MARRIED, options), form);
+  }
 });
 
 test("a married client: names, dates, phones and the address", () => {

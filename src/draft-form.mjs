@@ -15,18 +15,24 @@ import { sourceText } from "./language.mjs";
 import { t } from "./client-text.mjs";
 import { SHADED_FIELDS, shadedName, shadedPrint, visibleShaded } from "./shaded-fields.mjs";
 
+// The forms and their field maps are keyed by tax year. A year not listed has
+// no form (hasForm); FORM_TAX_YEARS (src/tax-year.mjs) lists the same years.
 export const FORM_FILES = Object.freeze({
-  en: "src/forms/f13614c-2025.pdf",
-  "zh-s": "src/forms/f13614cn-2025.pdf",
-  "zh-t": "src/forms/f13614ct-2025.pdf",
+  2025: Object.freeze({
+    en: "src/forms/f13614c-2025.pdf",
+    "zh-s": "src/forms/f13614cn-2025.pdf",
+    "zh-t": "src/forms/f13614ct-2025.pdf",
+  }),
 });
 
 // Pinned, so a silent swap of a form cannot break the field map (checked by
 // tests/draft-pdf.test.mjs against the committed files).
 export const FORM_SHA256 = Object.freeze({
-  en: "160507ac6daa8cc5e3126ad51ba5c2050c786337048f434f8336b48d92992c9d",
-  "zh-s": "a8c4909bf41a947cd7bcffdca4c106b8e5640fc4f24cc9bb4f29f018f121f5c2",
-  "zh-t": "f3eef75ca2683ab106281198b33c7ea0485f06dcadd9f16decfe4d790ac33487",
+  2025: Object.freeze({
+    en: "160507ac6daa8cc5e3126ad51ba5c2050c786337048f434f8336b48d92992c9d",
+    "zh-s": "a8c4909bf41a947cd7bcffdca4c106b8e5640fc4f24cc9bb4f29f018f121f5c2",
+    "zh-t": "f3eef75ca2683ab106281198b33c7ea0485f06dcadd9f16decfe4d790ac33487",
+  }),
 });
 
 const PREFIX = "form1[0].";
@@ -231,26 +237,43 @@ const MEMBER_YES_NO = [
   ["ippin", "issuedIPPIN", "draft.ippin"],
 ];
 
+// The per-form tables above, for each tax year that has a form.
+export const FIELD_MAPS = Object.freeze({
+  2025: Object.freeze({
+    names: FORM_NAMES, text: TEXT, consentText: CONSENT_TEXT, yesNo: YES_NO, who: WHO,
+    choice: CHOICE, yesBox: YES_BOX, multi: MULTI,
+  }),
+});
+
+/** True when ViTally has a Form 13614-C for this tax year. */
+export const hasForm = (taxYear) => Object.hasOwn(FORM_FILES, taxYear);
+
+function mapsFor(taxYear) {
+  if (!hasForm(taxYear)) throw Object.assign(new Error(`No Form 13614-C for tax year ${taxYear}`), { code: "NO_FORM" });
+  return FIELD_MAPS[taxYear];
+}
+
 // The language of each form's generated lines (spec 2026-10-05 §3.5).
 const FORM_LANG = Object.freeze({ en: "en", "zh-s": "zh-Hans", "zh-t": "zh-Hant" });
 
-const familyOf = (form) => {
-  if (!Object.hasOwn(FORM_FILES, form)) throw new Error(`Unknown draft form: ${form}`);
-  return form === "en" ? FORM_NAMES.en : FORM_NAMES.zh;
+const familyOf = (form, maps) => {
+  if (!Object.hasOwn(FORM_FILES[defaultTaxYear], form)) throw new Error(`Unknown draft form: ${form}`);
+  return form === "en" ? maps.names.en : maps.names.zh;
 };
 
 /** Every field name (with its prefix) that `draftFields` can produce for this form. */
-export function draftFieldNames(form) {
-  const names = familyOf(form);
+export function draftFieldNames(form, taxYear = defaultTaxYear) {
+  const maps = mapsFor(taxYear);
+  const names = familyOf(form, maps);
   const all = [
-    ...Object.values(TEXT).map(([box]) => box),
-    ...Object.values(CONSENT_TEXT).map(([box]) => box),
-    ...Object.values(YES_NO).flat(),
+    ...Object.values(maps.text).map(([box]) => box),
+    ...Object.values(maps.consentText).map(([box]) => box),
+    ...Object.values(maps.yesNo).flat(),
     names.married_last_day, names.lived_apart_last_6mo, names.inc_rental_home,
-    ...Object.values(WHO).flatMap((stem) => Object.values(WHO_SUFFIX).map((suffix) => `${stem}${suffix}[0]`)),
-    ...Object.values(CHOICE).flatMap((options) => Object.values(options)),
-    ...Object.values(YES_BOX),
-    ...Object.values(MULTI).flatMap((stem) => Object.values(RACE_BOXES).map((box) => `${stem}${box}`)),
+    ...Object.values(maps.who).flatMap((stem) => Object.values(WHO_SUFFIX).map((suffix) => `${stem}${suffix}[0]`)),
+    ...Object.values(maps.choice).flatMap((options) => Object.values(options)),
+    ...Object.values(maps.yesBox),
+    ...Object.values(maps.multi).flatMap((stem) => Object.values(RACE_BOXES).map((box) => `${stem}${box}`)),
     ...Array.from({ length: ROWS }, (_, i) => ROW_COLUMNS.map((column) => rowBox(i + 1, column))).flat(),
     "page5[0].AdditionalComments[0].AdditionalNotesComments[0]",
   ].flat();
@@ -395,8 +418,9 @@ function commentsFor(answers, members, lang) {
  * and the `fileName` the builder and the page use. `words.continuedOn` keeps
  * its `{page}` for the builder, which knows the page.
  */
-export function draftFields(answers, { form = "en", reference = "", today, shaded = null, version = 2 } = {}) {
-  const names = familyOf(form);
+export function draftFields(answers, { form = "en", taxYear = defaultTaxYear, reference = "", today, shaded = null, version = 2 } = {}) {
+  const maps = mapsFor(taxYear);
+  const names = familyOf(form, maps);
   const visible = visibleAnswers(version, answers ?? {});
   const text = {};
   const checks = [];
@@ -414,15 +438,15 @@ export function draftFields(answers, { form = "en", reference = "", today, shade
   // by its own show-if.
   const SPOUSE_LINES = new Set(["sp_first_name", "sp_middle_name", "sp_last_name", "sp_dob"]);
   const joint = spouseShown(visible);
-  for (const [id, [box, how]] of Object.entries(TEXT))
+  for (const [id, [box, how]] of Object.entries(maps.text))
     if (answered(id) && (joint || !SPOUSE_LINES.has(id))) put(box, write(visible[id], how));
 
   const consentPage = visible.gcf_consent === "yes";
   if (consentPage)
-    for (const [id, [box, how]] of Object.entries(CONSENT_TEXT)) if (answered(id)) put(box, write(visible[id], how));
+    for (const [id, [box, how]] of Object.entries(maps.consentText)) if (answered(id)) put(box, write(visible[id], how));
 
   const yesNo = {
-    ...YES_NO,
+    ...maps.yesNo,
     married_last_day: names.married_last_day,
     lived_apart_last_6mo: names.lived_apart_last_6mo,
   };
@@ -435,18 +459,18 @@ export function draftFields(answers, { form = "en", reference = "", today, shade
   // The Spouse box only counts while there is a spouse: a choice left over
   // from before a change of marital status ticks nothing (spouseShowIf).
   const hasSpouse = joint;
-  for (const [id, stem] of Object.entries(WHO)) {
+  for (const [id, stem] of Object.entries(maps.who)) {
     if (!answered(id) || !Array.isArray(visible[id])) continue;
     for (const choice of ["me", "spouse", "none"])
       if (visible[id].includes(choice) && (choice !== "spouse" || hasSpouse)) tick(`${stem}${WHO_SUFFIX[choice]}[0]`);
   }
 
-  for (const [id, options] of Object.entries(CHOICE)) if (answered(id)) tick(options[visible[id]]);
+  for (const [id, options] of Object.entries(maps.choice)) if (answered(id)) tick(options[visible[id]]);
 
-  const yesBoxes = { ...YES_BOX, inc_rental_home: names.inc_rental_home };
+  const yesBoxes = { ...maps.yesBox, inc_rental_home: names.inc_rental_home };
   for (const [id, box] of Object.entries(yesBoxes)) if (visible[id] === "yes") tick(box);
 
-  for (const [id, stem] of Object.entries(MULTI)) {
+  for (const [id, stem] of Object.entries(maps.multi)) {
     if (!answered(id) || !Array.isArray(visible[id])) continue;
     for (const [value, box] of Object.entries(RACE_BOXES)) if (visible[id].includes(value)) tick(`${stem}${box}`);
   }
