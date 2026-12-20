@@ -3,11 +3,13 @@
 // The PDF itself is built by `draft-pdf.mjs` in the browser; nothing here
 // reads a file or touches pdf-lib.
 //
-// The three forms are Rev. 10-2025 (English, Simplified and Traditional
-// Chinese). Their field names match except four marital-status boxes and the
-// nesting of "income from renting out your house", so each form gets its own
-// names for those. Every name below is written without the `form1[0].` prefix
-// that `draftFields` adds.
+// The forms are Rev. 10-2025 (tax year 2025) and Rev. 10-2026 (tax year 2026),
+// each in English, Simplified and Traditional Chinese. Each tax year's map is
+// per form (`en`, `zh-s`, `zh-t`): the tables the forms share are shared by
+// reference, and each form names only the boxes that differ. Every 2026 name
+// was mapped from the printed label beside its widget, never the IRS tooltip
+// (several 2026 tooltips are wrong). Every name below is written without the
+// `form1[0].` prefix that `draftFields` adds.
 import { CATALOGUE, catalogueFor, isAnswered, memberNameParts, spouseShown, visibleAnswers, wording } from "./intake-catalogue.mjs";
 import { defaultTaxYear } from "./tax-year.mjs";
 import { formatAnswer, formatDate } from "./intake-form.mjs";
@@ -52,23 +54,22 @@ const MONEY = "page2[0].receivedMoneyFrom[0].";
 const COLUMN1 = `${P1}youSpouseWereIn[0].column1[0].`;
 const COLUMN2 = `${P1}youSpouseWereIn[0].column2[0].`;
 const OPTIONAL = "page4[0].optionalQuestions[0].";
-export const COMMENTS_FIELD = `${PREFIX}page5[0].AdditionalComments[0].AdditionalNotesComments[0]`;
+const COMMENTS_2025 = "page5[0].AdditionalComments[0].AdditionalNotesComments[0]";
 
-// The names that differ between the English and the Chinese forms. The two
-// Chinese marital boxes sit exactly where the English ones do (same widget
-// rectangles; tests/draft-pdf.test.mjs), so they are the same questions.
-const FORM_NAMES = {
-  en: {
-    married_last_day: [`${MARITAL}lastDay[0].lastDayYes[0]`, `${MARITAL}lastDay[0].lastDayNo[0]`],
-    lived_apart_last_6mo: [`${MARITAL}liveApart[0].liveApartYes[0]`, `${MARITAL}liveApart[0].liveApartNo[0]`],
-    inc_rental_home: `${MONEY}incomeRentingHouse[0]`,
-  },
-  zh: {
-    married_last_day: [`${MARITAL}marriedForAll[0].forAllYes[0]`, `${MARITAL}marriedForAll[0].forAllNo[0]`],
-    lived_apart_last_6mo: [`${MARITAL}liveWithSpouse[0].liveWithYes[0]`, `${MARITAL}liveWithSpouse[0].liveWithNo[0]`],
-    inc_rental_home: `${MONEY}incomeRentingHouse[0].incomeRentingHouse[0]`,
-  },
+// The marital boxes that differ between the English and the Chinese forms
+// (the same in 2025 and 2026). The two Chinese marital boxes sit exactly where
+// the English ones do (same widget rectangles; tests/draft-pdf.test.mjs), so
+// they are the same questions.
+const MARITAL_EN = {
+  married_last_day: [`${MARITAL}lastDay[0].lastDayYes[0]`, `${MARITAL}lastDay[0].lastDayNo[0]`],
+  lived_apart_last_6mo: [`${MARITAL}liveApart[0].liveApartYes[0]`, `${MARITAL}liveApart[0].liveApartNo[0]`],
 };
+const MARITAL_ZH = {
+  married_last_day: [`${MARITAL}marriedForAll[0].forAllYes[0]`, `${MARITAL}marriedForAll[0].forAllNo[0]`],
+  lived_apart_last_6mo: [`${MARITAL}liveWithSpouse[0].liveWithYes[0]`, `${MARITAL}liveWithSpouse[0].liveWithNo[0]`],
+};
+const RENTAL_HOME_EN = `${MONEY}incomeRentingHouse[0]`;
+const RENTAL_HOME_ZH = `${MONEY}incomeRentingHouse[0].incomeRentingHouse[0]`;
 
 // Text boxes: answer id → [box, how the value is written].
 const TEXT = {
@@ -98,13 +99,14 @@ const TEXT = {
   inc_wages_job_count: [`${MONEY}howManyJobs[0]`, "text"],
 };
 
-// Form 15080 (page 6): filled only when gcf_consent = yes.
-const CONSENT_TEXT = {
-  gcf_tp_signature: ["page6[0].primaryTaxpayer[0]", "text"],
-  gcf_tp_date: ["page6[0].primaryDateSigned[0]", "date"],
-  gcf_sp_signature: ["page6[0].secondaryTaxpayer[0]", "text"],
-  gcf_sp_date: ["page6[0].secondaryDateSigned[0]", "date"],
-};
+// Form 15080 (the sixth page): filled only when gcf_consent = yes. `stem` is
+// the subform its four boxes sit in; it is not always "page6[0]" (2026).
+const consentText = (stem) => ({
+  gcf_tp_signature: [`${stem}primaryTaxpayer[0]`, "text"],
+  gcf_tp_date: [`${stem}primaryDateSigned[0]`, "date"],
+  gcf_sp_signature: [`${stem}secondaryTaxpayer[0]`, "text"],
+  gcf_sp_date: [`${stem}secondaryDateSigned[0]`, "date"],
+});
 
 // Yes/no pairs: answer id → [yes box, no box]. "not_sure" ticks neither.
 const YES_NO = {
@@ -172,7 +174,7 @@ const CHOICE = {
   },
 };
 
-// "Check if yes" boxes: the 2025 forms have no Unsure box, so not_sure ticks
+// "Check if yes" boxes: the forms have no Unsure box, so not_sure ticks
 // nothing and goes to the "Not sure" line instead. inc_rental_home is per form.
 const EXPENSES = "page3[0].paidFollowingExpenses[0].";
 const PAID = "page3[0].paidExpenses[0].";
@@ -247,45 +249,123 @@ const MEMBER_YES_NO = [
   ["ippin", "issuedIPPIN", "draft.ippin"],
 ];
 
-// The per-form tables above, for each tax year that has a form.
+// The baselines of Additional Comments' ruled lines: each line of comments
+// sits 2 pt above its rule. Read from each form's page 5 (the rules inside the
+// box, top down); the 2026 Chinese forms rule about every 20 pt, unevenly.
+const everyRule = (first, pitch, count) => Array.from({ length: count }, (_, k) => first + 2 - k * pitch);
+const above = (rules) => rules.map((y) => Math.round((y + 2) * 10) / 10);
+const LINES_2025 = Object.freeze(everyRule(558, 18, 30));
+
+// The 2025 forms: the English names, and the Chinese ones (zh-s and zh-t share
+// every name).
+const form2025 = (marital, rentalHome) => Object.freeze({
+  marital, inc_rental_home: rentalHome, text: TEXT, yesNo: YES_NO, who: WHO, choice: CHOICE, yesBox: YES_BOX, multi: MULTI,
+  consent: consentText("page6[0]."), comments: COMMENTS_2025, commentLines: LINES_2025,
+});
+
+// Tax year 2026 (Rev. 10-2026), design D5: what differs from 2025, per form.
+// "Check by mail" (refund) and the energy-efficient items row are gone; the
+// balance due offers Bank account and Other with a "specify" box; the
+// self-employment question has a GIG income follow-up; "Did you live in two or
+// more states" moved down a row; `otherPurchase[0]` now reads "Purchased a new
+// vehicle"; Form 15080 and Additional Comments are renamed in some forms.
+const { evt_energy: _energy, ...YES_BOX_2026 } = YES_BOX;
+const { check: _check, ...REFUND_2026 } = CHOICE.refund_method;
+const BALANCE = `${P1}haveBlanceDue[0].`;
+const form2026 = ({ marital, rentalHome, twoStates, other, specify, gig, consent, comments, commentLines }) => Object.freeze({
+  marital,
+  inc_rental_home: rentalHome,
+  text: { ...TEXT, payment_method_other: [`${BALANCE}${specify}`, "text"] },
+  yesNo: { ...YES_NO, multi_state: twoStates.map((box) => `${P1}${box}`), inc_gig: gig.map((box) => `${MONEY}${box}`) },
+  who: WHO,
+  choice: {
+    ...CHOICE,
+    refund_method: REFUND_2026,
+    payment_method: { bank_account: `${BALANCE}blanceBankAccount[0]`, other: `${BALANCE}${other}` },
+  },
+  yesBox: YES_BOX_2026,
+  multi: MULTI,
+  consent: consentText(consent),
+  comments,
+  commentLines: Object.freeze(commentLines),
+});
+
+// The per-form tables, for each tax year that has a form.
 export const FIELD_MAPS = Object.freeze({
   2025: Object.freeze({
-    names: FORM_NAMES, text: TEXT, consentText: CONSENT_TEXT, yesNo: YES_NO, who: WHO,
-    choice: CHOICE, yesBox: YES_BOX, multi: MULTI,
+    forms: Object.freeze({
+      en: form2025(MARITAL_EN, RENTAL_HOME_EN),
+      "zh-s": form2025(MARITAL_ZH, RENTAL_HOME_ZH),
+      "zh-t": form2025(MARITAL_ZH, RENTAL_HOME_ZH),
+    }),
+  }),
+  2026: Object.freeze({
+    forms: Object.freeze({
+      en: form2026({
+        marital: MARITAL_EN, rentalHome: RENTAL_HOME_EN,
+        twoStates: ["liveTwoStates[0].twoStatesYes[0]", "liveTwoStates[0].twoStatesNo[0]"],
+        other: "blanceMailPayment[0]", specify: "TextField1[0]",
+        // The No box sits in the loss question's subform: [1], not the loss's own No ([0]).
+        gig: ["lossLastReturn[0].gigIncomeYes[0]", "lossLastReturn[0].reportLossNo[1]"],
+        consent: "page1[1].", comments: COMMENTS_2025,
+        commentLines: everyRule(558, 18, 20),
+      }),
+      "zh-s": form2026({
+        marital: MARITAL_ZH, rentalHome: RENTAL_HOME_ZH,
+        twoStates: ["anyoneElseClaim[0].didYouLive[0].liveYes[0]", "anyoneElseClaim[0].didYouLive[0].liveNo[0]"],
+        other: "blanceDirectPay[0]", specify: "TextField1[0]",
+        gig: ["gigIncome[0].gigIncomeYes[0]", "gigIncome[0].gigIncomeNo[0]"],
+        consent: "page7[0].", comments: "page5[0].AdditionalNotesComments[0]",
+        commentLines: above([554.4, 534.4, 514.4, 494.4, 474.4, 453.6, 434.4, 414.4, 394.4, 374.4,
+          354.4, 334.4, 314.4, 294.4, 274.4, 254.4, 234.4, 214.4, 194.4, 172.8]),
+      }),
+      "zh-t": form2026({
+        marital: MARITAL_ZH, rentalHome: RENTAL_HOME_ZH,
+        twoStates: ["liveWorkStates[0].liveWorkYes[0]", "liveWorkStates[0].liveWorkNo[0]"],
+        other: "otherOption[0]", specify: "otherSpecify[0]",
+        gig: ["gigIncome[0].gigIncomeYes[0]", "gigIncome[0].gigIncomeNo[0]"],
+        consent: "page6[0].", comments: COMMENTS_2025,
+        commentLines: above([558, 538, 518, 498.1, 478.1, 458.1, 438.1, 418.1, 398.2, 378.2,
+          358.2, 338.2, 318.2, 298.3, 278.3, 258.3, 238.3, 218.3, 198.4, 178.4]),
+      }),
+    }),
   }),
 });
 
 /** True when ViTally has a Form 13614-C and its field map for this tax year. */
 export const hasForm = (taxYear) => Object.hasOwn(FORM_FILES, taxYear) && Object.hasOwn(FIELD_MAPS, taxYear);
 
-function mapsFor(taxYear) {
+// One form's map. The tax year is required: a draft is always for one case's year.
+function mapOf(form, taxYear) {
   if (!hasForm(taxYear)) throw Object.assign(new Error(`No Form 13614-C for tax year ${taxYear}`), { code: "NO_FORM" });
-  return FIELD_MAPS[taxYear];
+  const forms = FIELD_MAPS[taxYear].forms;
+  if (!Object.hasOwn(forms, form)) throw new Error(`Unknown draft form: ${form}`);
+  return forms[form];
 }
 
 // The language of each form's generated lines (spec 2026-10-05 §3.5).
 const FORM_LANG = Object.freeze({ en: "en", "zh-s": "zh-Hans", "zh-t": "zh-Hant" });
 
-const familyOf = (form, maps) => {
-  if (!Object.hasOwn(FORM_FILES[defaultTaxYear], form)) throw new Error(`Unknown draft form: ${form}`);
-  return form === "en" ? maps.names.en : maps.names.zh;
-};
+/** The full name of the form's Additional Comments field in this tax year. */
+export const commentsField = (form, taxYear) => PREFIX + mapOf(form, taxYear).comments;
 
-/** Every field name (with its prefix) that `draftFields` can produce for this form. */
-export function draftFieldNames(form, taxYear = defaultTaxYear) {
-  const maps = mapsFor(taxYear);
-  const names = familyOf(form, maps);
+/** The full names of the form's four Form 15080 boxes in this tax year: blank unless gcf_consent = yes. */
+export const consentFields = (form, taxYear) => Object.values(mapOf(form, taxYear).consent).map(([box]) => PREFIX + box);
+
+/** Every field name (with its prefix) that `draftFields` can produce for this form and tax year. */
+export function draftFieldNames(form, taxYear) {
+  const map = mapOf(form, taxYear);
   const all = [
-    ...Object.values(maps.text).map(([box]) => box),
-    ...Object.values(maps.consentText).map(([box]) => box),
-    ...Object.values(maps.yesNo).flat(),
-    names.married_last_day, names.lived_apart_last_6mo, names.inc_rental_home,
-    ...Object.values(maps.who).flatMap((stem) => Object.values(WHO_SUFFIX).map((suffix) => `${stem}${suffix}[0]`)),
-    ...Object.values(maps.choice).flatMap((options) => Object.values(options)),
-    ...Object.values(maps.yesBox),
-    ...Object.values(maps.multi).flatMap((stem) => Object.values(RACE_BOXES).map((box) => `${stem}${box}`)),
+    ...Object.values(map.text).map(([box]) => box),
+    ...Object.values(map.consent).map(([box]) => box),
+    ...Object.values(map.yesNo).flat(),
+    map.marital.married_last_day, map.marital.lived_apart_last_6mo, map.inc_rental_home,
+    ...Object.values(map.who).flatMap((stem) => Object.values(WHO_SUFFIX).map((suffix) => `${stem}${suffix}[0]`)),
+    ...Object.values(map.choice).flatMap((options) => Object.values(options)),
+    ...Object.values(map.yesBox),
+    ...Object.values(map.multi).flatMap((stem) => Object.values(RACE_BOXES).map((box) => `${stem}${box}`)),
     ...Array.from({ length: ROWS }, (_, i) => ROW_COLUMNS.map((column) => rowBox(i + 1, column))).flat(),
-    "page5[0].AdditionalComments[0].AdditionalNotesComments[0]",
+    map.comments,
   ].flat();
   return [...new Set(all)].map((name) => PREFIX + name);
 }
@@ -426,14 +506,18 @@ function commentsFor(answers, members, lang) {
  * longer shows don't print; see visibleShaded), and words the stamp.
  * Returns `{ text, checks, comments, consentPage, words, notes, preparerEntries }`, plus the `stamp`
  * and the `fileName` the builder and the page use. `words.continuedOn` keeps
- * its `{page}` for the builder, which knows the page.
+ * its `{page}` for the builder, which knows the page. For the builder it also
+ * returns this form's `commentsField` and `commentLines` (Additional Comments
+ * and the baselines of its ruled lines) and `consentFields` (the Form 15080
+ * boxes, left blank unless `consentPage`).
+ * `taxYear` is required (NO_FORM without a form for it): it picks the form's
+ * field map.
  */
 // Precondition: callers run this while the active tax year (`activeTaxYear` in
 // intake-catalogue.mjs) equals `taxYear`. `taxYear` picks the form and field maps, but the
 // rules inside read the window's active catalogue.
-export function draftFields(answers, { form = "en", taxYear = defaultTaxYear, reference = "", today, shaded = null, version = 2 } = {}) {
-  const maps = mapsFor(taxYear);
-  const names = familyOf(form, maps);
+export function draftFields(answers, { form = "en", taxYear, reference = "", today, shaded = null, version = 2 } = {}) {
+  const map = mapOf(form, taxYear);
   const visible = visibleAnswers(version, answers ?? {});
   const text = {};
   const checks = [];
@@ -451,17 +535,17 @@ export function draftFields(answers, { form = "en", taxYear = defaultTaxYear, re
   // by its own show-if.
   const SPOUSE_LINES = new Set(["sp_first_name", "sp_middle_name", "sp_last_name", "sp_dob"]);
   const joint = spouseShown(visible);
-  for (const [id, [box, how]] of Object.entries(maps.text))
+  for (const [id, [box, how]] of Object.entries(map.text))
     if (answered(id) && (joint || !SPOUSE_LINES.has(id))) put(box, write(visible[id], how));
 
   const consentPage = visible.gcf_consent === "yes";
   if (consentPage)
-    for (const [id, [box, how]] of Object.entries(maps.consentText)) if (answered(id)) put(box, write(visible[id], how));
+    for (const [id, [box, how]] of Object.entries(map.consent)) if (answered(id)) put(box, write(visible[id], how));
 
   const yesNo = {
-    ...maps.yesNo,
-    married_last_day: names.married_last_day,
-    lived_apart_last_6mo: names.lived_apart_last_6mo,
+    ...map.yesNo,
+    married_last_day: map.marital.married_last_day,
+    lived_apart_last_6mo: map.marital.lived_apart_last_6mo,
   };
   for (const [id, [yes, no]] of Object.entries(yesNo)) {
     if (!answered(id)) continue;
@@ -472,18 +556,18 @@ export function draftFields(answers, { form = "en", taxYear = defaultTaxYear, re
   // The Spouse box only counts while there is a spouse: a choice left over
   // from before a change of marital status ticks nothing (spouseShowIf).
   const hasSpouse = joint;
-  for (const [id, stem] of Object.entries(maps.who)) {
+  for (const [id, stem] of Object.entries(map.who)) {
     if (!answered(id) || !Array.isArray(visible[id])) continue;
     for (const choice of ["me", "spouse", "none"])
       if (visible[id].includes(choice) && (choice !== "spouse" || hasSpouse)) tick(`${stem}${WHO_SUFFIX[choice]}[0]`);
   }
 
-  for (const [id, options] of Object.entries(maps.choice)) if (answered(id)) tick(options[visible[id]]);
+  for (const [id, options] of Object.entries(map.choice)) if (answered(id)) tick(options[visible[id]]);
 
-  const yesBoxes = { ...maps.yesBox, inc_rental_home: names.inc_rental_home };
+  const yesBoxes = { ...map.yesBox, inc_rental_home: map.inc_rental_home };
   for (const [id, box] of Object.entries(yesBoxes)) if (visible[id] === "yes") tick(box);
 
-  for (const [id, stem] of Object.entries(maps.multi)) {
+  for (const [id, stem] of Object.entries(map.multi)) {
     if (!answered(id) || !Array.isArray(visible[id])) continue;
     for (const [value, box] of Object.entries(RACE_BOXES)) if (visible[id].includes(value)) tick(`${stem}${box}`);
   }
@@ -529,5 +613,8 @@ export function draftFields(answers, { form = "en", taxYear = defaultTaxYear, re
     continuedOn: t("draft.continued_on", { page: "{page}" }, lang),
     notice: t("draft.notice", {}, lang),
   };
-  return { text, checks, comments, consentPage, words, notes, preparerEntries, stamp, fileName };
+  return {
+    text, checks, comments, consentPage, words, notes, preparerEntries, stamp, fileName,
+    commentsField: PREFIX + map.comments, commentLines: map.commentLines, consentFields: consentFields(form, taxYear),
+  };
 }
