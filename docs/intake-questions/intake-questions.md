@@ -18,7 +18,7 @@
   - `none` (No one / 均无), which clears the other two when selected
 - **Every Yes/No question** has an extra option: `not_sure` (I'm not sure / 不确定). The volunteer will confirm it in person.
 - **Show if** = the question appears only when the condition is met.
-- **Tax years** (a question or a line that only some tax years use; a range is `from YYYY`, `to YYYY` or `YYYY to YYYY`, inclusive; write the year itself as `{taxYear}` in the text, never a fixed year):
+- **Tax years** (a question or a line that only some tax years use; a range is `from YYYY`, `to YYYY` or `YYYY to YYYY`, inclusive (YYYY stands for a four-digit year; the build refuses a real year in this text); write the year itself as `{taxYear}` in the text, never a fixed year):
   - a question: a line `**Tax years** from YYYY` under its id line;
   - an option: the tag right after `- `, for example `- [tax years to YYYY] \`check\` Mail me a paper check`;
   - a tip or a line of page text: the tag right after `> `, for example `> [tax years from YYYY] Tip: …`;

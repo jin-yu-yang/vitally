@@ -416,7 +416,7 @@ each year has three forms: English, 简体 (`zh-s`) and 繁體 (`zh-t`).
 | What | Where | Tax year 2025 (Rev. 10-2025) | Tax year 2026 (Rev. 10-2026) |
 |---|---|---|---|
 | Files | `FORM_FILES[year][form]` in [`src/draft-form.mjs`](../../src/draft-form.mjs) | `src/forms/f13614c-2025.pdf`, `f13614cn-2025.pdf`, `f13614ct-2025.pdf` | the same names with `-2026` |
-| Pins | `FORM_SHA256[year][form]` | checked by `tests/draft-pdf.test.mjs` against the committed files | the same |
+| Pins | `FORM_SHA256[year][form]` | checked by `tests/draft-form.test.mjs` against the committed files | the same |
 | Field map | `FIELD_MAPS[year].forms[form]` | marital and rental boxes, the two-states pair, the payment boxes, the GIG pair, `comments`, `commentLines`, `consent` | the same keys; the names differ per form |
 | Shaded keys | `shadedFieldsFor(year)` in [`src/shaded-fields.mjs`](../../src/shaded-fields.mjs) | 106 | 103 |
 | Intake text | `catalogueFor(year)` in [`src/intake-catalogue.mjs`](../../src/intake-catalogue.mjs) | `tests/fixtures/intake-catalogue-ty2025.json` is its exact text | its own ranges |
@@ -468,7 +468,8 @@ tips deduction began). `makeSampleAnswers({ taxYear })` in
 [`src/sample-data.mjs`](../../src/sample-data.mjs) gives answers the year's catalogue accepts
 (without the argument, the default year's).
 
-**Adding the next 13614-C revision.** For example Rev. 10-2027 for tax year 2027.
+**Adding the next 13614-C revision.** For example Rev. 10-2027 for tax year 2027 (YYYY stands for a
+four-digit year; the build refuses a real year in this text).
 
 1. **Download and pin.** Download the three forms (English, 简体, 繁體) from the IRS and commit them
    as downloaded (the XFA is kept, like the others) as `src/forms/f13614c-YYYY.pdf`,
@@ -479,7 +480,8 @@ tips deduction began). `makeSampleAnswers({ taxYear })` in
    by the label printed beside its widget (a tooltip can be wrong, and several 2026 ones were).
    Write `FIELD_MAPS[YYYY].forms[form]` with only what differs, and let tests pin the traps by widget
    rectangle against the committed PDFs. Every name `draftFieldNames(form, YYYY)` gives must exist in
-   its PDF, with the right type.
+   its PDF, with the right type: add the year to that test (`every 2026 name exists with its type` in
+   `tests/draft-form.test.mjs`).
 3. **Comment lines.** Re-read the ruled lines of the Additional Comments box (page 5) in each form
    and write `commentLines`; do not assume the pitch of the year before.
 4. **Shaded keys.** Add the year's table to `TABLES` in `src/shaded-fields.mjs`. A key keeps its

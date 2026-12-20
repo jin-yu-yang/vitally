@@ -1001,6 +1001,9 @@ test("app/index.html keeps lang=\"en\" and today's title, which frame.title repe
   assert.match(html, /<meta name="robots" content="noindex">/);
   const title = html.match(/<title>([^<]*)<\/title>/)[1];
   assert.equal(t("frame.title", { taxYear: defaultTaxYear }), title);
+  // The meta description names the same tax year as the title.
+  const description = html.match(/name="description"\s+content="([^"]*)"/)[1];
+  assert.deepEqual(description.match(/\b20\d\d\b/g), [String(defaultTaxYear)]);
 });
 
 test("src/ fetches site files through siteUrl, never page-relative", () => {

@@ -2,7 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 import { createDatabaseFixture, applyArgs, rejected } from "./support/database-fixture.mjs";
-import { SHADED_FIELDS, householdRows } from "../src/shaded-fields.mjs";
+import { SHADED_FIELDS, householdRows, shadedFieldsFor } from "../src/shaded-fields.mjs";
 
 const MIGRATION = new URL("../supabase/migrations/039_preparer_shaded_fields.sql", import.meta.url);
 const ASTRAL = "\u{1F600}"; // one character, two UTF-16 units
@@ -459,26 +459,22 @@ test("an identical replay returns the receipt and saves once", async () => {
 // ---------------------------------------------------------------------------
 // Change add-13614c-rev-10-2026 (#42, design D6), migration 070: the shaded
 // keys follow the case's tax year. Rev. 10-2026 drops six keys and adds three.
+// The database must give exactly what the browser's shadedFieldsFor gives.
 
-const RETIRED_2026 = ["income1099Misc", "income1099MiscCount", "incomeReportedElsewhere", "infoEnergyImprovement", "infoVehicleCredit", "infoVin"];
-const ADDED_2026 = { incomeQualifiedOvertime: "box", incomeQualifiedOvertimeCount: "count", info1098Vli: "box" };
 const shadedKeys = async (f, taxYear) =>
   (await f.sql("select vitally_private.shaded_keys($1::int) as keys", [taxYear])).rows[0].keys;
 
 test("shaded_keys gives each tax year's keys, and the table accepts both years' (#42)", async () => {
   const f = await createDatabaseFixture();
   try {
-    const keys2025 = SHADED_FIELDS.map((x) => x.key).sort();
-    assert.equal(keys2025.length, 106);
-    assert.deepEqual((await shadedKeys(f, 2025)).sort(), keys2025);
-    assert.deepEqual((await shadedKeys(f, 2024)).sort(), keys2025, "an earlier year has 2025's keys");
-    const keys2026 = [...keys2025.filter((key) => !RETIRED_2026.includes(key)), ...Object.keys(ADDED_2026)].sort();
-    assert.equal(keys2026.length, 103);
-    assert.deepEqual((await shadedKeys(f, 2026)).sort(), keys2026);
-    assert.deepEqual((await shadedKeys(f, 2027)).sort(), keys2026);
+    const keysOf = (year) => shadedFieldsFor(year).map((x) => x.key).sort();
+    assert.equal(keysOf(2025).length, 106);
+    assert.equal(keysOf(2026).length, 103);
+    // An earlier year has 2025's keys, a later one 2026's: shadedFieldsFor says so too.
+    for (const year of [2024, 2025, 2026, 2027]) assert.deepEqual((await shadedKeys(f, year)).sort(), keysOf(year), String(year));
     // check_preparer_fields (the table's shape check) takes every key of either
     // year with its own rule, so no stored row becomes invalid.
-    const kinds = { ...Object.fromEntries(SHADED_FIELDS.map((x) => [x.key, x.kind])), ...ADDED_2026 };
+    const kinds = Object.fromEntries([...shadedFieldsFor(2025), ...shadedFieldsFor(2026)].map((x) => [x.key, x.kind]));
     const sample = { cell: "yes", box: true, count: 3, amount: "12.50", vin: "AB12", year: "2020", reason: "Fictional", note: "Fictional" };
     const shape = async (fields) =>
       (await f.sql("select vitally_private.check_preparer_fields($1::jsonb) as ok", [JSON.stringify(fields)])).rows[0].ok;
