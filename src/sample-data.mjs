@@ -1,4 +1,4 @@
-import { findQuestion, isAnswered, spouseOnReturn, spouseShown } from "./intake-catalogue.mjs";
+import { findQuestion, isAnswered, spouseOnReturn, spouseShown, withTaxYear } from "./intake-catalogue.mjs";
 import { newMemberId } from "./intake-form.mjs";
 
 // One fictional person (spec 2026-09-30 §3.3), written out: a text question
@@ -141,9 +141,14 @@ function versionTwoAnswers(seed, married) {
 }
 
 // One fictional client's answers, fixed by the seed; `married` adds a spouse.
-// Only the questions the active tax year asks (tax year 2026 drops evt_energy).
-export function makeSampleAnswers({ seed = 0, married = false } = {}) {
-  return Object.fromEntries(Object.entries(versionTwoAnswers(seed, married)).filter(([id]) => findQuestion(2, id)));
+// By default they complete a draft in every supported tax year (2025 and
+// 2026): they keep evt_energy, which tax year 2026 doesn't ask but accepts,
+// and use only options both years offer. `taxYear` keeps only the questions
+// that year asks, for a caller that needs that year's exact shape.
+export function makeSampleAnswers({ seed = 0, married = false, taxYear } = {}) {
+  const answers = versionTwoAnswers(seed, married);
+  if (taxYear === undefined) return answers;
+  return withTaxYear(taxYear, () => Object.fromEntries(Object.entries(answers).filter(([id]) => findQuestion(2, id))));
 }
 
 /**

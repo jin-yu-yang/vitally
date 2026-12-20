@@ -3,30 +3,40 @@ import assert from "node:assert/strict";
 import { makeSampleAnswers, fillBlankAnswers, fictionalAnswers, sampleAnswersFor } from "../src/sample-data.mjs";
 import { checkValue, findQuestion, isAnswered, isMemberId, missingToSubmit, withTaxYear } from "../src/intake-catalogue.mjs";
 
-const passesEveryCheck = (answers) => {
+// `notAsked`: keys the active tax year doesn't ask but still accepts (tax year
+// 2026 drops evt_energy, add-13614c-rev-10-2026).
+const passesEveryCheck = (answers, { notAsked = [] } = {}) => {
   for (const [id, value] of Object.entries(answers)) {
     const question = findQuestion(2, id);
+    if (!question && notAsked.includes(id)) continue;
     assert.ok(question, `${id} is a catalogue field`);
     assert.equal(checkValue(question, value), null, `${id} passes its check`);
   }
 };
 
 test("a version-2 sample passes every value check and leaves nothing to answer", () => {
-  // In each tax year: tax year 2026 doesn't ask evt_energy (add-13614c-rev-10-2026).
+  // The default sample completes a draft in every supported tax year; with
+  // `taxYear` it holds only that year's questions (add-13614c-rev-10-2026,
+  // ruling R8): tax year 2026 doesn't ask evt_energy.
   for (const year of [2025, 2026])
     withTaxYear(year, () => {
       for (const seed of [0, 7])
         for (const married of [false, true]) {
           const answers = makeSampleAnswers({ seed, married });
-          passesEveryCheck(answers);
+          passesEveryCheck(answers, { notAsked: year === 2026 ? ["evt_energy"] : [] });
           assert.deepEqual(missingToSubmit(2, answers), [], `${year}: seed ${seed}, married ${married}`);
+          const exact = makeSampleAnswers({ seed, married, taxYear: year });
+          passesEveryCheck(exact);
+          assert.deepEqual(missingToSubmit(2, exact), [], `${year} exact: seed ${seed}, married ${married}`);
         }
-      assert.equal(Object.hasOwn(makeSampleAnswers(), "evt_energy"), year === 2025);
+      assert.equal(makeSampleAnswers().evt_energy, "no", "the default keeps evt_energy");
     });
+  assert.equal(Object.hasOwn(makeSampleAnswers({ taxYear: 2026 }), "evt_energy"), false);
+  assert.equal(makeSampleAnswers({ taxYear: 2025 }).evt_energy, "no");
   for (const seed of [0, 1, 2, 7, 99, -3]) {
     for (const married of [false, true]) {
       const answers = makeSampleAnswers({ seed, married });
-      passesEveryCheck(answers);
+      passesEveryCheck(answers, { notAsked: ["evt_energy"] });
       assert.deepEqual(missingToSubmit(2, answers), [], `seed ${seed}, married ${married}`);
       assert.equal(Object.hasOwn(answers, "form_version"), false);
       assert.deepEqual(Object.keys(answers).filter((id) => id.startsWith("gcf_")), []);
