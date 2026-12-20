@@ -49,7 +49,7 @@ Test environment: **live** since Nov 17, on the `govitally.org` domain, for invi
 fictional data, at <https://govitally.org>. It is a hosted Supabase project
 plus this repository's static front end ([`public-config.json`](public-config.json)), with email
 from `help@govitally.org`. How to deploy:
-[`docs/setup.md` §6–7](docs/setup.md#6-classroom-and-hosted-setup-pending). What is next:
+[`docs/setup.md` §6–7](docs/setup.md#6-classroom-and-hosted-setup). What is next:
 [docs/roadmap.md](docs/roadmap.md#deployment).
 
 ## Local Development

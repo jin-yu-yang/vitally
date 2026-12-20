@@ -16,7 +16,7 @@ hold permanent fictional rehearsal accounts for signing in by hand
 
 **Hosted test environment (Nov 17, 2026):** running for invited testers with fictional data. The
 hosted Supabase project has the migrations, the `accounts` Edge Function and its secrets, custom
-SMTP through Resend (sender `help@govitally.org`), Auth URLs set (Site URL still the old `https://govitally.org`; on merge day it is changed by hand to `https://govitally.org/app/` with matching Redirect URLs, and the `VITALLY_SITE_URL` secret to `https://govitally.org/signin/`, #218) and public sign-up off; the front
+SMTP through Resend (sender `help@govitally.org`), Auth URLs set (Site URL `https://govitally.org/app/` with matching Redirect URLs, and the `VITALLY_SITE_URL` secret `https://govitally.org/signin/`, changed for #218) and public sign-up off; the front
 end is served on the `govitally.org` domain with `/public-config.json` (#212). The current state
 is kept in [`docs/roadmap.md`](roadmap.md#deployment). Every test described below runs against the
 isolated local stack; none of it exercises the hosted project or real mail delivery.
@@ -341,7 +341,7 @@ start (without `--no-backup`) after this changes.
 
 A stack that is already running picks the template up after `supabase stop` (without
 `--no-backup`, which would delete its accounts) and `supabase start`. The hosted project needs the
-same template, set in its dashboard ([section 6](#6-classroom-and-hosted-setup-pending)).
+same template, set in its dashboard ([section 6](#6-classroom-and-hosted-setup)).
 
 `supabase init` writes the CLI's default ports: API 54321, PostgreSQL 54322, mail catcher web UI
 54324, and so on. Keep them if nothing else on this machine uses them, or change every enabled
@@ -889,7 +889,9 @@ a changed file.
 - **Internal findings, resolutions, and office notes never reach a client screen.** The browser
   story asserts this directly at the point where the client's own screen says "Ready to sign."
 
-## 6. Classroom and hosted setup (pending)
+<a id="6-classroom-and-hosted-setup-pending"></a>
+
+## 6. Classroom and hosted setup
 
 **Deployment prerequisite (blocking for the December test).** The hosted project needs custom
 SMTP (see below) for sign-in codes, and the `accounts` Edge Function deployed with
@@ -1114,14 +1116,16 @@ additionally requires nonempty, distinct `VITALLY_TEST_PROJECT_REF` and
 `sslmode=verify-full`, TLS verification on) rather than the transaction pooler (port 6543) or an
 unverified direct connection.
 
-## 7. Hosting (pending)
+<a id="7-hosting-pending"></a>
 
-`npm start` and its local server serve only the machine running them; nothing here is reachable
-from anywhere else. Publication (Task 10D) happens only with the user's explicit authorization and
-destination choice — this document does not invent or assume one. The built app is already
+## 7. Hosting
+
+`npm start` and its local server serve only the machine running them. The public copy has been
+live since Nov 17, 2026: GitHub Pages serves `main`'s root at <https://govitally.org>
+([`docs/roadmap.md`](roadmap.md#deployment)). The app is
 designed for static hosting with no build step (the committed vendor bundle, and
 `/public-config.json` resolved against the folder above `src/`, so it also works under a sub-path and so a static host can ship a plain JSON file at that path
-instead of running `server.mjs`). The GitHub Pages copy of `main`, served at <https://govitally.org>, ships the committed
+instead of running `server.mjs`). The GitHub Pages copy ships the committed
 [`public-config.json`](../public-config.json) for the hosted test project (#212), so it shows the
 landing page; the sign-in form is at `/app/`. A static copy without a configured file shows the same "ViTally is not configured
 yet" screen a fresh local checkout does.
@@ -1137,5 +1141,5 @@ point at `/signin/`, and the invitation email links there too (as `/signin`, wit
 Pages serves `main`'s root, so a deployed copy publishes every committed file, not only the page
 and its bundle: the migrations, the admin tooling, the tests and these documents are all fetchable
 at their repository paths. No secret is among them — `.gitignore` excludes `.env*` (except
-`*.example`) and `.vitally-targets*.json` — and whether publishing the rest of the repository is
-acceptable is part of what the hosting task (10D) settles with the user.
+`*.example`) and `.vitally-targets*.json` — and the repository itself is public on GitHub, so Pages
+publishes nothing that can't already be read there.
