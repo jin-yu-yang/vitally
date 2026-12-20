@@ -348,7 +348,7 @@ const APPENDIX_A = [
   ["other", {}, "other", "optional", "household"],
 ];
 
-test("Appendix A: every rule id has a scenario that produces its card", () => {
+test("Appendix A: every rule id has a scenario that produces its card", () => withTaxYear(2025, () => {
   assert.deepEqual(new Set(APPENDIX_A.map((r) => r[0])), new Set(RULE_TYPES.keys()));
   assert.equal(APPENDIX_A.length, 46);
   for (const [id, trigger, substep, group, type] of APPENDIX_A) {
@@ -362,9 +362,9 @@ test("Appendix A: every rule id has a scenario that produces its card", () => {
       assert.equal(cardsFor(single).some((c) => c.ruleId === id), false, `${id} shows with nothing answered`);
     }
   }
-});
+}));
 
-test("Appendix A: not_sure gives Maybe needed for the plain yes/not-sure rows, no hides them", () => {
+test("Appendix A: not_sure gives Maybe needed for the plain yes/not-sure rows, no hides them", () => withTaxYear(2025, () => {
   const plain = APPENDIX_A.filter(([id, t]) => Object.values(t).every((v) => v === "yes") && Object.keys(t).length === 1 && !["prior_return"].includes(id));
   assert.ok(plain.length > 30);
   for (const [id, trigger] of plain) {
@@ -372,7 +372,7 @@ test("Appendix A: not_sure gives Maybe needed for the plain yes/not-sure rows, n
     assert.equal(cardsFor({ ...single, [field]: "not_sure" }).find((c) => c.ruleId === id)?.group, "maybe", id);
     assert.equal(cardsFor({ ...single, [field]: "no" }).some((c) => c.ruleId === id), false, id);
   }
-});
+}));
 
 test("every answer-driven card has a why line and the question it links to", () => withTaxYear(2025, () => {
   for (const [id, trigger] of APPENDIX_A) {
@@ -386,6 +386,12 @@ test("every answer-driven card has a why line and the question it links to", () 
   assert.equal(ssnHh.ask, "hh");
   assert.ok(ssnHh.why.en);
 }));
+
+test("the energy card follows evt_energy: tax year 2025 only (add-13614c-rev-10-2026)", () => {
+  const energy = () => cardsFor({ ...single, evt_energy: "yes" }).some((c) => c.ruleId === "energy");
+  assert.equal(withTaxYear(2026, energy), false);
+  assert.equal(withTaxYear(2025, energy), true);
+});
 
 // Part 4d: card text in three languages (spec 2026-10-05 §2, §4)
 

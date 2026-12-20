@@ -974,6 +974,19 @@ test("offeredAnswers drops a choice, or a multi-choice element, the year doesn't
   assert.deepEqual(withTaxYear(2026, () => offeredAnswers(stored)), { language: "English" });
 });
 
+test("an answer to a question the year doesn't ask is not visible; another year's is kept (evt_energy)", () => {
+  withTaxYear(2026, () => {
+    const visible = visibleAnswers(2, { evt_energy: "yes", evt_hsa: "yes", form_version: "senior" });
+    assert.equal(Object.hasOwn(visible, "evt_energy"), false);
+    assert.equal(visible.evt_hsa, "yes");
+    assert.equal(visible.form_version, "senior", "a key that is no question of any year stays");
+  });
+  withTaxYear(2025, () => {
+    assert.equal(visibleAnswers(2, { evt_energy: "yes" }).evt_energy, "yes");
+    assert.equal(Object.hasOwn(visibleAnswers(2, { inc_gig: "yes", inc_self_employed: "yes" }), "inc_gig"), false);
+  });
+});
+
 test("a stale option is unanswered", () => {
   withTaxYear(2026, () => {
     assert.equal(Object.hasOwn(visibleAnswers(2, { refund_method: "check" }), "refund_method"), false);

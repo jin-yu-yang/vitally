@@ -332,16 +332,18 @@ export function offeredAnswers(answers = {}, { raw = source, year = taxYear } = 
   return out;
 }
 
-/** A copy of `answers` without the keys of hidden top-level questions, and
- * without what the tax year doesn't offer (offeredAnswers). Other keys stay. */
+/** A copy of `answers` without the keys of hidden top-level questions, of
+ * questions some tax year asks but the active one doesn't (evt_energy from
+ * 2026), and without what the tax year doesn't offer (offeredAnswers). Other
+ * keys stay. The stored answers are never changed. */
 export function visibleAnswers(version, answers = {}) {
   const offered = offeredAnswers(answers);
-  const hidden = new Set(
-    allQuestions(version)
-      .filter((question) => !isVisible(question, offered))
-      .map((question) => question.id),
+  const questions = allQuestions(version);
+  const asked = new Set(questions.map((question) => question.id));
+  const hidden = new Set(questions.filter((question) => !isVisible(question, offered)).map((question) => question.id));
+  return Object.fromEntries(
+    Object.entries(offered).filter(([key]) => !hidden.has(key) && (asked.has(key) || !isQuestionId(key))),
   );
-  return Object.fromEntries(Object.entries(offered).filter(([key]) => !hidden.has(key)));
 }
 
 // ---------------------------------------------------------------------------
