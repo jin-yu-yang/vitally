@@ -2,9 +2,10 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 import { PDFDocument, PDFCheckBox, PDFTextField } from "pdf-lib";
+import { getDocument } from "pdfjs-dist/legacy/build/pdf.mjs";
 import { FORM_FILES } from "../src/draft-form.mjs";
 import {
-  SHADED_FIELDS, SHADED_PAIRS, shadedName, shadedNames, readShaded, checkShaded, shadedPrint, shadedLabel,
+  SHADED_FIELDS, shadedFieldsFor, SHADED_PAIRS, shadedName, shadedNames, readShaded, checkShaded, shadedPrint, shadedLabel,
   NO_VALUES_MESSAGE, PREVIEW_SAVED_NOTE, PREVIEW_WARNING, uploadRefusal, reviewRows,
   householdRows, visibleShaded, shadedCaseRules,
 } from "../src/shaded-fields.mjs";
@@ -36,8 +37,10 @@ test("the one name that differs", () => {
   for (const form of ["zh-s", "zh-t"]) {
     assert.ok(shadedName("infoEnergyImprovement", form).endsWith("informationToReport[0].efficientHomeImprovement[0]"), form);
   }
-  const differing = SHADED_FIELDS.filter((f) => f.en !== f.zh).map((f) => f.key);
-  assert.deepEqual(differing, ["infoEnergyImprovement"]);
+  for (const form of ["zh-s", "zh-t"]) {
+    const differing = SHADED_FIELDS.filter((f) => f.en !== f[form]).map((f) => f.key);
+    assert.deepEqual(differing, ["infoEnergyImprovement"], form);
+  }
 });
 
 test("cells", () => {
@@ -221,4 +224,166 @@ test("hidden stored cells never block a Save with no change", () => {
 test("the case's household size is the visible rows, at most 4, and a record with no version reads as 2", () => {
   const record = { answers: { has_household_members: "yes", hh: members(6) } };
   assert.equal(shadedCaseRules(record, null).householdSize, 4);
+});
+
+// ---------------------------------------------------------------------------
+// The shaded keys follow the case's tax year (change add-13614c-rev-10-2026,
+// design D6). Rev. 10-2026 drops six keys and adds three; every 2026 name is
+// mapped from the printed label beside its widget.
+
+const RETIRED_2026 = ["income1099Misc", "income1099MiscCount", "incomeReportedElsewhere", "infoEnergyImprovement", "infoVehicleCredit", "infoVin"];
+const ADDED_2026 = { incomeQualifiedOvertime: "box", incomeQualifiedOvertimeCount: "count", info1098Vli: "box" };
+const keysOf = (year) => shadedFieldsFor(year).map((f) => f.key);
+const pdfBytes = (year, form) => readFile(new URL(`../${FORM_FILES[year][form]}`, import.meta.url));
+
+test("2025 has 106 keys, 2026 has 103", () => {
+  assert.deepEqual(keysOf(2025), SHADED_FIELDS.map((f) => f.key));
+  assert.equal(keysOf(2025).length, 106);
+  assert.equal(keysOf(2026).length, 103);
+  for (const year of [2025, 2026]) {
+    const fields = shadedFieldsFor(year);
+    assert.equal(new Set(fields.map((f) => f.key)).size, fields.length, `${year} keys are unique`);
+    assert.equal(new Set(fields.map((f) => f.label)).size, fields.length, `${year} labels are unique`);
+    for (const f of fields) for (const prop of ["key", "kind", "label", "en", "zh-s", "zh-t"]) assert.ok(f[prop], `${year} ${f.key} ${prop}`);
+  }
+  // As the database's shaded_keys: before 2026 (or no year) 2025's keys, from 2026 on 2026's.
+  for (const year of [2024, null, undefined]) assert.deepEqual(keysOf(year), keysOf(2025), String(year));
+  assert.deepEqual(keysOf(2027), keysOf(2026));
+  const expected = [...keysOf(2025).filter((key) => !RETIRED_2026.includes(key)), ...Object.keys(ADDED_2026)].sort();
+  assert.deepEqual([...keysOf(2026)].sort(), expected);
+  for (const [key, kind] of Object.entries(ADDED_2026)) assert.equal(shadedFieldsFor(2026).find((f) => f.key === key).kind, kind, key);
+  const label = (year, key) => shadedFieldsFor(year).find((f) => f.key === key).label;
+  assert.equal(label(2026, "household1LowIncome"), "Row 1: Income under $5,300");
+  assert.equal(label(2025, "household1LowIncome"), "Row 1: Income under $5,200");
+  assert.equal(label(2026, "incomeOther"), "Other income (e.g. 1099-MISC)");
+  assert.equal(label(2025, "incomeOther"), "Other income");
+  assert.equal(label(2026, "incomeQualifiedOvertime"), "Qualified overtime");
+  assert.equal(label(2026, "incomeQualifiedOvertimeCount"), "Qualified overtime #");
+  assert.equal(label(2026, "info1098Vli"), "1098-VLI");
+  assert.equal(shadedLabel("household1LowIncome", 2026), "Row 1: Income under $5,300");
+  assert.equal(shadedLabel("infoVin", 2026), "VIN", "another year's key keeps its own label");
+});
+
+// The fields of a 13614-C's shaded section, by where they sit in the form.
+const SHADED_AREA = /^form1\[0\]\.(page1\[0\]\.namesOf\[0\]\.Row[1-4]\[0\]\.(qualifyingChildDependent|ownSupport|lessThanIncome|supportForPerson|costMaintainingHome)\[0\]|page2\[0\]\.(incomeIncluded|IncomeIncludedComment)\[0\]\.|page3\[0\]\.(stndardItemized|expensesToReport|expensesReportComments|informationToReport|informationReportComment))/;
+
+test("every 2026 key names one field in each 2026 form, and every shaded field has a key", async () => {
+  for (const year of [2025, 2026]) {
+    const count = year === 2025 ? 106 : 103;
+    for (const form of ["en", "zh-s", "zh-t"]) {
+      const pdfForm = (await PDFDocument.load(await pdfBytes(year, form), { updateMetadata: false })).getForm();
+      const names = shadedNames(form, year);
+      assert.equal(names.length, count, `${year} ${form}`);
+      assert.equal(new Set(names).size, count, `${year} ${form}`);
+      for (const field of shadedFieldsFor(year)) {
+        const name = shadedName(field.key, form, year);
+        assert.equal(name, field[form]);
+        const want = field.kind === "box" ? PDFCheckBox : PDFTextField;
+        assert.ok(pdfForm.getField(name) instanceof want, `${year} ${form} ${field.key}`);
+      }
+      const inArea = pdfForm.getFields().map((f) => f.getName()).filter((name) => SHADED_AREA.test(name));
+      assert.deepEqual([...inArea].sort(), [...names].sort(), `${year} ${form}: every shaded field has a key`);
+    }
+  }
+});
+
+// The printed text on a widget's row, right of the shaded column's left edge,
+// read with pdf.js: the label the widget belongs to.
+async function rowText(year, form, name) {
+  const task = getDocument({ data: new Uint8Array(await pdfBytes(year, form)), verbosity: 0 });
+  try {
+    const doc = await task.promise;
+    for (let p = 1; p <= doc.numPages; p++) {
+      const page = await doc.getPage(p);
+      const widget = (await page.getAnnotations()).find((a) => a.fieldName === name);
+      if (!widget) continue;
+      const [x1, y1, x2, y2] = widget.rect;
+      const items = (await page.getTextContent()).items.filter((item) => {
+        const [, , , , x, y] = item.transform;
+        return item.str.trim() && x >= 330 && y >= y1 - 1 && y <= y2 + 1 && !(x >= x1 && x < x2 && x1 > 590);
+      });
+      return items.sort((a, b) => a.transform[4] - b.transform[4]).map((item) => item.str).join(" ");
+    }
+    throw new Error(`${name} is not in the ${year} ${form} form`);
+  } finally {
+    await task.destroy();
+  }
+}
+
+test("zh-s 2026 W-2 count is formW2sNumber[1]", async () => {
+  assert.ok(shadedName("incomeW2sCount", "zh-s", 2026).endsWith("incomeIncluded[0].formW2sNumber[1]"));
+  assert.ok(shadedName("incomeQualifiedOvertimeCount", "zh-s", 2026).endsWith("incomeIncluded[0].formW2sNumber[0]"));
+  const w2 = await rowText(2026, "zh-s", shadedName("incomeW2sCount", "zh-s", 2026));
+  const overtime = await rowText(2026, "zh-s", shadedName("incomeQualifiedOvertimeCount", "zh-s", 2026));
+  assert.match(w2, /W-2/);
+  assert.doesNotMatch(w2, /加班/);
+  assert.match(overtime, /加班/);
+  assert.doesNotMatch(overtime, /W-2/);
+});
+
+test("each 2026 count and new box sits beside its own printed label in every form", async () => {
+  const labels = {
+    incomeW2s: { en: /W-2s/, "zh-s": /W-2/, "zh-t": /W-2s/ },
+    incomeW2sCount: { en: /W-2s/, "zh-s": /W-2/, "zh-t": /W-2s/ },
+    incomeQualifiedOvertime: { en: /Qualified over-time/, "zh-s": /加班/, "zh-t": /加班/ },
+    incomeQualifiedOvertimeCount: { en: /Qualified over-time/, "zh-s": /加班/, "zh-t": /加班/ },
+    info1098Vli: { en: /1098-VLI/, "zh-s": /1098-VLI/, "zh-t": /1098-VLI/ },
+    incomeOther: { en: /1099-MISC/, "zh-s": /1099-MISC/, "zh-t": /1099-MISC/ },
+  };
+  for (const [key, byForm] of Object.entries(labels))
+    for (const [form, label] of Object.entries(byForm)) {
+      const text = await rowText(2026, form, shadedName(key, form, 2026));
+      assert.match(text, label, `${key} ${form}: ${text}`);
+      if (/W-2/.test(key)) assert.doesNotMatch(text, /over-time|加班/, `${key} ${form}`);
+    }
+  // 1098-VLI is a new key: never the 2025 vehicle credit's, even where the name is the same.
+  assert.equal(shadedName("info1098Vli", "en", 2026), shadedName("infoVehicleCredit", "en", 2025));
+  assert.notEqual("info1098Vli", "infoVehicleCredit");
+  assert.ok(!keysOf(2026).includes("infoVehicleCredit"));
+});
+
+test("a key of the other year is refused", () => {
+  const rules = { householdSize: 0, season: 2027 };
+  const misc = checkShaded({ income1099MiscCount: 2 }, { taxYear: 2026, ...rules });
+  assert.deepEqual(misc.map((e) => e.key), ["income1099MiscCount"]);
+  assert.match(misc[0].message, /1099-MISC #/);
+  const overtime = checkShaded({ incomeQualifiedOvertimeCount: 3 }, { taxYear: 2025, householdSize: 0, season: 2026 });
+  assert.deepEqual(overtime.map((e) => e.key), ["incomeQualifiedOvertimeCount"]);
+  assert.match(overtime[0].message, /Qualified overtime #/);
+  assert.deepEqual(checkShaded({ incomeQualifiedOvertime: true, incomeQualifiedOvertimeCount: 3, info1098Vli: true }, { taxYear: 2026, ...rules }), []);
+  assert.deepEqual(checkShaded({ income1099MiscCount: 2 }, { taxYear: 2025 }), []);
+  assert.equal(checkShaded({ incomeQualifiedOvertimeCount: 120 }, { taxYear: 2026 }).length, 1, "the new count follows the count rule");
+});
+
+test("readShaded follows the tax year, and refuses another year's form by a field", () => {
+  const name = (key, year, form = "en") => shadedName(key, form, year);
+  const filled = { [name("incomeQualifiedOvertime", 2026)]: "Yes", [name("incomeQualifiedOvertimeCount", 2026)]: "3", [name("info1098Vli", 2026)]: "On" };
+  assert.deepEqual(readShaded(filled, { form: "en", taxYear: 2026 }), {
+    values: { incomeQualifiedOvertime: true, incomeQualifiedOvertimeCount: 3, info1098Vli: true }, errors: [],
+  });
+  // zh-s 2026: formW2sNumber[1] is the W-2 count, [0] the overtime count.
+  assert.deepEqual(readShaded({ [`form1[0].page2[0].incomeIncluded[0].formW2sNumber[1]`]: "2", [`form1[0].page2[0].incomeIncluded[0].formW2sNumber[0]`]: "3" }, { form: "zh-s", taxYear: 2026 }).values,
+    { incomeW2sCount: 2, incomeQualifiedOvertimeCount: 3 });
+  // A 2025 copy, even with its 1099-MISC box blank, is refused on a 2026 case.
+  const copy2025 = { [name("incomeW2s", 2025)]: "Yes", [name("income1099Misc", 2025)]: "Off", [name("infoVehicleCredit", 2025)]: "On" };
+  const refused = readShaded(copy2025, { form: "en", taxYear: 2026 });
+  assert.equal(refused.errors.length, 1);
+  assert.equal(refused.errors[0].key, "income1099Misc");
+  assert.match(refused.errors[0].message, /1099-MISC/);
+  // And a 2026 copy on a 2025 case.
+  const back = readShaded(filled, { form: "en", taxYear: 2025 });
+  assert.equal(back.errors.length, 1);
+  assert.match(back.errors[0].message, /Qualified overtime/);
+});
+
+test("reviewRows and the case's rules follow the tax year", () => {
+  const rows = reviewRows({ incomeQualifiedOvertimeCount: 3, incomeW2s: true, household1LowIncome: "yes" }, 2026);
+  assert.deepEqual(rows.map((r) => [r.key, r.label, r.value]), [
+    ["household1LowIncome", "Row 1: Income under $5,300", "Yes"],
+    ["incomeW2s", "W-2s", "ticked"],
+    ["incomeQualifiedOvertimeCount", "Qualified overtime #", "3"],
+  ]);
+  assert.equal(shadedCaseRules({ season: 2027 }, null).taxYear, 2026);
+  assert.equal(shadedCaseRules({ season: 2026 }, null).taxYear, 2025);
+  assert.equal(shadedCaseRules({}, { currentSeason: 2027 }).taxYear, 2026);
 });

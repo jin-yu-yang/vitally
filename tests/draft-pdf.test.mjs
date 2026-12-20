@@ -1016,3 +1016,78 @@ test("the 2026 English and Traditional comment lines sit on their own rules", as
     assert.deepEqual(drawnText(doc.getPage(4)).map((line) => line.y), fields.commentLines, form);
   }
 });
+
+// ---------------------------------------------------------------------------
+// Tax year 2026: the shaded section (design D6)
+// ---------------------------------------------------------------------------
+
+async function editingCopy2026(answers, { shaded = {}, version = 3, reference = EDIT_OPTIONS.reference } = {}) {
+  const fields = withTaxYear(2026, () => draftFields(answers, { ...EDIT_OPTIONS, taxYear: 2026, form: "en" }));
+  return buildEditingCopy({
+    PDFLib, fontkit, formBytes: await formBytes2026("en"), fontFiles: await fontFilesFor("en"),
+    fields, shaded, reference, version, taxYear: 2026,
+  });
+}
+
+test("the 2026 editing copy keeps exactly its 103 shaded fields, holding the saved values", async () => {
+  const shaded = { incomeQualifiedOvertime: true, incomeQualifiedOvertimeCount: 3, info1098Vli: true, household1LowIncome: "no" };
+  const doc = await PDFDocument.load(await editingCopy2026(BASE, { shaded }));
+  const form = doc.getForm();
+  const names = form.getFields().map((f) => f.getName());
+  assert.equal(names.length, 103);
+  assert.deepEqual([...names].sort(), [...shadedNames("en", 2026)].sort());
+  assert.ok(form.getCheckBox(shadedName("incomeQualifiedOvertime", "en", 2026)).isChecked());
+  assert.equal(form.getTextField(shadedName("incomeQualifiedOvertimeCount", "en", 2026)).getText(), "3");
+  assert.ok(form.getCheckBox(shadedName("info1098Vli", "en", 2026)).isChecked());
+});
+
+test("a filled 2026 copy reads overtime, its count and 1098-VLI", async () => {
+  const doc = await PDFDocument.load(await editingCopy2026(BASE, { version: 2 }));
+  const form = doc.getForm();
+  form.getCheckBox(shadedName("incomeQualifiedOvertime", "en", 2026)).check();
+  form.getTextField(shadedName("incomeQualifiedOvertimeCount", "en", 2026)).setText("3");
+  form.getCheckBox(shadedName("info1098Vli", "en", 2026)).check();
+  const { raw, version } = await readFilledCopy({ PDFLib, bytes: await doc.save(), reference: "VT-ABCD-EFGH" });
+  assert.equal(version, 2);
+  assert.deepEqual(readShaded(raw, { form: "en", taxYear: 2026 }), {
+    values: { incomeQualifiedOvertime: true, incomeQualifiedOvertimeCount: 3, info1098Vli: true }, errors: [],
+  });
+});
+
+test("a copy of the other tax year is refused, naming a field (Review Focus 4)", async () => {
+  // A 2025 copy with the vehicle credit ticked: on a 2026 case that box would read as 1098-VLI.
+  const old = await PDFDocument.load(await editingCopy(BASE));
+  old.getForm().getCheckBox(shadedName("infoVehicleCredit", "en", 2025)).check();
+  const read2025 = await readFilledCopy({ PDFLib, bytes: await old.save(), reference: "VT-ABCD-EFGH" });
+  const refused = readShaded(read2025.raw, { form: "en", taxYear: 2026 });
+  assert.ok(refused.errors.length > 0);
+  assert.match(refused.errors[0].message, /^1099-MISC is not on the tax year 2026 form\./);
+  // The reverse: a 2026 copy on a 2025 case.
+  const read2026 = await readFilledCopy({ PDFLib, bytes: await editingCopy2026(BASE), reference: "VT-ABCD-EFGH" });
+  const back = readShaded(read2026.raw, { form: "en", taxYear: 2025 });
+  assert.match(back.errors[0].message, /^Qualified overtime is not on the tax year 2025 form\./);
+  // Each copy on its own year's case is fine.
+  assert.deepEqual(readShaded(read2025.raw, { form: "en", taxYear: 2025 }).errors, []);
+  assert.deepEqual(readShaded(read2026.raw, { form: "en", taxYear: 2026 }).errors, []);
+});
+
+test("a 2026 draft prints saved shaded values under the 2026 names, notes on their own pages", async () => {
+  const shaded = { incomeW2sCount: 2, incomeQualifiedOvertime: true, incomeQualifiedOvertimeCount: 3, info1098Vli: true, incomeNotes: "Two jobs.", infoNotes: "Fictional note.", infoVin: "1HGCM82633A004352" };
+  for (const form of ["en", "zh-s", "zh-t"]) {
+    const fields = fields2026(BASE, form, { shaded });
+    assert.equal(fields.text[shadedName("incomeW2sCount", form, 2026)], "2", form);
+    assert.equal(fields.text[shadedName("incomeQualifiedOvertimeCount", form, 2026)], "3", form);
+    assert.ok(fields.checks.includes(shadedName("incomeQualifiedOvertime", form, 2026)), form);
+    assert.ok(fields.checks.includes(shadedName("info1098Vli", form, 2026)), form);
+    // A stored key of the other year stays stored, and prints nowhere.
+    assert.ok(!Object.values(fields.text).includes("1HGCM82633A004352"), form);
+    const doc = await PDFDocument.load(await formBytes2026(form));
+    for (const note of fields.notes) assert.equal(note.page, doc.getPages().indexOf(fieldPage(doc, note.name)) + 1, `${form} ${note.block}`);
+    assert.deepEqual(fields.notes.map((n) => n.page), [2, 3], form);
+  }
+  const zhs = fields2026(BASE, "zh-s", { shaded });
+  assert.equal(zhs.text[F("page2[0].incomeIncluded[0].formW2sNumber[1]")], "2", "zh-s W-2 count");
+  assert.equal(zhs.text[F("page2[0].incomeIncluded[0].formW2sNumber[0]")], "3", "zh-s overtime count");
+  const { doc } = await build2026(BASE, { form: "zh-s", flatten: false, fields: zhs });
+  assert.equal(doc.getForm().getTextField(F("page2[0].incomeIncluded[0].formW2sNumber[1]")).getText(), "2");
+});

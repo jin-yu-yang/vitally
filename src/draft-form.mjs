@@ -15,7 +15,7 @@ import { defaultTaxYear } from "./tax-year.mjs";
 import { formatAnswer, formatDate } from "./intake-form.mjs";
 import { sourceText } from "./language.mjs";
 import { t } from "./client-text.mjs";
-import { SHADED_FIELDS, shadedName, shadedPrint, visibleShaded } from "./shaded-fields.mjs";
+import { shadedFieldsFor, shadedName, shadedPrint, visibleShaded } from "./shaded-fields.mjs";
 
 // The forms and their field maps are keyed by tax year. A year not listed has
 // no form (hasForm); FORM_TAX_YEARS (src/tax-year.mjs) lists the same years.
@@ -590,13 +590,17 @@ export function draftFields(answers, { form = "en", taxYear, reference = "", tod
   const notes = [];
   const values = visibleShaded(shaded && typeof shaded === "object" ? shaded : {}, answers ?? {}, { version });
   let preparerEntries = false;
-  for (const field of SHADED_FIELDS) {
+  // The tax year's shaded fields only: a stored key of another year stays
+  // stored and prints nowhere.
+  for (const field of shadedFieldsFor(taxYear)) {
     if (!Object.hasOwn(values, field.key)) continue;
     const value = values[field.key];
     if (value === undefined || value === null || value === false || value === "") continue;
     preparerEntries = true;
-    const name = shadedName(field.key, form);
+    const name = shadedName(field.key, form, taxYear);
     if (field.kind === "note") {
+      // Every year's notes sit on the page their name says (pinned against the
+      // PDFs in the tests); the builder takes the page from the PDF itself.
       const page = Number(/\.page(\d+)\[0\]\./.exec(name)?.[1] ?? 1);
       notes.push({ name, text: String(value), block: field.label.replace(/ notes$/, ""), page });
     } else if (field.kind === "box") tick(name.slice(PREFIX.length));

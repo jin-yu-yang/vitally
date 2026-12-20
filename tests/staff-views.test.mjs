@@ -3287,6 +3287,23 @@ test("only hidden cells: 0 fields filled", () => {
   assert.match(shadedFor({}, record), /0 fields filled/);
 });
 
+test("a tax year 2026 case counts, reviews and words its own year's fields (#42)", () => {
+  const record = staffCase({
+    stage: "preparing",
+    preparerShadedFields: [{ caseId: staffCase().id, version: 1, fields: { incomeW2s: true, incomeQualifiedOvertimeCount: 3, infoVin: "AB12" } }],
+  });
+  // infoVin is a 2025 key: stored as it is, not counted on a 2026 case.
+  assert.match(shadedFor({ taxYear: 2026 }, record), /2 fields filled/);
+  assert.match(shadedFor({ taxYear: 2025 }, record), /2 fields filled/);
+  const html = shadedFor({ taxYear: 2026, ...review({ incomeQualifiedOvertimeCount: 3, household1LowIncome: "no" }) });
+  const labels = [...html.matchAll(/shaded-review-label">([^<]*)</g)].map((m) => m[1]);
+  assert.deepEqual(labels, ["Row 1: Income under $5,300:", "Qualified overtime #:"]);
+  assert.equal(
+    historySentence({ action: "SAVE_PREPARER_FIELDS", actorName: "Alex", detail: { changed: ["household1LowIncome", "info1098Vli"] } }, 2026),
+    "Alex saved the shaded section · Row 1: Income under $5,300, 1098-VLI.",
+  );
+});
+
 test("the review box", () => {
   const html = shadedFor(review({ infoNotes: "n", infoLastReturnAvailable: true, household1OwnSupport: "yes" }));
   assert.match(html, /<div class="shaded-review" role="region" aria-labelledby="shaded-review-title">/);

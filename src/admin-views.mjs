@@ -1230,7 +1230,7 @@ export function renderAdminCase(caseRecord, ui = {}) {
     ],
     ["followup", "Follow-up", adminFollowupPanel(record, person, view)],
     ["contacts", "Contacts", contactsPanel(record, person, view)],
-    ["history", "History", historyPanel(record, Array.isArray(record.internalHistory))],
+    ["history", "History", historyPanel(record, Array.isArray(record.internalHistory), view.taxYear)],
   ];
   return [
     problemNotice(view),

@@ -3,7 +3,7 @@
 // passed in, never imported, so this module loads with the page while the
 // libraries (src/vendor/pdf-lib.mjs) and the fonts load only when the draft is
 // asked for. The PDF never leaves the browser.
-import { SHADED_FIELDS, shadedName, shadedNames, shadedPrint } from "./shaded-fields.mjs";
+import { allShadedNames, shadedFieldsFor, shadedName, shadedNames, shadedPrint } from "./shaded-fields.mjs";
 
 // ---------------------------------------------------------------------------
 // Fonts (Task 1's decision: docs/superpowers/notes/2026-10-04-draft-font-spike.md)
@@ -399,10 +399,10 @@ export async function buildDraftPdf({
   // made, and the viewer makes it (NeedAppearances).
   const viewerDraws = [];
   if (editing) {
-    for (const field of SHADED_FIELDS) {
+    for (const field of shadedFieldsFor(editing.taxYear)) {
       const value = editing.values?.[field.key];
       if (value === undefined || value === null || value === false || value === "") continue;
-      const name = shadedName(field.key, "en");
+      const name = shadedName(field.key, "en", editing.taxYear);
       if (field.kind === "box") {
         form.getCheckBox(name).check();
         continue;
@@ -582,17 +582,21 @@ function partialFlatten(PDFLib, form, keep) {
 }
 
 /**
- * The English 13614-C for the case's preparer: the client's answers drawn as
- * in the draft, with only the 106 shaded fields left fillable and holding
- * `shaded` (the stored values). `fields` is draftFields(…) made without
- * shaded values. Keywords carry the case and the section version, so the
- * upload can be checked. Never uploaded or stored.
+ * The English 13614-C of the case's tax year for the case's preparer: the
+ * client's answers drawn as in the draft, with only that year's shaded fields
+ * left fillable (106 for 2025, 103 for 2026) and holding `shaded` (the stored
+ * values; a key of another year is left out). `formBytes` is that year's
+ * form and `fields` is draftFields(…) for that year, made without shaded
+ * values. `taxYear` with no value means 2025, as shadedFieldsFor. Keywords
+ * carry the case and the section version, so the upload can be checked.
+ * Never uploaded or stored.
  */
-export function buildEditingCopy({ PDFLib, fontkit, formBytes, fontFiles = [], fields, shaded = {}, reference, version }) {
+export function buildEditingCopy({ PDFLib, fontkit, formBytes, fontFiles = [], fields, shaded = {}, reference, version, taxYear }) {
   return buildDraftPdf({
     PDFLib, fontkit, formBytes, fontFiles, fields, stamp: fields.stamp, fileName: fields.fileName,
     editing: {
-      keep: new Set(shadedNames("en")),
+      keep: new Set(shadedNames("en", taxYear)),
+      taxYear,
       values: shaded ?? {},
       keywords: ["vitally-shaded", `case:${reference}`, `version:${version}`],
     },
@@ -629,12 +633,13 @@ export async function readFilledCopy({ PDFLib, bytes, reference }) {
   // Fields first: a printed copy keeps neither its fields nor its Keywords,
   // and the Print sentence is the one that helps there.
   const form = doc.getForm();
+  // Every year's shaded names, so readShaded can see (and refuse) a copy of
+  // another tax year's form.
   const raw = {};
-  for (const field of SHADED_FIELDS) {
-    const name = shadedName(field.key, "en");
+  for (const [name, kind] of allShadedNames("en")) {
     if (!form.getFieldMaybe(name)) continue;
     try {
-      raw[name] = field.kind === "box" ? boxExport(form.getCheckBox(name)) : (form.getTextField(name).getText() ?? "");
+      raw[name] = kind === "box" ? boxExport(form.getCheckBox(name)) : (form.getTextField(name).getText() ?? "");
     } catch {
       raw[name] = ""; // a field of the wrong type: nothing readable, so nothing set
     }
