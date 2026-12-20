@@ -1,34 +1,34 @@
 ## 1. Form files for tax year 2026
 
-- [ ] 1.1 Download the three Rev. 10-2026 forms from irs.gov, check their SHA-256 against design D5 / brainstorm Part B §1 (stop and ask on a mismatch), and commit them as `src/forms/f13614c-2026.pdf`, `f13614cn-2026.pdf`, `f13614ct-2026.pdf`, as downloaded
-- [ ] 1.2 Add `FORM_FILES[2026]` and `FORM_SHA256[2026]`; set `FORM_TAX_YEARS = [2025, 2026]`; the pin test covers both years
-- [ ] 1.3 Widen `server.mjs`'s form allowlist to the 2026 files, with its test
+- [x] 1.1 Download the three Rev. 10-2026 forms from irs.gov, check their SHA-256 against design D5 / brainstorm Part B §1 (stop and ask on a mismatch), and commit them as `src/forms/f13614c-2026.pdf`, `f13614cn-2026.pdf`, `f13614ct-2026.pdf`, as downloaded
+- [x] 1.2 Add `FORM_FILES[2026]` and `FORM_SHA256[2026]`; set `FORM_TAX_YEARS = [2025, 2026]`; the pin test covers both years
+- [x] 1.3 Widen `server.mjs`'s form allowlist to the 2026 files, with its test
 
 ## 2. Tax-year ranges in the catalogue builder
 
-- [ ] 2.1 Parse the range tags (question `**Tax years**` line, option, tip, page-text line, alternative wording) in `tools/build-intake-catalogue.mjs`; refuse a range with no bound, `from > to`, and overlapping wordings, naming the line
-- [ ] 2.2 Build a question range into a `{ op: "taxYear", from, to }` show-if condition; options, tips and page-text lines keep `taxYears`; wordings go to `wordingByYear`
-- [ ] 2.3 Add `FIXED_YEAR_EXCEPTIONS` with the one `inc_tips` / 2025 entry; tests: the exception is in use, and a fixed year elsewhere (another tip, Q9.2's wording) still fails
-- [ ] 2.4 Set `LOADER_VERSION = 4`
+- [x] 2.1 Parse the range tags (question `**Tax years**` line, option, tip, page-text line, alternative wording) in `tools/build-intake-catalogue.mjs`; refuse a range with no bound, `from > to`, and overlapping wordings, naming the line
+- [x] 2.2 Build a question range into a `{ op: "taxYear", from, to }` show-if condition; options, tips and page-text lines keep `taxYears`; wordings go to `wordingByYear`
+- [x] 2.3 Add `FIXED_YEAR_EXCEPTIONS` with the one `inc_tips` / 2025 entry; tests: the exception is in use, and a fixed year elsewhere (another tip, Q9.2's wording) still fails
+- [x] 2.4 Set `LOADER_VERSION = 4`
 
 ## 3. The browser resolves ranges
 
-- [ ] 3.1 `resolveCatalogue(raw, year)` drops out-of-range options, tips and page-text lines and picks the in-range wording; the show-if evaluator holds `taxYear` with the active year
-- [ ] 3.2 `checkValue` refuses an option not offered; `visibleAnswers` drops it (D2), so missing-before-Submit, the draft, cards and the export follow
-- [ ] 3.3 Unit tests: a 2026-only question, an option to 2025, an alternative wording, a stale `check` answer on a 2026 draft (not sent, counts as missing, other answers save), and the 2025 whole-catalogue fixture still equal
+- [x] 3.1 `resolveCatalogue(raw, year)` drops out-of-range options, tips and page-text lines and picks the in-range wording; the show-if evaluator holds `taxYear` with the active year
+- [x] 3.2 `checkValue` refuses an option not offered; `visibleAnswers` drops it (D2), so missing-before-Submit, the draft, cards and the export follow
+- [x] 3.3 Unit tests: a 2026-only question, an option to 2025, an alternative wording, a stale `check` answer on a 2026 draft (not sent, counts as missing, other answers save), and the 2025 whole-catalogue fixture still equal
 
 ## 4. Catalogue content
 
-- [ ] 4.1 Edit `docs/intake-questions/intake-questions.md` and `intake-questions-senior-v2.md` per design D3: `multi_state` and its tip, `refund_method`, `payment_method` and new `payment_method_other`, Q9.14's tip, new `inc_gig`, Q9.2's tip with 2025, `evt_energy`, `evt_other`, the Section 14 consent date; English and 简体, both versions
-- [ ] 4.2 Update Appendix A and B of both documents for both revisions
-- [ ] 4.3 Run `npm run build:intake` (writes `src/intake-catalogue-data.mjs` and `071_intake_catalogue_<hash8>.sql`) and `npm run build:hant`; commit `src/zh-hant.mjs`
+- [x] 4.1 Edit `docs/intake-questions/intake-questions.md` and `intake-questions-senior-v2.md` per design D3: `multi_state` and its tip, `refund_method`, `payment_method` and new `payment_method_other`, Q9.14's tip, new `inc_gig`, Q9.2's tip with 2025, `evt_energy`, `evt_other`, the Section 14 consent date; English and 简体, both versions
+- [x] 4.2 Update Appendix A and B of both documents for both revisions
+- [x] 4.3 Run `npm run build:intake` (writes `src/intake-catalogue-data.mjs` and `071_intake_catalogue_<hash8>.sql`) and `npm run build:hant`; commit `src/zh-hant.mjs`
 
 ## 5. Database (070)
 
-- [ ] 5.1 Search `supabase/migrations/` for every caller of the functions 070 replaces; write `070_tax_year_ranges.sql` per design D8, changed lines marked `-- 070`
-- [ ] 5.2 Database tests: a 2026-only question visible and required only in tax year 2026; an option out of range refused on save and counted missing at Submit; a show-if `taxYear` malformed at load refused
-- [ ] 5.3 Database tests: `check_preparer_fields` accepts both years' keys; a 2026 case refuses a 2025-only key and a 2025 case refuses a 2026-only key; stored rows stay valid
-- [ ] 5.4 Run the touched database test files on `database-quick.yml` (no local Docker)
+- [x] 5.1 Search `supabase/migrations/` for every caller of the functions 070 replaces; write `070_tax_year_ranges.sql` per design D8, changed lines marked `-- 070`
+- [x] 5.2 Database tests: a 2026-only question visible and required only in tax year 2026; an option out of range refused on save and counted missing at Submit; a show-if `taxYear` malformed at load refused
+- [x] 5.3 Database tests: `check_preparer_fields` accepts both years' keys; a 2026 case refuses a 2025-only key and a 2025 case refuses a 2026-only key; stored rows stay valid
+- [x] 5.4 Run the touched database test files on `database-quick.yml` (no local Docker)
 
 ## 6. Draft field maps for 2026
 
