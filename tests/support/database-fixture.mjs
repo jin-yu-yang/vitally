@@ -9,6 +9,7 @@ import { initializeWorkspace } from "../../tools/admin/workspace-setup.mjs";
 import { resolveSeedTargets, seedCases } from "../../tools/admin/seed-cases.mjs";
 import { createAppError } from "../../src/errors.mjs";
 import { makeSampleAnswers } from "../../src/sample-data.mjs";
+import { withTaxYear } from "../../src/intake-catalogue.mjs";
 import { createRun, ownedRun, saveRun, endRun } from "./run-manifest.mjs";
 import { extendTestWorkspace } from "./workspace-overrides.mjs";
 // The fixture reads staff rows through the production adapter, so the browser
@@ -291,7 +292,10 @@ export async function createDatabaseFixture({ afterInitialize } = {}) {
   // A draft with answers. Version 2 refuses a create that carries answers (011's
   // insert trigger, VT007), so the case is created empty and the answers are
   // saved straight after, as the client's own form does.
-  f.draftCase = async (actor, { mode = "client", answers = makeSampleAnswers() } = {}) => {
+  // The sample at tax year 2025, a fresh workspace's (season 2026): it also
+  // completes a tax-year-2026 draft, where its evt_energy answer is a valid
+  // value of a question that year doesn't ask (change add-13614c-rev-10-2026).
+  f.draftCase = async (actor, { mode = "client", answers = withTaxYear(2025, () => makeSampleAnswers()) } = {}) => {
     const created = await f.createCase(actor, randomUUID(), { mode, answers: {} });
     await f.act(actor, created.caseId, "SAVE_ANSWERS", { answers });
     // The receipt is the create's (revision 1); the case is one ahead, at 2.
