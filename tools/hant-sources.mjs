@@ -2,6 +2,7 @@
 // catalogue's zh, the client text table and its sentences, and the document
 // cards' rules, why lines and templates. Assembled text is never collected.
 import CATALOGUE from "../src/intake-catalogue-data.mjs";
+import { resolveCatalogue } from "../src/intake-catalogue.mjs";
 import { TEXT, SENTENCES } from "../src/client-text.mjs";
 import { CARD_RULES, CARD_WHY, CARD_TEMPLATES } from "../src/document-cards.mjs";
 
@@ -20,9 +21,25 @@ function walkPairs(value, out) {
   for (const [key, child] of Object.entries(value)) if (key !== "zh") walkPairs(child, out);
 }
 
+// Page text limited by line to tax years is joined per year (resolveCatalogue),
+// and the browser looks the joined text up, so each year's text is collected:
+// the years on either side of every range bound the catalogue names.
+function rangeYears(value, out = new Set()) {
+  if (Array.isArray(value)) {
+    for (const item of value) rangeYears(item, out);
+  } else if (value && typeof value === "object") {
+    const range = value.taxYears ?? (value.op === "taxYear" || Object.hasOwn(value, "wording") ? value : null);
+    for (const bound of [range?.from, range?.to])
+      if (Number.isInteger(bound)) for (const year of [bound - 1, bound, bound + 1]) out.add(year);
+    for (const child of Object.values(value)) rangeYears(child, out);
+  }
+  return out;
+}
+
 export function collectSimplified() {
   const out = new Set();
   walkPairs(CATALOGUE, out);
+  for (const year of [...rangeYears(CATALOGUE)].sort()) walkPairs(resolveCatalogue(CATALOGUE, year), out);
   for (const entry of Object.values(TEXT)) out.add(entry.zh);
   for (const zh of Object.values(SENTENCES)) out.add(zh);
   walkPairs(CARD_RULES, out);

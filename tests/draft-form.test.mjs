@@ -506,7 +506,7 @@ test("the relationship box follows the form's language; the English form keeps E
   assert.equal(row(traditional, 2), HANT_MAP["继子女"]);
 });
 
-test("the 简体 form: Not sure in Chinese with the catalogue's wording, joined with 、", () => {
+test("the 简体 form: Not sure in Chinese with the catalogue's wording, joined with 、", () => withTaxYear(2025, () => {
   const { comments } = draft(MARRIED, { ...OPTIONS, form: "zh-s" });
   const notSure = [
     zhWording("claimed_by_other"),
@@ -526,9 +526,9 @@ test("the 简体 form: Not sure in Chinese with the catalogue's wording, joined 
     ].join("\n\n"),
   );
   assert.ok(comments.includes("不确定：是否有其他人（如父母或成年子女）可以在其报税表上将您或配偶列为受抚养人？、成员 1："));
-});
+}));
 
-test("the 繁體 form: the same lines through the Traditional map; the client's text as typed", () => {
+test("the 繁體 form: the same lines through the Traditional map; the client's text as typed", () => withTaxYear(2025, () => {
   const answers = { ...MARRIED, additional_notes: "我的 1099 表还没收到。", inc_other_desc: "陪审员报酬" };
   const { comments } = withHant(() => draft(answers, { ...OPTIONS, form: "zh-t" }));
   const hant = (simplified) => {
@@ -555,7 +555,7 @@ test("the 繁體 form: the same lines through the Traditional map; the client's 
   assert.ok(comments.startsWith("我的 1099 表还没收到。\n\n不確定：是否有其他人（如父母或成年子女）可以在其報稅表上將您或配偶列為受撫養人？、成員 1：是否持有身份保護碼（IP PIN）？、小費、"));
   // Without the map the form would print Simplified: the test above sees the difference.
   assert.notEqual(draft(answers, { ...OPTIONS, form: "zh-t" }).comments, comments);
-});
+}));
 
 test("the 繁體 form with the map loaded: no generated character is left in Simplified", () => {
   // Not sure answers, six people (two past the form's rows) and client text

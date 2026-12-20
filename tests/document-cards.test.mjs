@@ -374,7 +374,7 @@ test("Appendix A: not_sure gives Maybe needed for the plain yes/not-sure rows, n
   }
 });
 
-test("every answer-driven card has a why line and the question it links to", () => {
+test("every answer-driven card has a why line and the question it links to", () => withTaxYear(2025, () => {
   for (const [id, trigger] of APPENDIX_A) {
     if (["photo_id", "ssn", "other"].includes(id)) continue;
     const card = cardsFor({ ...single, ...trigger }).find((c) => c.ruleId === id);
@@ -385,7 +385,7 @@ test("every answer-driven card has a why line and the question it links to", () 
   const ssnHh = find({ ...single, has_household_members: "yes", hh: [{ member_id: ID_A }] }, `ssn.hh.${ID_A}`);
   assert.equal(ssnHh.ask, "hh");
   assert.ok(ssnHh.why.en);
-});
+}));
 
 // Part 4d: card text in three languages (spec 2026-10-05 §2, §4)
 

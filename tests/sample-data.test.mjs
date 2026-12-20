@@ -12,6 +12,17 @@ const passesEveryCheck = (answers) => {
 };
 
 test("a version-2 sample passes every value check and leaves nothing to answer", () => {
+  // In each tax year: tax year 2026 doesn't ask evt_energy (add-13614c-rev-10-2026).
+  for (const year of [2025, 2026])
+    withTaxYear(year, () => {
+      for (const seed of [0, 7])
+        for (const married of [false, true]) {
+          const answers = makeSampleAnswers({ seed, married });
+          passesEveryCheck(answers);
+          assert.deepEqual(missingToSubmit(2, answers), [], `${year}: seed ${seed}, married ${married}`);
+        }
+      assert.equal(Object.hasOwn(makeSampleAnswers(), "evt_energy"), year === 2025);
+    });
   for (const seed of [0, 1, 2, 7, 99, -3]) {
     for (const married of [false, true]) {
       const answers = makeSampleAnswers({ seed, married });

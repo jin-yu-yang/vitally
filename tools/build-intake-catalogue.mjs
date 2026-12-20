@@ -186,7 +186,7 @@ export const STEPS = [
         RECEIVED,
       ),
       questions("income.rental", ["Rental income", "租金收入"], "inc_rental_home inc_rental_home_under15 inc_rental_property", RECEIVED),
-      questions("income.business", ["Business and self-employment", "经营与自雇"], "inc_self_employed inc_self_employed_prior_loss", RECEIVED),
+      questions("income.business", ["Business and self-employment", "经营与自雇"], "inc_self_employed inc_self_employed_prior_loss inc_gig", RECEIVED),
       questions("income.other", ["Other income", "其他收入"], "inc_alimony inc_gambling inc_other inc_other_desc", RECEIVED),
     ],
   },
@@ -222,7 +222,7 @@ export const STEPS = [
     title: { en: "Refund & permission", zh: "退税与授权" },
     sections: [7, 14],
     substeps: [
-      questions("refund.payment", ["Refund or payment", "退税或补税"], "refund_method refund_method_other payment_method"),
+      questions("refund.payment", ["Refund or payment", "退税或补税"], "refund_method refund_method_other payment_method payment_method_other"),
       questions(
         "refund.consent",
         ["Sharing your return next year (Form 15080)", "明年共享报税信息（15080 表）"],

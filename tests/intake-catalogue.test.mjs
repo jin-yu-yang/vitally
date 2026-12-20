@@ -244,13 +244,22 @@ const SUBSTEP_IDS = [
   "review.check", "review.summary", "review.submit",
 ];
 
-test("every step has a sub-step, and every top-level question is in exactly one", () => {
-  for (const step of stepsFor(2)) assert.ok(step.substeps.length > 0, step.id);
-  const all = stepsFor(2).flatMap((s) => s.sections.flatMap((x) => x.questions)).map((x) => x.id);
-  const listed = stepsFor(2).flatMap((s) => s.substeps.flatMap((x) => x.questions));
-  assert.deepEqual([...listed].sort(), [...all].sort());
-  assert.equal(new Set(listed).size, listed.length);
-  for (const id of listed) assert.ok(q(id), id);
+test("every step has a sub-step, and every top-level question of the year is in exactly one", () => {
+  // A question out of the year's range leaves its sub-step too (inc_gig, evt_energy).
+  for (const year of [2025, 2026])
+    withTaxYear(year, () => {
+      for (const step of stepsFor(2)) assert.ok(step.substeps.length > 0, step.id);
+      const all = stepsFor(2).flatMap((s) => s.sections.flatMap((x) => x.questions)).map((x) => x.id);
+      const listed = stepsFor(2).flatMap((s) => s.substeps.flatMap((x) => x.questions));
+      assert.deepEqual([...listed].sort(), [...all].sort(), `tax year ${year}`);
+      assert.equal(new Set(listed).size, listed.length);
+      for (const id of listed) assert.ok(q(id), id);
+    });
+  assert.deepEqual(withTaxYear(2025, () => findSubstep("income.business").questions), ["inc_self_employed", "inc_self_employed_prior_loss"]);
+  assert.deepEqual(withTaxYear(2026, () => findSubstep("income.business").questions), ["inc_self_employed", "inc_self_employed_prior_loss", "inc_gig"]);
+  assert.deepEqual(withTaxYear(2026, () => findSubstep("refund.payment").questions), ["refund_method", "refund_method_other", "payment_method", "payment_method_other"]);
+  assert.ok(!withTaxYear(2026, () => findSubstep("expenses.events").questions).includes("evt_energy"));
+  assert.ok(withTaxYear(2025, () => findSubstep("expenses.events").questions).includes("evt_energy"));
 });
 
 test("substepsFor lists the sub-steps in order, each with its step", () => {
@@ -688,15 +697,81 @@ test("tax year 2026: the spouse rules move with it", () => {
   withTaxYear(2025, () => assert.equal(spouseOnReturn({ marital_status: "widowed", spouse_death_year: "2023" }), true, "tax year 2025 is unchanged"));
 });
 
-test("tax year 2026: the Form 15080 consent runs to November 30, 2028", () => {
+// Form 15080 Rev. 10-2026 moves the consent's end from November 30 to October 30.
+const section14 = () => stepsFor(2).flatMap((s) => s.sections).find((x) => x.n === 14);
+
+test("tax year 2026: the Form 15080 consent runs to October 30, 2028", () => {
   withTaxYear(2026, () => {
-    const section = stepsFor(2).flatMap((s) => s.sections).find((x) => /November 30/.test(x.intro?.general?.en ?? ""));
-    assert.ok(section, "the 15080 section");
     for (const variant of ["general", "senior"]) {
-      assert.match(introOf(section, { variant }), /November 30, 2028/);
-      assert.doesNotMatch(introOf(section, { variant }), /2027/);
-      assert.match(introOf(section, { variant, lang: "zh-Hans" }), /2028 年 11 月 30 日/);
+      assert.match(introOf(section14(), { variant }), /October 30, 2028/);
+      assert.doesNotMatch(introOf(section14(), { variant }), /November|2027/);
+      assert.match(introOf(section14(), { variant, lang: "zh-Hans" }), /2028 年 10 月 30 日/);
     }
+  });
+});
+
+test("tax year 2025: the Form 15080 consent still runs to November 30, 2027", () => {
+  withTaxYear(2025, () => {
+    for (const variant of ["general", "senior"]) {
+      assert.match(introOf(section14(), { variant }), /November 30, 2027/);
+      assert.doesNotMatch(introOf(section14(), { variant }), /October/);
+      assert.match(introOf(section14(), { variant, lang: "zh-Hans" }), /2027 年 11 月 30 日/);
+    }
+  });
+});
+
+// Form 13614-C Rev. 10-2026 (add-13614c-rev-10-2026, design D3).
+const tipTexts = (question, variant = "general") =>
+  (question.tips?.[variant] ?? []).flatMap((tip) => [tip.en, sourceText(tip, "zh-Hans")]).join("\n");
+const optionValues = (id) => q(id).options.map((option) => option.value);
+
+test("tax year 2026: the questions follow Form 13614-C Rev. 10-2026", () => {
+  withTaxYear(2026, () => {
+    assert.equal(wording(q("multi_state")), "Did you live in two or more states in 2026?");
+    assert.equal(wording(q("multi_state"), { lang: "zh-Hans" }), "2026 年，您是否在两个或以上的州居住过？");
+    for (const variant of ["general", "senior"]) {
+      assert.doesNotMatch(tipTexts(q("multi_state"), variant), /work|工作|上班/i);
+      assert.doesNotMatch(wording(q("multi_state"), { variant }), /work/i);
+    }
+    assert.match(tipTexts(q("multi_state")), /For example, you moved from one state to another during the year\./);
+    assert.deepEqual(optionValues("payment_method"), ["bank_account", "other"]);
+    assert.deepEqual(optionValues("refund_method"), ["direct_deposit", "split", "other"]);
+    assert.equal(isVisible(q("payment_method_other"), { payment_method: "other" }), true);
+    assert.equal(isVisible(q("payment_method_other"), { payment_method: "bank_account" }), false);
+    assert.equal(q("payment_method_other").type, "text");
+    assert.equal(q("payment_method_other").required, false);
+    assert.equal(wording(q("evt_other")), "Purchased a new vehicle");
+    assert.equal(wording(q("evt_other"), { lang: "zh-Hans" }), "购买了新车");
+    assert.equal(q("evt_energy"), null, "evt_energy is not asked");
+    assert.ok(!missingToSubmit(2, {}).includes("evt_energy"));
+    assert.equal(isVisible(q("inc_gig"), { inc_self_employed: "yes" }), true);
+    assert.equal(isVisible(q("inc_gig"), { inc_self_employed: "not_sure" }), false);
+    assert.ok(missingToSubmit(2, { inc_self_employed: "yes" }).includes("inc_gig"));
+    assert.equal(q("inc_gig").required, true);
+    assert.deepEqual(optionValues("inc_gig"), ["yes", "no", "not_sure"]);
+    assert.equal(wording(q("inc_gig")), "Did you have gig income (rideshare, food or grocery delivery, etc.)?");
+    assert.match(tipTexts(q("inc_gig")), /Also upload the app's yearly tax summary\. You will upload it in the Documents step\./);
+    assert.match(introOf(section14()), /October 30, 2028/);
+    for (const variant of ["general", "senior"]) {
+      assert.match(tipTexts(q("inc_tips"), variant), /starting in 2025/);
+      assert.match(tipTexts(q("inc_tips"), variant), /(自|从) 2025 年起/);
+      assert.doesNotMatch(tipTexts(q("inc_self_employed"), variant), /yearly tax summary|年度报税摘要/);
+    }
+  });
+});
+
+test("tax year 2025: the Rev. 10-2026 changes don't reach it", () => {
+  withTaxYear(2025, () => {
+    assert.match(introOf(section14()), /November 30, 2027/);
+    assert.equal(q("inc_gig"), null);
+    assert.ok(!missingToSubmit(2, { inc_self_employed: "yes" }).includes("inc_gig"));
+    assert.equal(q("payment_method_other"), null);
+    assert.deepEqual(optionValues("payment_method"), ["bank_account", "direct_pay", "installment", "mail"]);
+    assert.deepEqual(optionValues("refund_method"), ["direct_deposit", "check", "split", "other"]);
+    assert.equal(wording(q("multi_state")), "Did you live or work in two or more states in 2025?");
+    assert.ok(q("evt_energy"));
+    assert.match(tipTexts(q("inc_tips")), /starting in 2025/);
+    assert.match(tipTexts(q("inc_self_employed")), /yearly tax summary/);
   });
 });
 
@@ -893,12 +968,13 @@ test("offeredAnswers drops a choice, or a multi-choice element, the year doesn't
   // Only what a year doesn't offer: a value no year offers is checkValue's business.
   assert.deepEqual(offeredAnswers({ refund_method: "bogus" }, { raw: RANGED, year: 2026 }), { refund_method: "bogus" });
   assert.equal(answers.refund_method, "check", "the stored answers are never changed");
-  // The real catalogue offers every option in every year today (Task 4 adds ranges).
-  const today = { refund_method: "check", language: "English" };
-  assert.deepEqual(withTaxYear(2026, () => offeredAnswers(today)), today);
+  // The real catalogue: tax year 2025 offers "check", tax year 2026 doesn't (design D3).
+  const stored = { refund_method: "check", language: "English" };
+  assert.deepEqual(withTaxYear(2025, () => offeredAnswers(stored)), stored);
+  assert.deepEqual(withTaxYear(2026, () => offeredAnswers(stored)), { language: "English" });
 });
 
-test("a stale option is unanswered", { todo: "Task 4 limits refund_method's check option to 2025" }, () => {
+test("a stale option is unanswered", () => {
   withTaxYear(2026, () => {
     assert.equal(Object.hasOwn(visibleAnswers(2, { refund_method: "check" }), "refund_method"), false);
     assert.ok(missingToSubmit(2, { refund_method: "check" }).includes("refund_method"));

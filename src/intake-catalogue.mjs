@@ -84,12 +84,22 @@ function rangesFor(value, key, year) {
  * (rangesFor), every `en` string filled with the year, every `zh` string
  * holding a placeholder turned into `{ template, params: { taxYear } }`
  * (sourceText converts the template to 繁體, then fills it), and every
- * `{ taxYear: n }` turned into year + n. Anything else is copied as it is.
+ * `{ taxYear: n }` turned into year + n. A sub-step's list of question ids
+ * loses the questions the year drops. Anything else is copied as it is.
  */
 export function resolveCatalogue(raw, year) {
   const params = { taxYear: year };
+  const dropped = new Set(
+    (raw?.steps ?? []).flatMap((step) =>
+      (step.sections ?? []).flatMap((section) =>
+        (section.questions ?? []).filter((question) => !itemInRange(question, year)).map((question) => question.id),
+      ),
+    ),
+  );
   const walk = (original, key) => {
-    const value = rangesFor(original, key, year);
+    let value = rangesFor(original, key, year);
+    if (key === "questions" && Array.isArray(value) && value.every((id) => typeof id === "string"))
+      value = value.filter((id) => !dropped.has(id));
     if (typeof value === "string") {
       if (key === "en") return fill(value, params);
       if (key === "zh" && HOLDS_TAX_YEAR.test(value)) return Object.freeze({ template: value, params: Object.freeze({ ...params }) });

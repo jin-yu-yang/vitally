@@ -1207,5 +1207,8 @@ test("a stale option is missing, never invalid, in the review alerts, the submit
     assert.ok(!formModule.reviewAlerts(draft).some((alert) => alert.id === "refund_method"), "2025 still offers check");
     assert.equal(formModule.withholdInvalid(draft, 2).refund_method, "check");
   });
-  assert.ok(catalogueModule.findQuestion(2, "refund_method").options.some((o) => o.value === "check"), "the real catalogue is back");
+  assert.ok(
+    catalogueModule.withTaxYear(2025, () => catalogueModule.findQuestion(2, "refund_method").options.some((o) => o.value === "check")),
+    "the real catalogue is back",
+  );
 });

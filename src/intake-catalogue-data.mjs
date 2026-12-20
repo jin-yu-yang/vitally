@@ -1526,13 +1526,33 @@ export default {
                 "general": [
                   {
                     "en": "For example, you live in New York but work in New Jersey.",
-                    "zh": "例如：住在纽约州，在新泽西州工作。"
+                    "zh": "例如：住在纽约州，在新泽西州工作。",
+                    "taxYears": {
+                      "to": 2025
+                    }
+                  },
+                  {
+                    "en": "For example, you moved from one state to another during the year.",
+                    "zh": "例如：年内从一个州搬到另一个州。",
+                    "taxYears": {
+                      "from": 2026
+                    }
                   }
                 ],
                 "senior": [
                   {
                     "en": "For example, you live in Pennsylvania but work in New Jersey.",
-                    "zh": "比如：您住在宾州，但在新泽西州上班。"
+                    "zh": "比如：您住在宾州，但在新泽西州上班。",
+                    "taxYears": {
+                      "to": 2025
+                    }
+                  },
+                  {
+                    "en": "For example, you moved from one state to another during the year.",
+                    "zh": "比如：这一年里，您从一个州搬到了另一个州。",
+                    "taxYears": {
+                      "from": 2026
+                    }
                   }
                 ]
               },
@@ -1545,7 +1565,22 @@ export default {
                   "en": "In {taxYear}, did you live or work in 2 or more states?",
                   "zh": "{taxYear} 年，您有没有在两个或更多的州住过或工作过？"
                 }
-              }
+              },
+              "wordingByYear": [
+                {
+                  "from": 2026,
+                  "wording": {
+                    "general": {
+                      "en": "Did you live in two or more states in {taxYear}?",
+                      "zh": "{taxYear} 年，您是否在两个或以上的州居住过？"
+                    },
+                    "senior": {
+                      "en": "In {taxYear}, did you live in 2 or more states?",
+                      "zh": "{taxYear} 年，您有没有在两个或更多的州住过？"
+                    }
+                  }
+                }
+              ]
             },
             {
               "id": "claimed_by_other",
@@ -3250,14 +3285,14 @@ export default {
               "tips": {
                 "general": [
                   {
-                    "en": "All tips, including cash tips, are income. Some tips may be deductible starting in {taxYear}. You will upload your tip records (your tip log, or the tip page of your app's tax summary) in the Documents step.",
-                    "zh": "所有小费（含现金小费）均需申报。自 {taxYear} 年起部分小费可能可以扣除。您将在「上传文件」步骤上传小费记录（自己记的小费账，或平台年度报税摘要中的小费页）。"
+                    "en": "All tips, including cash tips, are income. Some tips may be deductible starting in 2025. You will upload your tip records (your tip log, or the tip page of your app's tax summary) in the Documents step.",
+                    "zh": "所有小费（含现金小费）均需申报。自 2025 年起部分小费可能可以扣除。您将在「上传文件」步骤上传小费记录（自己记的小费账，或平台年度报税摘要中的小费页）。"
                   }
                 ],
                 "senior": [
                   {
-                    "en": "All tips count as income, including cash tips. Some tips may lower your tax starting in {taxYear}. You will upload your tip records (your tip log, or the tip page of your app's tax summary) in the Documents step.",
-                    "zh": "所有小费都要报，包括现金小费。从 {taxYear} 年起，部分小费可能可以减税。您将在「上传文件」步骤上传小费记录（自己记的小费账，或平台年度报税摘要中的小费页）。"
+                    "en": "All tips count as income, including cash tips. Some tips may lower your tax starting in 2025. You will upload your tip records (your tip log, or the tip page of your app's tax summary) in the Documents step.",
+                    "zh": "所有小费都要报，包括现金小费。从 2025 年起，部分小费可能可以减税。您将在「上传文件」步骤上传小费记录（自己记的小费账，或平台年度报税摘要中的小费页）。"
                   }
                 ]
               },
@@ -3801,13 +3836,33 @@ export default {
                 "general": [
                   {
                     "en": "For example: delivery or rideshare apps, cleaning, selling goods. May be reported on Form **1099-NEC**, **1099-MISC**, or **1099-K**. If you drive or deliver with an app, also upload the app's yearly tax summary.",
-                    "zh": "例如：外卖或网约车平台、清洁服务、销售商品。可能对应 **1099-NEC**、**1099-MISC** 或 **1099-K** 表。如果您开网约车或送外卖，也请上传平台的年度报税摘要。"
+                    "zh": "例如：外卖或网约车平台、清洁服务、销售商品。可能对应 **1099-NEC**、**1099-MISC** 或 **1099-K** 表。如果您开网约车或送外卖，也请上传平台的年度报税摘要。",
+                    "taxYears": {
+                      "to": 2025
+                    }
+                  },
+                  {
+                    "en": "For example: delivery or rideshare apps, cleaning, selling goods. May be reported on Form **1099-NEC**, **1099-MISC**, or **1099-K**.",
+                    "zh": "例如：外卖或网约车平台、清洁服务、销售商品。可能对应 **1099-NEC**、**1099-MISC** 或 **1099-K** 表。",
+                    "taxYears": {
+                      "from": 2026
+                    }
                   }
                 ],
                 "senior": [
                   {
                     "en": "For example: delivery or rideshare apps, cleaning houses, selling things. You may get a **1099-NEC**, **1099-MISC**, or **1099-K** form. If you drive or deliver with an app, also upload the app's yearly tax summary.",
-                    "zh": "比如：送外卖、开 Uber/Lyft、帮人打扫、卖东西。可能会收到 **1099-NEC**、**1099-MISC** 或 **1099-K** 表。如果您开网约车或送外卖，也请上传平台的年度报税摘要。"
+                    "zh": "比如：送外卖、开 Uber/Lyft、帮人打扫、卖东西。可能会收到 **1099-NEC**、**1099-MISC** 或 **1099-K** 表。如果您开网约车或送外卖，也请上传平台的年度报税摘要。",
+                    "taxYears": {
+                      "to": 2025
+                    }
+                  },
+                  {
+                    "en": "For example: delivery or rideshare apps, cleaning houses, selling things. You may get a **1099-NEC**, **1099-MISC**, or **1099-K** form.",
+                    "zh": "比如：送外卖、开 Uber/Lyft、帮人打扫、卖东西。可能会收到 **1099-NEC**、**1099-MISC** 或 **1099-K** 表。",
+                    "taxYears": {
+                      "from": 2026
+                    }
                   }
                 ]
               },
@@ -3852,6 +3907,57 @@ export default {
                 "senior": {
                   "en": "Did last year's tax return show a loss from this work?",
                   "zh": "去年的报税表上，这份工作有没有亏钱的记录？"
+                }
+              }
+            },
+            {
+              "id": "inc_gig",
+              "type": "yesno",
+              "required": true,
+              "options": [
+                {
+                  "value": "yes"
+                },
+                {
+                  "value": "no"
+                },
+                {
+                  "value": "not_sure"
+                }
+              ],
+              "showIf": [
+                {
+                  "field": "inc_self_employed",
+                  "op": "eq",
+                  "value": "yes"
+                },
+                {
+                  "op": "taxYear",
+                  "from": 2026
+                }
+              ],
+              "tips": {
+                "general": [
+                  {
+                    "en": "Also upload the app's yearly tax summary. You will upload it in the Documents step.",
+                    "zh": "也请上传平台的年度报税摘要。您将在「上传文件」步骤上传。"
+                  }
+                ],
+                "senior": [
+                  {
+                    "en": "Please also upload the app's yearly tax summary. You will upload it in the Documents step.",
+                    "zh": "也请上传平台的年度报税摘要。您将在「上传文件」步骤上传。"
+                  }
+                ]
+              },
+              "wording": {
+                "general": {
+                  "en": "Did you have gig income (rideshare, food or grocery delivery, etc.)?",
+                  "zh": "您是否有零工收入（网约车、外卖或生鲜配送等）？"
+                },
+                "senior": {
+                  "en": "Did you make money through an app, like driving people or delivering food or groceries?",
+                  "zh": "您有没有通过手机平台赚钱，比如开网约车、送外卖或送菜？"
                 }
               }
             },
@@ -4114,7 +4220,8 @@ export default {
           },
           "questions": [
             "inc_self_employed",
-            "inc_self_employed_prior_loss"
+            "inc_self_employed_prior_loss",
+            "inc_gig"
           ]
         },
         {
@@ -4754,6 +4861,12 @@ export default {
                   "value": "not_sure"
                 }
               ],
+              "showIf": [
+                {
+                  "op": "taxYear",
+                  "to": 2025
+                }
+              ],
               "tips": {
                 "general": [
                   {
@@ -4803,7 +4916,22 @@ export default {
                   "en": "Other (for example: bought a new car)",
                   "zh": "其他事情（比如买了新车）"
                 }
-              }
+              },
+              "wordingByYear": [
+                {
+                  "from": 2026,
+                  "wording": {
+                    "general": {
+                      "en": "Purchased a new vehicle",
+                      "zh": "购买了新车"
+                    },
+                    "senior": {
+                      "en": "You bought a new car",
+                      "zh": "您买了新车"
+                    }
+                  }
+                }
+              ]
             },
             {
               "id": "evt_other_desc",
@@ -5250,6 +5378,9 @@ export default {
                       "en": "Mail me a paper check",
                       "zh": "寄一张支票给我"
                     }
+                  },
+                  "taxYears": {
+                    "to": 2025
                   }
                 },
                 {
@@ -5379,6 +5510,9 @@ export default {
                       "en": "I will pay online at IRS.gov (Direct Pay)",
                       "zh": "我自己上国税局网站（IRS.gov）付"
                     }
+                  },
+                  "taxYears": {
+                    "to": 2025
                   }
                 },
                 {
@@ -5392,6 +5526,9 @@ export default {
                       "en": "Pay a little each month (payment plan)",
                       "zh": "每个月付一点，分期付完"
                     }
+                  },
+                  "taxYears": {
+                    "to": 2025
                   }
                 },
                 {
@@ -5405,6 +5542,25 @@ export default {
                       "en": "Mail a payment to the IRS",
                       "zh": "寄支票给国税局"
                     }
+                  },
+                  "taxYears": {
+                    "to": 2025
+                  }
+                },
+                {
+                  "value": "other",
+                  "label": {
+                    "general": {
+                      "en": "Other",
+                      "zh": "其他"
+                    },
+                    "senior": {
+                      "en": "Other",
+                      "zh": "其他方法"
+                    }
+                  },
+                  "taxYears": {
+                    "from": 2026
                   }
                 }
               ],
@@ -5416,6 +5572,32 @@ export default {
                 "senior": {
                   "en": "If you owe money, how do you want to pay?",
                   "zh": "如果报完税发现您还要补交钱，您想怎么付？"
+                }
+              }
+            },
+            {
+              "id": "payment_method_other",
+              "type": "text",
+              "required": false,
+              "showIf": [
+                {
+                  "field": "payment_method",
+                  "op": "eq",
+                  "value": "other"
+                },
+                {
+                  "op": "taxYear",
+                  "from": 2026
+                }
+              ],
+              "wording": {
+                "general": {
+                  "en": "Please specify",
+                  "zh": "请说明"
+                },
+                "senior": {
+                  "en": "Please tell us more",
+                  "zh": "请告诉我们您想用什么方法付款"
                 }
               }
             }
@@ -5434,14 +5616,266 @@ export default {
             }
           },
           "intro": {
-            "general": {
-              "en": "**This consent is optional. Declining will not affect the tax preparation service you receive.**\n\nIf you consent, TaxSlayer (the VITA/TCE software provider) may make your tax return information available to **any** VITA/TCE site using TaxSlayer that you visit next filing season, so your return can be pre-filled.\n\nInformation disclosed includes: name, address, date of birth, phone, SSN, filing status, occupation, employer, income, deductions, and credits, plus your dependents' names, SSNs, dates of birth, and relationship to you.\n\nThis consent is valid through **November 30, {taxYear+2}**.\n\n**Note:** Once disclosed, federal law may not protect your information from further use or distribution.\n\nConsent is not needed for the site preparing your return this year; it only helps if you visit a **different** site next year.\n\nYou have the right to receive a signed copy of this form.",
-              "zh": "**此同意书为自愿签署。不同意不会影响我们为您提供报税服务。**\n\n如您同意，TaxSlayer（VITA/TCE 报税软件提供商）可将您的报税信息提供给您明年前往的**任何**使用 TaxSlayer 的 VITA/TCE 报税点，用于自动预填。\n\n披露的信息包括：姓名、地址、出生日期、电话、社会安全号码、报税身份、职业、雇主、收入、扣除项和抵免项，以及受抚养人的姓名、社会安全号码、出生日期和与您的关系。\n\n本同意有效期至 **{taxYear+2} 年 11 月 30 日**。\n\n**注意：**信息披露后，联邦法律可能无法防止其被进一步使用或传播。\n\n今年为您报税的站点无需此同意；仅在您明年前往**其他**站点时有用。\n\n您有权获得本表签署后的副本。"
-            },
-            "senior": {
-              "en": "**This page is optional. You will still get tax help if you say No.**\n\nIf you say **Yes**: next year you can go to **any** free tax help site that uses TaxSlayer software, and your information from this year will already be filled in. This saves time.\n\nInformation that will be shared: your name, address, birthday, phone, Social Security number, filing status, job, employer, income, deductions, credits, and your dependents' names, SSNs, birthdays, and relationship to you.\n\nThis permission lasts until **November 30, {taxYear+2}**.\n\n**Important:** Once shared, federal law may not protect this information from further use.\n\nYou do **not** need to say Yes for the site helping you this year. This only helps if you go to a **different** site next year.\n\nYou have the right to get a signed copy of this form.",
-              "zh": "**此页可选。即使您选\"不同意\"，我们也照样帮您报税。**\n\n如果您同意：明年您去**任何一个**使用 TaxSlayer 软件的免费报税点，今年的资料都会自动填好，可以节省时间。\n\n会共享的资料：您的姓名、地址、生日、电话、社安号码、报税身份、工作、工作单位、收入、减税和补助项目，以及您家属的姓名、社安号码、生日和与您的关系。\n\n这个同意有效期到 **{taxYear+2} 年 11 月 30 日**。\n\n**注意：**资料共享出去以后，联邦法律可能无法保护它不被再次使用。\n\n今年帮您报税的地方，**不需要**您同意这一页。只有明年您去**别的**报税点时，这一页才有用。\n\n您有权拿到一份签过名的表格副本。"
-            }
+            "general": [
+              {
+                "text": {
+                  "en": "**This consent is optional. Declining will not affect the tax preparation service you receive.**"
+                }
+              },
+              {
+                "text": {
+                  "zh": "**此同意书为自愿签署。不同意不会影响我们为您提供报税服务。**"
+                }
+              },
+              {
+                "text": {
+                  "en": "",
+                  "zh": ""
+                }
+              },
+              {
+                "text": {
+                  "en": "If you consent, TaxSlayer (the VITA/TCE software provider) may make your tax return information available to **any** VITA/TCE site using TaxSlayer that you visit next filing season, so your return can be pre-filled."
+                }
+              },
+              {
+                "text": {
+                  "zh": "如您同意，TaxSlayer（VITA/TCE 报税软件提供商）可将您的报税信息提供给您明年前往的**任何**使用 TaxSlayer 的 VITA/TCE 报税点，用于自动预填。"
+                }
+              },
+              {
+                "text": {
+                  "en": "",
+                  "zh": ""
+                }
+              },
+              {
+                "text": {
+                  "en": "Information disclosed includes: name, address, date of birth, phone, SSN, filing status, occupation, employer, income, deductions, and credits, plus your dependents' names, SSNs, dates of birth, and relationship to you."
+                }
+              },
+              {
+                "text": {
+                  "zh": "披露的信息包括：姓名、地址、出生日期、电话、社会安全号码、报税身份、职业、雇主、收入、扣除项和抵免项，以及受抚养人的姓名、社会安全号码、出生日期和与您的关系。"
+                }
+              },
+              {
+                "text": {
+                  "en": "",
+                  "zh": ""
+                }
+              },
+              {
+                "text": {
+                  "en": "This consent is valid through **November 30, {taxYear+2}**."
+                },
+                "taxYears": {
+                  "to": 2025
+                }
+              },
+              {
+                "text": {
+                  "zh": "本同意有效期至 **{taxYear+2} 年 11 月 30 日**。"
+                },
+                "taxYears": {
+                  "to": 2025
+                }
+              },
+              {
+                "text": {
+                  "en": "This consent is valid through **October 30, {taxYear+2}**."
+                },
+                "taxYears": {
+                  "from": 2026
+                }
+              },
+              {
+                "text": {
+                  "zh": "本同意有效期至 **{taxYear+2} 年 10 月 30 日**。"
+                },
+                "taxYears": {
+                  "from": 2026
+                }
+              },
+              {
+                "text": {
+                  "en": "",
+                  "zh": ""
+                }
+              },
+              {
+                "text": {
+                  "en": "**Note:** Once disclosed, federal law may not protect your information from further use or distribution."
+                }
+              },
+              {
+                "text": {
+                  "zh": "**注意：**信息披露后，联邦法律可能无法防止其被进一步使用或传播。"
+                }
+              },
+              {
+                "text": {
+                  "en": "",
+                  "zh": ""
+                }
+              },
+              {
+                "text": {
+                  "en": "Consent is not needed for the site preparing your return this year; it only helps if you visit a **different** site next year."
+                }
+              },
+              {
+                "text": {
+                  "zh": "今年为您报税的站点无需此同意；仅在您明年前往**其他**站点时有用。"
+                }
+              },
+              {
+                "text": {
+                  "en": "",
+                  "zh": ""
+                }
+              },
+              {
+                "text": {
+                  "en": "You have the right to receive a signed copy of this form."
+                }
+              },
+              {
+                "text": {
+                  "zh": "您有权获得本表签署后的副本。"
+                }
+              }
+            ],
+            "senior": [
+              {
+                "text": {
+                  "en": "**This page is optional. You will still get tax help if you say No.**"
+                }
+              },
+              {
+                "text": {
+                  "zh": "**此页可选。即使您选\"不同意\"，我们也照样帮您报税。**"
+                }
+              },
+              {
+                "text": {
+                  "en": "",
+                  "zh": ""
+                }
+              },
+              {
+                "text": {
+                  "en": "If you say **Yes**: next year you can go to **any** free tax help site that uses TaxSlayer software, and your information from this year will already be filled in. This saves time."
+                }
+              },
+              {
+                "text": {
+                  "zh": "如果您同意：明年您去**任何一个**使用 TaxSlayer 软件的免费报税点，今年的资料都会自动填好，可以节省时间。"
+                }
+              },
+              {
+                "text": {
+                  "en": "",
+                  "zh": ""
+                }
+              },
+              {
+                "text": {
+                  "en": "Information that will be shared: your name, address, birthday, phone, Social Security number, filing status, job, employer, income, deductions, credits, and your dependents' names, SSNs, birthdays, and relationship to you."
+                }
+              },
+              {
+                "text": {
+                  "zh": "会共享的资料：您的姓名、地址、生日、电话、社安号码、报税身份、工作、工作单位、收入、减税和补助项目，以及您家属的姓名、社安号码、生日和与您的关系。"
+                }
+              },
+              {
+                "text": {
+                  "en": "",
+                  "zh": ""
+                }
+              },
+              {
+                "text": {
+                  "en": "This permission lasts until **November 30, {taxYear+2}**."
+                },
+                "taxYears": {
+                  "to": 2025
+                }
+              },
+              {
+                "text": {
+                  "zh": "这个同意有效期到 **{taxYear+2} 年 11 月 30 日**。"
+                },
+                "taxYears": {
+                  "to": 2025
+                }
+              },
+              {
+                "text": {
+                  "en": "This permission lasts until **October 30, {taxYear+2}**."
+                },
+                "taxYears": {
+                  "from": 2026
+                }
+              },
+              {
+                "text": {
+                  "zh": "这个同意有效期到 **{taxYear+2} 年 10 月 30 日**。"
+                },
+                "taxYears": {
+                  "from": 2026
+                }
+              },
+              {
+                "text": {
+                  "en": "",
+                  "zh": ""
+                }
+              },
+              {
+                "text": {
+                  "en": "**Important:** Once shared, federal law may not protect this information from further use."
+                }
+              },
+              {
+                "text": {
+                  "zh": "**注意：**资料共享出去以后，联邦法律可能无法保护它不被再次使用。"
+                }
+              },
+              {
+                "text": {
+                  "en": "",
+                  "zh": ""
+                }
+              },
+              {
+                "text": {
+                  "en": "You do **not** need to say Yes for the site helping you this year. This only helps if you go to a **different** site next year."
+                }
+              },
+              {
+                "text": {
+                  "zh": "今年帮您报税的地方，**不需要**您同意这一页。只有明年您去**别的**报税点时，这一页才有用。"
+                }
+              },
+              {
+                "text": {
+                  "en": "",
+                  "zh": ""
+                }
+              },
+              {
+                "text": {
+                  "en": "You have the right to get a signed copy of this form."
+                }
+              },
+              {
+                "text": {
+                  "zh": "您有权拿到一份签过名的表格副本。"
+                }
+              }
+            ]
           },
           "questions": [
             {
@@ -5647,7 +6081,8 @@ export default {
           "questions": [
             "refund_method",
             "refund_method_other",
-            "payment_method"
+            "payment_method",
+            "payment_method_other"
           ]
         },
         {

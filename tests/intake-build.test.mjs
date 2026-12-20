@@ -767,6 +767,7 @@ test("every real question states required, and the optional set is the agreed li
       "vc_sp_email",
       "inc_wages_job_count",
       "refund_method_other",
+      "payment_method_other",
       "inc_other_desc",
       "evt_other_desc",
       "irs_language",
@@ -1068,14 +1069,42 @@ test("catalogueFor(2025) equals the TY 2025 fixture, text for text", () => {
   assert.deepEqual(flatten(catalogueFor(2025)), TY2025_FIXTURE);
 });
 
-test("catalogueFor(2026) names 2026 where the fixture names 2025", () => {
+// What Form 13614-C Rev. 10-2026 changes for tax year 2026 (design D3): the
+// questions it adds, drops or rewords, the sub-steps listing them, and the
+// Form 15080 page text (Section 14). The intake-catalogue tests check each.
+const REV_2026_IDS = new Set([
+  "multi_state", "refund_method", "payment_method", "payment_method_other", "inc_tips",
+  "inc_self_employed", "inc_gig", "evt_energy", "evt_other",
+]);
+const withoutRev2026 = (catalogue) => ({
+  ...catalogue,
+  steps: catalogue.steps.map((step) => ({
+    ...step,
+    substeps: step.substeps.map((substep) =>
+      substep.questions ? { ...substep, questions: substep.questions.filter((id) => !REV_2026_IDS.has(id)) } : substep,
+    ),
+    sections: step.sections.map((section) => {
+      const { intro, ...rest } = section;
+      return {
+        ...(section.n === 14 ? rest : section),
+        questions: section.questions.filter((question) => !REV_2026_IDS.has(question.id)),
+      };
+    }),
+  })),
+});
+
+test("catalogueFor(2026) names 2026 where the fixture names 2025, apart from the Rev. 10-2026 changes", () => {
   const moved = JSON.parse(
     JSON.stringify(TY2025_FIXTURE).replaceAll("2025", "2026").replaceAll("2027", "2028").replaceAll("2023", "2024"),
   );
-  assert.deepEqual(flatten(catalogueFor(2026)), moved);
+  assert.deepEqual(withoutRev2026(flatten(catalogueFor(2026))), withoutRev2026(moved));
+  // Each changed item is really changed, so the list above holds no spare id.
+  const ty2026 = flatten(catalogueFor(2026));
+  for (const id of REV_2026_IDS)
+    assert.notDeepEqual(findQuestion(ty2026, id), findQuestion(moved, id), id);
 });
 
-test("the raw catalogue holds no fixed year in its text", () => {
+test("the raw catalogue holds no fixed year in its text, except the inc_tips tips' 2025", () => {
   const texts = [];
   const walk = (value, key) => {
     if (typeof value === "string" && (key === "en" || key === "zh")) texts.push(value);
@@ -1083,7 +1112,11 @@ test("the raw catalogue holds no fixed year in its text", () => {
   };
   walk(COMMITTED, null);
   assert.ok(texts.some((t) => t.includes("{taxYear}")));
-  assert.deepEqual(texts.filter((t) => /\b20\d\d\b/.test(t)), []);
+  const tips = findQuestion(COMMITTED, "inc_tips").tips;
+  const tipTexts = ["general", "senior"].flatMap((v) => tips[v].flatMap((tip) => [tip.en, tip.zh]));
+  assert.equal(tipTexts.length, 4);
+  assert.deepEqual(texts.filter((t) => /\b20\d\d\b/.test(t)), tipTexts);
+  for (const text of tipTexts) assert.deepEqual(text.match(/\b20\d\d\b/g), ["2025"], text);
 });
 
 // ---------------------------------------------------------------------------
@@ -1238,7 +1271,7 @@ test("the inc_tips exception allows 2025 in its tip only", () => {
   failsAt(withTips(STANDARD, "\n**Footer text:**\n> Tip: 2025. / 2025。"), "> Tip: 2025.", /fixed year 2025/);
 });
 
-test("every fixed-year exception is in use", { todo: "Task 4 writes the inc_tips 2025 tip" }, () => {
+test("every fixed-year exception is in use", () => {
   const catalogue = buildCatalogue(STANDARD_TEXT, SENIOR_TEXT);
   for (const { id, year } of FIXED_YEAR_EXCEPTIONS) {
     const tips = findQuestion(catalogue, id)?.tips;

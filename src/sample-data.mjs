@@ -141,8 +141,9 @@ function versionTwoAnswers(seed, married) {
 }
 
 // One fictional client's answers, fixed by the seed; `married` adds a spouse.
+// Only the questions the active tax year asks (tax year 2026 drops evt_energy).
 export function makeSampleAnswers({ seed = 0, married = false } = {}) {
-  return versionTwoAnswers(seed, married);
+  return Object.fromEntries(Object.entries(versionTwoAnswers(seed, married)).filter(([id]) => findQuestion(2, id)));
 }
 
 /**
