@@ -151,7 +151,7 @@ All from tax year 2026 unless said; tax year 2025 keeps its current items.
 
 ### D9: Acceptance in a tax-year-2026 workspace (Hailey's ruling 8)
 - **Choice:** new workspaces keep season 2026 as their default. A separate browser test, `tests/browser-tax-year-2026.mjs` (script `test:browser:ty2026`), creates its own workspace at season 2027, fills a fictional tax-year-2026 intake as a client (including gig income and balance due Other), and as staff downloads the draft in English, Simplified and Traditional Chinese. Each download must be built on that language's Rev. 10-2026 file and tick the 2026 boxes the answers reach.
-- **Where it runs (my call):** a step of CI's `sign-in` job, after the sign-in suite, which already has a fresh stack and Playwright Firefox. The story legs stay as they are.
+- **Where it runs (approved Dec 19):** its own step, "Tax year 2026 intake and drafts", in CI's `sign-in` job after the sign-in suite, which already has a fresh stack and Playwright Firefox. The story legs stay as they are. CLAUDE.md's Verification list and the developer guide name the script and say it runs in the `sign-in` job.
 - **Why:** the story runs on season-2026 workspaces, so without this nothing exercises a 2026 case end to end in a browser.
 - **Alternatives considered:** a third story leg (doubles the story's 20–25 minutes for one path); moving the default season to 2027 (out of scope, ruling 8).
 

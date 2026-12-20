@@ -55,7 +55,8 @@
 ## 10. Tax-year-2026 browser acceptance
 
 - [ ] 10.1 Add `tests/browser-tax-year-2026.mjs` and script `test:browser:ty2026`: its own workspace at season 2027, a client fills a fictional tax-year-2026 intake, staff download the draft in EN, zh-s and zh-t, each built on its Rev. 10-2026 file with the 2026 boxes ticked
-- [ ] 10.2 Run it as a step of CI's `sign-in` job, after the sign-in suite
+- [ ] 10.2 Run it in CI's `sign-in` job as its own step "Tax year 2026 intake and drafts", after the sign-in suite
+- [ ] 10.3 List `test:browser:ty2026` in CLAUDE.md's Verification section and in `docs/developer/`, saying it runs in the `sign-in` job
 
 ## 11. Documentation
 

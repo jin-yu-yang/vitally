@@ -208,7 +208,7 @@
 
 **Files:**
 - Create: `tests/browser-tax-year-2026.mjs`
-- Modify: `package.json` (script `"test:browser:ty2026": "node --env-file=.env.test --test tests/browser-tax-year-2026.mjs"`), `.github/workflows/ci.yml` (`sign-in` job: a step "Tax-year-2026 browser test" running `npm run test:browser:ty2026` after the sign-in suite)
+- Modify: `package.json` (script `"test:browser:ty2026": "node --env-file=.env.test --test tests/browser-tax-year-2026.mjs"`), `.github/workflows/ci.yml` (`sign-in` job: its own step named "Tax year 2026 intake and drafts" running `npm run test:browser:ty2026`, after the sign-in suite)
 
 **Interfaces:**
 - Consumes: the helpers `tests/auth-browser.mjs` and `tests/browser.mjs` use to sign in through the local stack and create a workspace (reuse by import; if they aren't exported, move the minimum into a shared `tests/browser-helpers.mjs` without changing their behaviour).
@@ -216,7 +216,8 @@
 - [ ] **Step 1:** Write the test: create its own workspace with `current_season = 2027` (never touch other workspaces); a fictional client (e.g. "Avery Testcase") fills the intake with `inc_self_employed` Yes, `inc_gig` Yes, `payment_method` Other with "Pay at the site", `multi_state` Yes, `gcf_consent` Yes, and submits; asserts the form showed "Did you live in two or more states in 2026?", offered no "Check by mail", and didn't ask about energy improvements.
 - [ ] **Step 2:** As staff on that case, download the draft in English, Simplified and Traditional Chinese. For each file: it was fetched from `/src/forms/f13614c{,n,t}-2026.pdf`; with pdf-lib, the form's gig Yes, balance-due Other and two-states Yes are ticked, the specify box holds "Pay at the site", and the Form 15080 signature field holds the signature.
 - [ ] **Step 3:** It cannot run locally (no Docker). Push and run `gh workflow run ci.yml --ref add-13614c-rev-10-2026`; wait with a 60-minute bound. Expected: the `sign-in` job's new step passes. On red: read the job log and any Playwright trace first.
-- [ ] **Step 4: Commit** `Browser acceptance for a tax-year-2026 workspace in EN, zh-s and zh-t (#42)`.
+- [ ] **Step 4:** Add `npm run test:browser:ty2026` to CLAUDE.md's Verification list (under "Anything a browser shows or does", and in the CI bullet: it runs in the `sign-in` job as the step "Tax year 2026 intake and drafts"), and to the developer guide's test list in `docs/developer/` (found by search for `test:auth-browser`), saying the same.
+- [ ] **Step 5: Commit** `Browser acceptance for a tax-year-2026 workspace in EN, zh-s and zh-t (#42)`.
 
 ### Task 11: Developer documentation
 
