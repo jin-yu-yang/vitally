@@ -80,6 +80,7 @@ npm start
 npm test                        # unit, no network
 npm run test:database           # database, against the local stack
 npm run test:auth-browser       # sign-in, real Chrome and Firefox
+npm run test:browser:ty2026     # tax year 2026 intake and drafts, Chrome
 npm run test:browser            # the full story, ~20–25 min
 npm run build:hant -- --check   # 繁體 is up to date
 ```

@@ -125,6 +125,11 @@ jobs:
       - name: Sign-in suite
         run: npm run test:auth-browser
 
+      # Change add-13614c-rev-10-2026 (#42, design D9): a workspace in its 2027
+      # season files tax year 2026; the draft in English, 简体 and 繁體.
+      - name: Tax year 2026 intake and drafts
+        run: npm run test:browser:ty2026
+
   story:
     name: story (${{ matrix.leg }})
     runs-on: ubuntu-24.04

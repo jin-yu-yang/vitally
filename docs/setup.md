@@ -838,7 +838,7 @@ the evening. `checks` stays on UTC.
 | Job | Runs | Notes |
 | --- | --- | --- |
 | `database` | `npm run test:database` | |
-| `sign-in` | `npm run test:auth-browser` | Installs Playwright's Firefox with `playwright install --with-deps firefox`; Chrome is the runner image's Google Chrome |
+| `sign-in` | `npm run test:auth-browser`, then `npm run test:browser:ty2026` (the step "Tax year 2026 intake and drafts") | Installs Playwright's Firefox with `playwright install --with-deps firefox`; Chrome is the runner image's Google Chrome |
 | `story (chrome-client)`, `story (firefox-client)` | `tests/browser.mjs`, one browser order each (`--test-skip-pattern` skips the other) | Each uploads `artifacts/browser/` as `story-screenshots-<leg>`, pass or fail, kept 7 days |
 
 Versions: Node, the Supabase CLI (and so its default service images), PostgREST and Playwright
