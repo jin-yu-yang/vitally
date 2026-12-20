@@ -41,7 +41,7 @@ import {
 } from "../src/staff-views.mjs";
 import { contactSummary, contactEntryFromForm, nowInput } from "../src/contact-log.mjs";
 import { makeSampleAnswers } from "../src/sample-data.mjs";
-import { CONTACT_FIELDS, MATERIALS_ITEMS } from "../src/intake-catalogue.mjs";
+import { CONTACT_FIELDS, MATERIALS_ITEMS, withTaxYear } from "../src/intake-catalogue.mjs";
 import { LABEL_COLORS } from "../src/case-labels.mjs";
 import { describeStage } from "../src/domain.mjs";
 import { CASE_ACTIONS, SHADED_EDITOR, SHADED_UPLOAD } from "../src/contracts.mjs";
@@ -1937,7 +1937,7 @@ test("the staff answers panel titles a widowed client's spouse Your late spouse 
   assert.doesNotMatch(html, /<h4>Your spouse<\/h4>/);
 });
 
-test('"Not sure" is highlighted with the words and an icon, and counted', () => {
+test('"Not sure" is highlighted with the words and an icon, and counted', () => withTaxYear(2025, () => {
   const one = v2Panel(v2Case({ answers: { inc_tips: "not_sure" } }));
   assert.match(one, /<div class="detail-row is-not-sure"><span>Tips<\/span><strong>[^<]*<span class="not-sure-flag"><svg[^>]*>.*?<\/svg> Not sure<\/span><\/strong><\/div>/);
   assert.match(one, /<p class="not-sure-count"><svg[^>]*>.*?<\/svg> 1 answer is "Not sure"\. Ask about them at the interview\.<\/p>/);
@@ -1957,7 +1957,7 @@ test('"Not sure" is highlighted with the words and an icon, and counted', () => 
   assert.match(two, /2 answers are "Not sure"\./);
   const none = v2Panel(v2Case());
   assert.doesNotMatch(none, /not-sure-count|is-not-sure|not-sure-flag/);
-});
+}));
 
 test("a viewer who may not see contact details gets the phones locked in the answers, and no best time or note", () => {
   const html = v2Panel(v2Case({ married: true }), null);
@@ -2355,13 +2355,13 @@ test("the draft 13614-C buttons show to staff who work on a version-2 case", () 
   assert.doesNotMatch(tools(checklistCase({ preparerId: "someone-else" }), ALEX), /view-draft|draft-ready/);
 });
 
-test("staff see an unmarried client's who answers as Yes/No, with the wording the client saw", () => {
+test("staff see an unmarried client's who answers as Yes/No, with the wording the client saw", () => withTaxYear(2025, () => {
   const panel = v2Panel(v2Case({ answers: { on_visa: ["none"] } }));
   assert.match(panel, /<span>Were you in the U\.S\. on a visa in 2025\?<\/span><strong>No<\/strong>/);
   assert.doesNotMatch(panel, /Who was in the U\.S\. on a visa/);
   const docs = checklist(v2Case({ answers: { on_visa: ["me"] } }));
   assert.match(docs, /Asked by: Were you in the U\.S\. on a visa in 2025\?/);
-});
+}));
 
 test("the work board while its cases load, and when they couldn't", () => {
   const loading = renderStaffBoard([], PEOPLE, { person: ALEX, list: "loading" });

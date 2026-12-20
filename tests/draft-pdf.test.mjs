@@ -50,7 +50,7 @@ const BASE = Object.freeze({
   gcf_consent: "no",
   additional_notes: "My 1099-INT has not arrived yet.",
 });
-const OPTIONS = { reference: "VT-ABCD-EFGH", today: "2026-10-04" };
+const OPTIONS = { taxYear: 2025, reference: "VT-ABCD-EFGH", today: "2026-10-04" };
 
 /** A fontFiles stand-in that records whether the builder touched it. */
 function watchedFiles(files = []) {
@@ -195,8 +195,8 @@ test("every name the map can produce exists in its form, with the right type", a
   for (const form of Object.keys(FORM_FILES[2025])) {
     const pdf = await PDFDocument.load(await formBytes(form));
     const fields = pdf.getForm();
-    for (const name of draftFieldNames(form)) assert.ok(fields.getField(name), `${form}: ${name}`);
-    const rows = draftFieldNames(form).filter((name) => /namesOf\[0\]\.Row[1-4]\[0\]/.test(name));
+    for (const name of draftFieldNames(form, 2025)) assert.ok(fields.getField(name), `${form}: ${name}`);
+    const rows = draftFieldNames(form, 2025).filter((name) => /namesOf\[0\]\.Row[1-4]\[0\]/.test(name));
     assert.equal(rows.length, 40, `${form}: four rows of ten columns`);
     // The two kinds land on the right kind of box.
     const produced = draftFields({ ...BASE, gcf_consent: "yes", gcf_tp_signature: "Mei Lin", gcf_tp_date: "2026-02-01" }, { ...OPTIONS, form });
@@ -478,7 +478,7 @@ test("a 简体 form with six household members and long notes overflows in Chine
 test("the Chinese continued heading fits the page on both Chinese forms", async () => {
   const doc = await PDFDocument.load(await formBytes("zh-s"));
   const page = doc.getPage(4);
-  const box = doc.getForm().getTextField(draftFieldNames("zh-s").find((name) => /AdditionalNotesComments/.test(name)))
+  const box = doc.getForm().getTextField(draftFieldNames("zh-s", 2025).find((name) => /AdditionalNotesComments/.test(name)))
     .acroField.getWidgets()[0].getRectangle();
   const room = page.getWidth() - 2 * box.x;
   for (const form of ["zh-s", "zh-t"]) {
@@ -784,7 +784,7 @@ test("a short note stays in its box and a case with no section is unchanged", as
 // The editing copy and the reader for a filled copy
 // ---------------------------------------------------------------------------
 
-const EDIT_OPTIONS = { reference: "VT-ABCD-EFGH", today: "2026-10-24" };
+const EDIT_OPTIONS = { taxYear: 2025, reference: "VT-ABCD-EFGH", today: "2026-10-24" };
 async function editingCopy(answers, { shaded = {}, version = 3, reference = EDIT_OPTIONS.reference, lib = PDFLib } = {}) {
   const fields = draftFields(answers, { ...EDIT_OPTIONS, form: "en" });
   return buildEditingCopy({

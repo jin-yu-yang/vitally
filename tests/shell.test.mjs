@@ -2053,7 +2053,7 @@ test("the footer names the tax year of the workspace's season, and 2026 keeps to
   const frame = (workspace) => page({ principal: { access: "applicant" }, connection: "online", screen: "access", workspace }, "<main></main>");
   assert.match(frame({ currentSeason: 2027 }), /<span>Course prototype · Tax year 2026 · No real taxpayer data<\/span>/);
   assert.match(frame({ currentSeason: 2026 }), /<span>Course prototype · Tax year 2025 · No real taxpayer data<\/span>/);
-  assert.match(frame(undefined), /Tax year 2025 · No real/);
+  assert.match(frame(undefined), /Tax year 2026 · No real/);
 });
 
 test("the draft view and the editing copy refuse a tax year without a form before fetching", () => {

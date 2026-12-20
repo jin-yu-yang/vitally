@@ -371,7 +371,7 @@ test("spouseShown: married, or widowed in the tax year; anything else, or unansw
   assert.equal(spouseShown(null), false);
 });
 
-test("wording, leadOf and introOf pick the not-married text from the application's answers", () => {
+test("wording, leadOf and introOf pick the not-married text from the application's answers", () => withTaxYear(2025, () => {
   const single = { marital_status: "never_married" };
   const married = { marital_status: "married" };
   const jobs = q("inc_wages_job_count");
@@ -395,7 +395,7 @@ test("wording, leadOf and introOf pick the not-married text from the application
   assert.match(introOf(section6, { answers: married }), /\(except your spouse\)/);
   assert.doesNotMatch(introOf(section6, { answers: single }), /spouse/);
   assert.equal(introOf(CATALOGUE.steps.flatMap((s) => s.sections).find((x) => x.n === 1), { answers: single }), "");
-});
+}));
 
 test("before.language asks the preferred language, then the others", () => {
   assert.deepEqual(
@@ -501,7 +501,7 @@ test("checkValue: a year with a range (add-widowed-spouse-rules)", () => {
   assert.equal(checkValue({ id: "y", type: "year" }, "2205"), null, "without a range, any four digits");
 });
 
-test("spouseOnReturn (S) and spouseShown (J) by the year of death (add-widowed-spouse-rules)", () => {
+test("spouseOnReturn (S) and spouseShown (J) by the year of death (add-widowed-spouse-rules)", () => withTaxYear(2025, () => {
   const widowed = (year) => ({ marital_status: "widowed", ...(year === undefined ? {} : { spouse_death_year: year }) });
   for (const [year, s, j] of [
     [undefined, false, false],
@@ -532,7 +532,7 @@ test("spouseOnReturn (S) and spouseShown (J) by the year of death (add-widowed-s
     [true, true, true, false],
   );
   assert.equal(shown("sp_first_name", widowed("2015")), false);
-});
+}));
 
 test("substepTitleOf: a widowed client's spouse sub-step reads Your late spouse (add-widowed-spouse-rules)", () => {
   const spouse = findSubstep("about.spouse");
@@ -544,7 +544,7 @@ test("substepTitleOf: a widowed client's spouse sub-step reads Your late spouse 
   assert.equal(substepTitleOf(findSubstep("about.you"), { answers: { marital_status: "widowed" } }), "About you");
 });
 
-test("missingToSubmit: a recently widowed client's spouse, and no spouse signature (add-widowed-spouse-rules)", () => {
+test("missingToSubmit: a recently widowed client's spouse, and no spouse signature (add-widowed-spouse-rules)", () => withTaxYear(2025, () => {
   const base = { ...makeSampleAnswers(), marital_status: "widowed", gcf_consent: "yes", gcf_tp_signature: "Mei Chen" };
   const died2025 = missingToSubmit(2, { ...base, spouse_death_year: "2025", sp_first_name: "Wei", sp_dob: "1960-02-03" });
   assert.ok(died2025.includes("sp_last_name"));
@@ -555,9 +555,9 @@ test("missingToSubmit: a recently widowed client's spouse, and no spouse signatu
   assert.ok(died2024.includes("sp_last_name"));
   assert.ok(!died2024.includes("sp_job_title"));
   assert.ok(!missingToSubmit(2, { ...base, spouse_death_year: "2015" }).some((id) => id.startsWith("sp_")));
-});
+}));
 
-test("Form 14446: who sees which signing question, and what is missing (add-form-14446-consent)", () => {
+test("Form 14446: who sees which signing question, and what is missing (add-form-14446-consent)", () => withTaxYear(2025, () => {
   const shown = (id, answers) => isVisible(findQuestion(2, id), answers);
   const married = { marital_status: "married" };
   const died = (year) => ({ marital_status: "widowed", spouse_death_year: year });
@@ -570,7 +570,7 @@ test("Form 14446: who sees which signing question, and what is missing (add-form
   const missing = missingToSubmit(2, unsigned);
   for (const id of ["vc_agree", "vc_review", "vc_tp_signature"]) assert.ok(missing.includes(id), id);
   assert.deepEqual(missingToSubmit(2, makeSampleAnswers()).filter((id) => id.startsWith("vc_")), []);
-});
+}));
 
 // ---------------------------------------------------------------------------
 // The active tax year (make-tax-year-follow-season, design D4).
@@ -629,7 +629,7 @@ test("resolveCatalogue returns plain numbers and strings unchanged, deep-frozen"
 test("catalogueFor is memoised per year; the default year is today's catalogue", () => {
   assert.equal(catalogueFor(2026), catalogueFor(2026));
   assert.notEqual(catalogueFor(2026), catalogueFor(2025));
-  assert.equal(defaultTaxYear, 2025);
+  assert.equal(defaultTaxYear, 2026);
   assert.deepEqual(catalogueFor(defaultTaxYear), resolveCatalogue(CATALOGUE_SOURCE, defaultTaxYear));
   assert.notDeepEqual(catalogueFor(defaultTaxYear), { ...CATALOGUE_SOURCE }, "the source holds placeholders");
 });
@@ -650,7 +650,7 @@ test("useTaxYear(null) gives the default year", () => {
   useTaxYear(2027);
   assert.equal(activeTaxYear(), 2026 + 1);
   useTaxYear(null);
-  assert.equal(activeTaxYear(), 2025);
+  assert.equal(activeTaxYear(), 2026);
   assert.equal(activeTaxYear(), defaultTaxYear);
   assert.equal(CATALOGUE, catalogueFor(defaultTaxYear));
 });
@@ -670,7 +670,7 @@ test("tax year 2026: the death year runs from 1900 to 2026", () => {
     assert.equal(checkValue(q("spouse_death_year"), "2026"), null);
     assert.equal(checkValue(q("spouse_death_year"), "2027"), "Enter a year from 1900 to 2026.");
   });
-  assert.equal(checkValue(q("spouse_death_year"), "2026"), "Enter a year from 1900 to 2025.", "tax year 2025 is unchanged");
+  withTaxYear(2025, () => assert.equal(checkValue(q("spouse_death_year"), "2026"), "Enter a year from 1900 to 2025.", "tax year 2025 is unchanged"));
 });
 
 test("tax year 2026: the spouse rules move with it", () => {
@@ -684,7 +684,7 @@ test("tax year 2026: the spouse rules move with it", () => {
     assert.ok(!missingToSubmit(2, died2023).includes("sp_last_name"));
     assert.equal(spouseShown({ marital_status: "widowed", spouse_death_year: "2026" }), true);
   });
-  assert.equal(spouseOnReturn({ marital_status: "widowed", spouse_death_year: "2023" }), true, "tax year 2025 is unchanged");
+  withTaxYear(2025, () => assert.equal(spouseOnReturn({ marital_status: "widowed", spouse_death_year: "2023" }), true, "tax year 2025 is unchanged"));
 });
 
 test("tax year 2026: the Form 15080 consent runs to November 30, 2028", () => {

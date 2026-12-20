@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 import { createHash } from "node:crypto";
 import { FORM_14446_FILES, FORM_14446_SHA256, draft14446Fields } from "../src/draft-virtual-consent.mjs";
+import { withTaxYear } from "../src/intake-catalogue.mjs";
 
 const F = (name) => `form1[0].page3[0].${name}`;
 const MEI = Object.freeze({
@@ -32,7 +33,7 @@ test("the client's block (draft-14446)", () => {
   assert.equal(draft(undated).text[F("signature1[0].dateSigned[0]")] ?? "", "");
 });
 
-test("the spouse block only when the spouse signed under J (draft-14446)", () => {
+test("the spouse block only when the spouse signed under J (draft-14446)", () => withTaxYear(2025, () => {
   const married = { ...MEI, ...WEI, marital_status: "married" };
   const signed = draft({ ...married, vc_sp_signature: "Wei Lin", vc_sp_date: "2026-02-02" }).text;
   assert.equal(signed[F("signature2[0].printedName[0]")], "Wei Lin");
@@ -46,7 +47,7 @@ test("the spouse block only when the spouse signed under J (draft-14446)", () =>
   assert.equal(late[F("signature2[0].emailAddress[0]")] ?? "", "");
   const earlier = draft({ ...MEI, ...WEI, marital_status: "widowed", spouse_death_year: "2024", vc_sp_signature: "Wei Lin" }).text;
   assert.deepEqual(Object.keys(earlier).filter((name) => name.includes("signature2")), []);
-});
+}));
 
 test("the review boxes follow vc_review, the agreement follows vc_agree; the electronic signature stays empty (draft-14446)", () => {
   const AGREE = F("amAgreeingTo[0].agreeingYes[0]");

@@ -21,7 +21,7 @@ import {
 } from "../src/views.mjs";
 import { describeStage } from "../src/domain.mjs";
 import { makeSampleAnswers } from "../src/sample-data.mjs";
-import { stepsFor, findQuestion, findSubstep, wording } from "../src/intake-catalogue.mjs";
+import { stepsFor, findQuestion, findSubstep, wording, withTaxYear } from "../src/intake-catalogue.mjs";
 import { formatAnswer, visibleSubsteps, substepStatus, stepRollup } from "../src/intake-form.mjs";
 import { cardsFor } from "../src/document-cards.mjs";
 import { intakeFormV2, docCard, submittedV2 } from "../src/intake-views.mjs";
@@ -650,11 +650,11 @@ test("the page no longer draws the toast: its host lives beside #app (design D4)
   assert.doesNotMatch(html, /class="toast"/);
 });
 
-test("the brand is ViTally, attributed to PCDC, for tax year 2025", () => {
+test("the brand is ViTally, attributed to PCDC, for tax year 2026", () => {
   const html = page(baseState(), applicationsScreen(baseState()));
   assert.ok(html.includes("ViTally"));
   assert.ok(html.includes("PCDC"));
-  assert.ok(html.includes("2025"));
+  assert.ok(html.includes("2026"));
   assert.match(html, /data-action="sign-out"/);
 });
 
@@ -1332,7 +1332,7 @@ test("show-if: the spouse questions render only for a married client", () => {
   assert.match(single, /<form id="intake-v2-form" novalidate data-substep="about\.sign">/);
 });
 
-test("a widowed client's spouse sub-step reads Your late spouse, and follows the year (add-widowed-spouse-rules)", () => {
+test("a widowed client's spouse sub-step reads Your late spouse, and follows the year (add-widowed-spouse-rules)", () => withTaxYear(2025, () => {
   const widowed = (year) => ({ ...makeSampleAnswers(), marital_status: "widowed", spouse_death_year: year, sp_first_name: "Wei", sp_last_name: "Lin", sp_dob: "1960-02-03" });
   const died2025 = intakeScreen(v2State({ formSubstep: "about.spouse", draftAnswers: widowed("2025") }));
   assert.match(died2025, /<h1>Your late spouse<\/h1>/);
@@ -1346,9 +1346,9 @@ test("a widowed client's spouse sub-step reads Your late spouse, and follows the
   const died2015 = intakeScreen(v2State({ formSubstep: "about.spouse", draftAnswers: widowed("2015") }));
   assert.doesNotMatch(died2015, /data-q="sp_first_name"/);
   assert.match(died2015, /<form id="intake-v2-form" novalidate data-substep="about\.sign">/);
-});
+}));
 
-test("a lead line replaces the section intro; a section's intro shows on its first sub-step only", () => {
+test("a lead line replaces the section intro; a section's intro shows on its first sub-step only", () => withTaxYear(2025, () => {
   const wages = intakeScreen(v2State({ formSubstep: "income.wages" }));
   assert.match(wages, /<p class="q-lead">Did you receive any of these in 2025\?<\/p>/);
   assert.match(intakeScreen(v2State({ formSubstep: "expenses.events" })), /<p class="q-lead">Did any of these happen to you in 2025\?<\/p>/);
@@ -1361,7 +1361,7 @@ test("a lead line replaces the section intro; a section's intro shows on its fir
   // Section 0's intro on before.ready only, not on the later Before you start pages.
   assert.match(intakeScreen(v2State()), /<div class="q-intro"><p>Please have these ready:/);
   assert.doesNotMatch(intakeScreen(v2State({ formSubstep: "before.service" })), /class="q-intro"/);
-});
+}));
 
 test("before.ready adds a line after the S0 text: the Documents step, or a list for same-day", () => {
   const html = intakeScreen(v2State());
@@ -1809,7 +1809,7 @@ test("the version-2 chip: revealed invalid answers need checking, in every quiet
   assert.equal(chip({ ...one, saveState: "unsaved", dirty: true }), "Unsaved changes");
 });
 
-test("the client's form uses the not-married wording for an unmarried client", () => {
+test("the client's form uses the not-married wording for an unmarried client", () => withTaxYear(2025, () => {
   const single = { ...makeSampleAnswers(), inc_wages: "yes" };
   const married = { ...makeSampleAnswers({ married: true }), inc_wages: "yes" };
   const wages = (answers) => form({ formSubstep: "income.wages", draftAnswers: answers });
@@ -1829,9 +1829,9 @@ test("the client's form uses the not-married wording for an unmarried client", (
   assert.doesNotMatch(alerts, /claim you or your spouse/);
   const summary = form({ formSubstep: "review.summary", draftAnswers: makeSampleAnswers() });
   assert.match(summary, /claim you as a dependent on their tax return\?/);
-});
+}));
 
-test("a 2025 death keeps the married wording and the who questions; 2023 reads as unmarried (add-widowed-spouse-rules)", () => {
+test("a 2025 death keeps the married wording and the who questions; 2023 reads as unmarried (add-widowed-spouse-rules)", () => withTaxYear(2025, () => {
   const widowed = (year) => ({ ...makeSampleAnswers(), marital_status: "widowed", spouse_death_year: year, inc_wages: "yes" });
   const wages = (answers) => form({ formSubstep: "income.wages", draftAnswers: answers });
   assert.match(wages(widowed("2025")), /<p class="q-lead">Did you or your spouse receive any of these in 2025\?<\/p>/);
@@ -1839,7 +1839,7 @@ test("a 2025 death keeps the married wording and the who questions; 2023 reads a
   const situation = (answers) => form({ formSubstep: "about.situation", draftAnswers: answers });
   assert.match(situation(widowed("2025")), /Who is a U\.S\. citizen\?/);
   assert.match(situation(widowed("2023")), /Are you a U\.S\. citizen\?/);
-});
+}));
 
 test("the conflict table labels a row with the wording the client saw", () => {
   const sample = makeSampleAnswers(); // never married
@@ -1994,14 +1994,14 @@ test("a document request labels the office's words in Chinese and shows them as 
   assert.match(en, /<p>A volunteer requested a document: Mileage record<\/p>/);
 });
 
-test("the office's document card asks the question the client saw", () => {
+test("the office's document card asks the question the client saw", () => withTaxYear(2025, () => {
   const answers = { ...makeSampleAnswers(), on_visa: ["me"] };
   const visa = cardsFor(answers, []).find((card) => card.slotId === "visa.tp");
   assert.match(docCard(visa, { links: false, office: true, answers }), /Asked by: Were you in the U\.S\. on a visa in 2025\?/);
   const married = { ...makeSampleAnswers({ married: true }), on_visa: ["me"] };
   const theirs = cardsFor(married, []).find((card) => card.slotId === "visa.tp");
   assert.match(docCard(theirs, { links: false, office: true, answers: married }), /Asked by: Who was in the U\.S\. on a visa in 2025\?/);
-});
+}));
 
 test("the 14446 gate locks the rail and Continue until the client consents (add-form-14446-consent)", () => {
   const { vc_agree: _a, ...unticked } = makeSampleAnswers();
@@ -2038,7 +2038,7 @@ test("1.5 shows the details Form 14446 will print, the spouse's under J (add-for
   assert.match(married, /data-q="vc_sp_email"/);
 });
 
-test("1.5's details name a late spouse, and print the dates and phones as the summary does (add-form-14446-consent)", () => {
+test("1.5's details name a late spouse, and print the dates and phones as the summary does (add-form-14446-consent)", () => withTaxYear(2025, () => {
   const answers = { ...makeSampleAnswers({ married: true }), marital_status: "widowed", spouse_death_year: "2025", tp_phone: "2155550101" };
   const html = intakeScreen(v2State({ formSubstep: "about.sign", draftAnswers: answers }));
   assert.match(html, /<h2 class="q-heading">Your late spouse<\/h2>/);
@@ -2047,9 +2047,9 @@ test("1.5's details name a late spouse, and print the dates and phones as the su
   assert.match(html, new RegExp(`<dt>Telephone number</dt><dd>${reEsc(phone)}</dd>`));
   const dob = formatAnswer(findQuestion(2, "tp_dob"), answers.tp_dob, { lang: "en" });
   assert.match(html, new RegExp(`<dt>Date of birth</dt><dd>${reEsc(dob)}</dd>`));
-});
+}));
 
-test("1.5 shows only the details the draft prints: a late spouse has no phone or email (add-form-14446-consent)", () => {
+test("1.5 shows only the details the draft prints: a late spouse has no phone or email (add-form-14446-consent)", () => withTaxYear(2025, () => {
   const spouseBlock = (html) => /<h2 class="q-heading">Your (?:late )?spouse<\/h2>[\s\S]*?<\/dl>/.exec(html)?.[0] ?? "";
   const stale = { sp_phone: "2155550150", vc_sp_email: "wei@example.com" };
   const widowed = { ...makeSampleAnswers({ married: true }), marital_status: "widowed", spouse_death_year: "2025", ...stale };
@@ -2065,9 +2065,9 @@ test("1.5 shows only the details the draft prints: a late spouse has no phone or
   const married = spouseBlock(intakeScreen(v2State({ formSubstep: "about.sign", draftAnswers: marriedAnswers })));
   assert.match(married, /<dt>Telephone number<\/dt><dd>[^<]*555[^<]*<\/dd>/);
   assert.match(married, /<dt>Email address<\/dt><dd>wei@example\.com<\/dd>/);
-});
+}));
 
-test("1.5's spouse-signature tip follows the marital status (add-form-14446-consent)", () => {
+test("1.5's spouse-signature tip follows the marital status (add-form-14446-consent)", () => withTaxYear(2025, () => {
   const sign = (answers) => intakeScreen(v2State({ formSubstep: "about.sign", draftAnswers: answers }));
   const marriedTip = escText("Leave this empty if you won't file a joint return.");
   const lateTip = escText("Type your late spouse's full name. You sign for them because a joint return is possible for 2025.");
@@ -2079,7 +2079,7 @@ test("1.5's spouse-signature tip follows the marital status (add-form-14446-cons
   assert.ok(!widowed.includes(marriedTip));
   const single = sign(makeSampleAnswers());
   assert.ok(!single.includes(marriedTip) && !single.includes(lateTip), "never married: neither tip");
-});
+}));
 
 test("the draft banner's sentences speak the screen's language", () => {
   assert.equal(sentence("The draft could not be made. Try again.", "zh-Hans"), "无法生成草稿。请再试一次。");
@@ -2108,7 +2108,7 @@ test("the status panel shows the variant", () => {
 
 test("sign-in text, the reference card and the progress page name the case's tax year", () => {
   const signIn = accessScreen(baseState({ principal: null, session: "none" }));
-  assert.ok(signIn.includes("for tax year 2025."));
+  assert.ok(signIn.includes("for tax year 2026."));
   const draft = caseRecord({ season: 2027 });
   const ref = referenceScreen(baseState({ screen: "reference", savedCase: draft }));
   assert.ok(ref.includes("2026 tax year"));

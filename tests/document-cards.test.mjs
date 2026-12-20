@@ -495,7 +495,7 @@ test("CARD_WHY holds every said() line, frozen, and the rules use its entries", 
   }
 });
 
-test("a spouse who died in 2025: spouse cards, the shared owner line and the late-spouse bank hint (add-widowed-spouse-rules)", () => {
+test("a spouse who died in 2025: spouse cards, the shared owner line and the late-spouse bank hint (add-widowed-spouse-rules)", () => withTaxYear(2025, () => {
   const a = widowed("2025");
   assert.equal(find(a, "photo_id.sp")?.group, "needed");
   assert.equal(find(a, "ssn.sp")?.group, "needed");
@@ -507,7 +507,7 @@ test("a spouse who died in 2025: spouse cards, the shared owner line and the lat
     zh: "账户必须在该税单任一纳税人名下：您本人的账户，或您与已故配偶的联名账户。",
     office: "The account must be in the name of one of the taxpayers on this return: the client's own account, or a joint account with their late spouse.",
   });
-});
+}));
 
 test("a spouse who died in 2024: no spouse cards, and the single bank hint (add-widowed-spouse-rules)", () => {
   const a = widowed("2024");
@@ -533,7 +533,7 @@ test("the visa line and the 1099-DA label name the active tax year", () => {
   const d = visa.find((c) => c.ruleId === "digital_assets");
   assert.equal(d.label.en, "1099-DA or the exchange's 2026 gain/loss report");
   assert.equal(sourceText(d.label, "zh-Hans"), "1099-DA 或交易所的 2026 年盈亏报告");
-  const now = cardsFor({ ...makeSampleAnswers(2), on_visa: ["me"] }).find((c) => c.ruleId === "visa");
+  const now = withTaxYear(2025, () => cardsFor({ ...makeSampleAnswers(2), on_visa: ["me"] })).find((c) => c.ruleId === "visa");
   assert.equal(now.why.en, "You said you were in the U.S. on a visa in 2025");
 });
 

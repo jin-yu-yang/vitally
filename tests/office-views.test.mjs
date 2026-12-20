@@ -16,7 +16,7 @@ import {
 } from "../src/office-views.mjs";
 import { followupForms } from "../src/admin-views.mjs";
 import { makeSampleAnswers } from "../src/sample-data.mjs";
-import { findSubstep } from "../src/intake-catalogue.mjs";
+import { findSubstep, withTaxYear } from "../src/intake-catalogue.mjs";
 import { visibleSubsteps } from "../src/intake-form.mjs";
 
 const NOW = Date.parse("2026-09-27T15:00:00");
@@ -752,14 +752,14 @@ test("a closed part shows a one-line summary of its answers", () => {
   assert.match(subOf(empty, "about.you"), /<p class="add-sub-summary">Nothing entered yet<\/p>/);
 });
 
-test("the office's form uses the walk-in client's marital status for the wording", () => {
+test("the office's form uses the walk-in client's marital status for the wording", () => withTaxYear(2025, () => {
   const html = (answers) => addV2({ draftAnswers: { ...answers, inc_wages: "yes" }, openAddSubsteps: ["income.wages"] });
   assert.match(subOf(html(makeSampleAnswers()), "income.wages"), /<p class="q-lead">Did you receive any of these in 2025\?<\/p>/);
   assert.match(subOf(html(makeSampleAnswers()), "income.wages"), /How many jobs did you have in 2025\?/);
   assert.match(subOf(html(makeSampleAnswers({ married: true })), "income.wages"), /<p class="q-lead">Did you or your spouse receive any of these in 2025\?<\/p>/);
-});
+}));
 
-test("an open part shows its lead line, and no section intro", () => {
+test("an open part shows its lead line, and no section intro", () => withTaxYear(2025, () => {
   const html = addV2({ draftAnswers: V2_SAMPLE(), openAddSubsteps: ["before.ready", "income.wages", "household.members", "refund.consent", "optional.questions"] });
   assert.match(subOf(html, "income.wages"), /<p class="q-lead">Did you receive any of these in 2025\?<\/p>/);
   for (const intro of ["Please have these ready", "everyone who lived with you", "This consent is optional", "These questions are"])
@@ -768,7 +768,7 @@ test("an open part shows its lead line, and no section intro", () => {
   // Every household member carries its hidden member id.
   const members = V2_SAMPLE().hh.length;
   assert.equal((subOf(html, "household.members").match(/<input type="hidden" data-control data-q="hh" data-member="\d+" data-sub="member_id"/g) ?? []).length, members);
-});
+}));
 
 test("the header: breadcrumb, the Application ID and the save chip inside .application-meta, and no second heading", () => {
   const html = addV2();

@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { makeSampleAnswers, fillBlankAnswers, fictionalAnswers, sampleAnswersFor } from "../src/sample-data.mjs";
-import { checkValue, findQuestion, isAnswered, isMemberId, missingToSubmit } from "../src/intake-catalogue.mjs";
+import { checkValue, findQuestion, isAnswered, isMemberId, missingToSubmit, withTaxYear } from "../src/intake-catalogue.mjs";
 
 const passesEveryCheck = (answers) => {
   for (const [id, value] of Object.entries(answers)) {
@@ -99,7 +99,7 @@ test("the Fill names a second language, English preferred and Mandarin also", ()
   assert.deepEqual(answers.language_also, ["mandarin"]);
 });
 
-test("the Fill of a widowed client keeps them widowed and gives a late spouse no phone (add-widowed-spouse-rules)", () => {
+test("the Fill of a widowed client keeps them widowed and gives a late spouse no phone (add-widowed-spouse-rules)", () => withTaxYear(2025, () => {
   const married = ["sp_phone", "sp_job_title", "married_last_day", "lived_apart_last_6mo"];
   const w2024 = sampleAnswersFor({ marital_status: "widowed", spouse_death_year: "2024" }, { seed: 1 });
   assert.equal(w2024.marital_status, "widowed");
@@ -116,7 +116,7 @@ test("the Fill of a widowed client keeps them widowed and gives a late spouse no
   assert.equal(w2015.marital_status, "widowed");
   assert.equal(w2015.spouse_death_year, "2015");
   assert.deepEqual(Object.keys(w2015).filter((id) => id.startsWith("sp_")), []);
-});
+}));
 
 // The Fill leaves the Form 14446 consent and signatures (vc_*) to the client.
 const withoutConsent = (answers) => Object.fromEntries(Object.entries(answers).filter(([key]) => !key.startsWith("vc_")));

@@ -23,6 +23,11 @@ export const FORM_FILES = Object.freeze({
     "zh-s": "src/forms/f13614cn-2025.pdf",
     "zh-t": "src/forms/f13614ct-2025.pdf",
   }),
+  2026: Object.freeze({
+    en: "src/forms/f13614c-2026.pdf",
+    "zh-s": "src/forms/f13614cn-2026.pdf",
+    "zh-t": "src/forms/f13614ct-2026.pdf",
+  }),
 });
 
 // Pinned, so a silent swap of a form cannot break the field map (checked by
@@ -32,6 +37,11 @@ export const FORM_SHA256 = Object.freeze({
     en: "160507ac6daa8cc5e3126ad51ba5c2050c786337048f434f8336b48d92992c9d",
     "zh-s": "a8c4909bf41a947cd7bcffdca4c106b8e5640fc4f24cc9bb4f29f018f121f5c2",
     "zh-t": "f3eef75ca2683ab106281198b33c7ea0485f06dcadd9f16decfe4d790ac33487",
+  }),
+  2026: Object.freeze({
+    en: "0cc9ebf282b7bc9e13ad21b7e9ea169d9a85b5e72e859d697720d7a7547b7fd4",
+    "zh-s": "59c241587192122ee9219e52ea101aaa46f4cbf9ac0a0a273134016db2beaf3d",
+    "zh-t": "7f9ec52f56899a9d8dd64ff5558a24449289fc1a6668f48a03991b6a9d2f6fa7",
   }),
 });
 
@@ -245,8 +255,8 @@ export const FIELD_MAPS = Object.freeze({
   }),
 });
 
-/** True when ViTally has a Form 13614-C for this tax year. */
-export const hasForm = (taxYear) => Object.hasOwn(FORM_FILES, taxYear);
+/** True when ViTally has a Form 13614-C and its field map for this tax year. */
+export const hasForm = (taxYear) => Object.hasOwn(FORM_FILES, taxYear) && Object.hasOwn(FIELD_MAPS, taxYear);
 
 function mapsFor(taxYear) {
   if (!hasForm(taxYear)) throw Object.assign(new Error(`No Form 13614-C for tax year ${taxYear}`), { code: "NO_FORM" });

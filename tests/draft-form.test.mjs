@@ -1,11 +1,13 @@
 import test from "node:test";
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+import { createHash } from "node:crypto";
 import {
   FORM_FILES, FORM_SHA256, FIELD_MAPS, hasForm, draftFields, draftFieldNames, draftStamp,
 } from "../src/draft-form.mjs";
 import { FORM_TAX_YEARS } from "../src/tax-year.mjs";
 import { shadedName } from "../src/shaded-fields.mjs";
-import { findQuestion, wording } from "../src/intake-catalogue.mjs";
+import { findQuestion, wording, withTaxYear } from "../src/intake-catalogue.mjs";
 import { setHantMap } from "../src/hant.mjs";
 import * as OpenCC from "opencc-js";
 import HANT_MAP from "../src/zh-hant.mjs";
@@ -120,8 +122,8 @@ const MARRIED = Object.freeze({
   additional_notes: "My 1099-INT has not arrived yet.",
 });
 
-const OPTIONS = { form: "en", reference: "VT-ABCD-EFGH", today: "2026-10-04" };
-const draft = (answers = MARRIED, options = OPTIONS) => draftFields(answers, options);
+const OPTIONS = { form: "en", taxYear: 2025, reference: "VT-ABCD-EFGH", today: "2026-10-04" };
+const draft = (answers = MARRIED, options = OPTIONS) => withTaxYear(options.taxYear, () => draftFields(answers, options));
 
 test("the three forms are named and pinned, by tax year", () => {
   assert.deepEqual(FORM_FILES, {
@@ -130,6 +132,11 @@ test("the three forms are named and pinned, by tax year", () => {
       "zh-s": "src/forms/f13614cn-2025.pdf",
       "zh-t": "src/forms/f13614ct-2025.pdf",
     },
+    2026: {
+      en: "src/forms/f13614c-2026.pdf",
+      "zh-s": "src/forms/f13614cn-2026.pdf",
+      "zh-t": "src/forms/f13614ct-2026.pdf",
+    },
   });
   assert.deepEqual(FORM_SHA256, {
     2025: {
@@ -137,13 +144,27 @@ test("the three forms are named and pinned, by tax year", () => {
       "zh-s": "a8c4909bf41a947cd7bcffdca4c106b8e5640fc4f24cc9bb4f29f018f121f5c2",
       "zh-t": "f3eef75ca2683ab106281198b33c7ea0485f06dcadd9f16decfe4d790ac33487",
     },
+    2026: {
+      en: "0cc9ebf282b7bc9e13ad21b7e9ea169d9a85b5e72e859d697720d7a7547b7fd4",
+      "zh-s": "59c241587192122ee9219e52ea101aaa46f4cbf9ac0a0a273134016db2beaf3d",
+      "zh-t": "7f9ec52f56899a9d8dd64ff5558a24449289fc1a6668f48a03991b6a9d2f6fa7",
+    },
   });
+});
+
+test("every committed form file matches its pin", () => {
+  for (const [year, pins] of Object.entries(FORM_SHA256))
+    for (const [form, pin] of Object.entries(pins)) {
+      const bytes = readFileSync(new URL(`../${FORM_FILES[year][form]}`, import.meta.url));
+      assert.equal(createHash("sha256").update(bytes).digest("hex"), pin, `${year} ${form}`);
+    }
 });
 
 test("the form tables are keyed by exactly the tax years that have a form", () => {
   assert.deepEqual(Object.keys(FORM_FILES).map(Number), FORM_TAX_YEARS);
   assert.deepEqual(Object.keys(FORM_SHA256).map(Number), FORM_TAX_YEARS);
-  assert.deepEqual(Object.keys(FIELD_MAPS).map(Number), FORM_TAX_YEARS);
+  // The 2026 field map arrives with its mapping task; until then 2026 has no drafts.
+  assert.deepEqual(Object.keys(FIELD_MAPS).map(Number), [2025]);
   assert.equal(hasForm(2025), true);
   assert.equal(hasForm(2026), false);
   assert.equal(hasForm(null), false);
@@ -216,7 +237,7 @@ test("yes/no pairs, choices and the marital boxes", () => {
   assert.ok(!checks.some((n) => n.includes("liveWorkYes")));
   assert.equal(new Set(checks).size, checks.length, "no box twice");
   // Every produced name is one the map knows.
-  const known = new Set(draftFieldNames("en"));
+  const known = new Set(draftFieldNames("en", 2025));
   for (const name of [...checks, ...Object.keys(text)]) assert.ok(known.has(name), name);
 });
 
@@ -381,7 +402,7 @@ test("the Chinese forms use their own marital and rental names", () => {
     assert.ok(checks.includes(F("page1[0].maritalStatus[0].liveWithSpouse[0].liveWithNo[0]")), form);
     assert.ok(checks.includes(F("page2[0].receivedMoneyFrom[0].incomeRentingHouse[0].incomeRentingHouse[0]")), form);
     assert.ok(!checks.some((n) => n.includes("lastDay") || n.includes("liveApart")), form);
-    const known = new Set(draftFieldNames(form));
+    const known = new Set(draftFieldNames(form, 2025));
     for (const name of checks) assert.ok(known.has(name), `${form} ${name}`);
     assert.ok(!known.has(F("page2[0].receivedMoneyFrom[0].incomeRentingHouse[0]")), form);
   }
@@ -431,7 +452,7 @@ test("the stamp and the file name", () => {
 
 test("draftFieldNames covers all four household rows and the 15080 fields", () => {
   for (const form of ["en", "zh-s", "zh-t"]) {
-    const names = draftFieldNames(form);
+    const names = draftFieldNames(form, 2025);
     assert.equal(new Set(names).size, names.length, form);
     for (let k = 1; k <= 4; k++)
       for (const column of ["nameFirstLast", "dateOfBirth", "relationshipToYou", "monthsLivedHome", "singleMarried", "usCitizen", "residentUSCandaMexico", "fullTimeStudent", "totallyPermanentlyDisabled", "issuedIPPIN"])

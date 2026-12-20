@@ -989,7 +989,7 @@ test("a household member's note names the sub-field by its wording in Chinese; E
   assert.ok(invalidText("nope: Expected text.", "zh-Hans", HH).startsWith("nope："));
 });
 
-test("every message checkValue can return reads in Chinese through invalidText", () => {
+test("every message checkValue can return reads in Chinese through invalidText", () => withTaxYear(2025, () => {
   const reasons = new Set();
   const add = (question, value) => {
     const reason = checkValue(question, value);
@@ -1035,7 +1035,7 @@ test("every message checkValue can return reads in Chinese through invalidText",
         assert.doesNotMatch(text, /\b(Enter|Use|Choose|Expected|Digits|At most|Not|No|Each|Two|Unknown)\b/, `${lang}: ${reason} → ${text}`);
       }
   });
-});
+}));
 
 test("part statuses, household buttons and the select's blank option in Chinese", () => {
   const visited = ["about.you"];
