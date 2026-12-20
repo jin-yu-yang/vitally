@@ -970,6 +970,25 @@ test("EN 2026 consent stays blank without consent", async () => {
   for (const page of held.doc.getPages()) assert.ok(!drawnText(page).some((line) => line.text.includes("林美")));
 });
 
+test("zh-s and zh-t 2026 consent stay blank without consent: no box is filled and nothing is drawn on Form 15080", async () => {
+  for (const form of ["zh-s", "zh-t"]) {
+    const signed = { ...BASE, gcf_tp_signature: "Mei Lin", gcf_tp_date: "2026-02-01", gcf_sp_signature: "Wei Lin", gcf_sp_date: "2026-02-01" };
+    const names = consentFields(form, 2026);
+    assert.ok(names.length > 0, form);
+    const without = await build2026({ ...signed, gcf_consent: "no" }, { form, flatten: false });
+    for (const name of names) assert.equal(without.doc.getForm().getTextField(name).getText(), undefined, `${form} ${name}`);
+    // A Chinese signature would be drawn on the page: without consent, the Form 15080 page has nothing drawn.
+    const fontFiles = await fontFilesFor(form);
+    const chinese = { ...BASE, gcf_tp_signature: "林美", gcf_tp_date: "2026-02-01", gcf_sp_signature: "林伟", gcf_sp_date: "2026-02-01", gcf_consent: "no" };
+    const { doc } = await build2026(chinese, { form, fontFiles });
+    const template = await PDFDocument.load(await formBytes2026(form));
+    const page = template.getPages().indexOf(fieldPage(template, template.getForm().getField(names[0])));
+    assert.ok(page >= 0, `${form}: the Form 15080 page`);
+    assert.deepEqual(drawnText(doc.getPage(page)), [], `${form}: nothing drawn on page ${page + 1}`);
+    for (const p of doc.getPages()) assert.ok(!drawnText(p).some((line) => /林美|林伟/.test(line.text)), `${form}: no signature anywhere`);
+  }
+});
+
 test("EN 2026 consent: the signature is drawn on the Form 15080 page (page 6), not page 1", async () => {
   const latin = await build2026({ ...BASE, gcf_consent: "yes", gcf_tp_signature: "Mei Lin", gcf_tp_date: "2026-02-01" }, { flatten: false });
   const box = latin.doc.getForm().getTextField(F("page1[1].primaryTaxpayer[0]"));
