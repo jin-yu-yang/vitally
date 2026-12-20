@@ -19,6 +19,7 @@ import { createHash } from "node:crypto";
 import { existsSync, readFileSync, readdirSync, writeFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import path from "node:path";
+import { tidyLines } from "../src/page-text.mjs";
 
 const FILES = {
   standard: "intake-questions.md",
@@ -458,14 +459,9 @@ function textBlock() {
       lines.push({ text: { en: "", zh: "" } });
     },
     result() {
-      const tidy = (texts) =>
-        texts
-          .filter((line, i) => line !== "" || (i > 0 && texts[i - 1] !== ""))
-          .join("\n")
-          .trim();
       const out = {
-        en: tidy(lines.flatMap((line) => line.text.en ?? [])),
-        zh: tidy(lines.flatMap((line) => line.text.zh ?? [])),
+        en: tidyLines(lines.flatMap((line) => line.text.en ?? [])),
+        zh: tidyLines(lines.flatMap((line) => line.text.zh ?? [])),
       };
       if (!out.en && !out.zh) return null;
       if (!lines.some((line) => line.taxYears)) return out;

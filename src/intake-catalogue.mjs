@@ -2,6 +2,7 @@
 import CATALOGUE_DATA from "./intake-catalogue-data.mjs";
 import { fill, sourceText } from "./language.mjs";
 import { defaultTaxYear } from "./tax-year.mjs";
+import { tidyLines } from "./page-text.mjs";
 
 // ---------------------------------------------------------------------------
 // The active tax year (make-tax-year-follow-season, design D4). The raw data
@@ -22,19 +23,14 @@ const inRange = (range, year) => (range.from ?? -Infinity) <= year && year <= (r
 
 // Page text limited by line (tools/build-intake-catalogue.mjs, textBlock): a
 // list of `{ text: { en?, zh? }, taxYears? }` lines. The lines in range, each
-// language's joined with "\n" without a leading, trailing or repeated blank
-// line, give the `{ en, zh }` the unranged form has; null when both are empty.
+// language's joined by tidyLines (the builder's own join), give the `{ en, zh }`
+// the unranged form has; null when both are empty.
 const PAGE_TEXT = new Set(["intro", "introUnmarried", "footer"]);
 function pageTextFor(lines, year) {
   const kept = lines.filter((line) => !line.taxYears || inRange(line.taxYears, year));
-  const tidy = (texts) =>
-    texts
-      .filter((line, i) => line !== "" || (i > 0 && texts[i - 1] !== ""))
-      .join("\n")
-      .trim();
   const out = {
-    en: tidy(kept.flatMap((line) => line.text.en ?? [])),
-    zh: tidy(kept.flatMap((line) => line.text.zh ?? [])),
+    en: tidyLines(kept.flatMap((line) => line.text.en ?? [])),
+    zh: tidyLines(kept.flatMap((line) => line.text.zh ?? [])),
   };
   return out.en || out.zh ? out : null;
 }
@@ -108,10 +104,13 @@ export function resolveCatalogue(raw, year) {
   return walk(raw, null);
 }
 
+// The raw catalogue every year resolves from: the generated data, except
+// inside withCatalogueSource (tests).
+let source = CATALOGUE_DATA;
 const resolved = new Map();
 /** The catalogue for one tax year, resolved once and kept. */
 export function catalogueFor(year) {
-  if (!resolved.has(year)) resolved.set(year, resolveCatalogue(CATALOGUE_DATA, year));
+  if (!resolved.has(year)) resolved.set(year, resolveCatalogue(source, year));
   return resolved.get(year);
 }
 
@@ -127,6 +126,28 @@ export function useTaxYear(year) {
 
 /** The window's active tax year. */
 export const activeTaxYear = () => taxYear;
+
+/**
+ * Tests only: runs `fn` with `raw` as the catalogue every year resolves from
+ * (catalogueFor, the active CATALOGUE, offeredAnswers), and puts the real one
+ * back afterwards, also when `fn` throws. Lists other modules read once at
+ * load keep the real catalogue.
+ */
+export function withCatalogueSource(raw, fn) {
+  const swap = (next) => {
+    source = next;
+    resolved.clear();
+    notOfferedCache.clear();
+    CATALOGUE = catalogueFor(taxYear);
+  };
+  const previous = source;
+  swap(raw);
+  try {
+    return fn();
+  } finally {
+    swap(previous);
+  }
+}
 
 /** Runs `fn` under `year` and puts the previous year back, also when it throws. */
 export function withTaxYear(year, fn) {
@@ -265,10 +286,10 @@ export const introOf = (section, { variant = "general", lang = "en", answers } =
   section?.intro ? inVariant(forClient(section.intro, section.introUnmarried, answers), variant, lang) : "";
 
 // The option values each top-level question of `raw` doesn't offer in
-// `year` (design D2): id -> Set. Kept per year for the real catalogue.
+// `year` (design D2): id -> Set. Kept per year for the active source.
 const notOfferedCache = new Map();
 function notOffered(raw, year) {
-  if (raw === CATALOGUE_DATA && notOfferedCache.has(year)) return notOfferedCache.get(year);
+  if (raw === source && notOfferedCache.has(year)) return notOfferedCache.get(year);
   const out = new Map();
   for (const step of raw?.steps ?? [])
     for (const section of step.sections ?? [])
@@ -278,7 +299,7 @@ function notOffered(raw, year) {
           .map((option) => option.value);
         if (values.length) out.set(question.id, new Set(values));
       }
-  if (raw === CATALOGUE_DATA) notOfferedCache.set(year, out);
+  if (raw === source) notOfferedCache.set(year, out);
   return out;
 }
 
@@ -287,9 +308,9 @@ function notOffered(raw, year) {
  * multi-choice, whose option the tax year doesn't offer (design D2): it counts
  * as unanswered for the case, and the stored answers are never changed. A
  * value no year offers is left as it is (checkValue refuses it).
- * `raw` and `year` default to the real catalogue and the active year.
+ * `raw` and `year` default to the catalogue's source and the active year.
  */
-export function offeredAnswers(answers = {}, { raw = CATALOGUE_DATA, year = taxYear } = {}) {
+export function offeredAnswers(answers = {}, { raw = source, year = taxYear } = {}) {
   const gone = notOffered(raw, year);
   const out = {};
   for (const [key, value] of Object.entries(answers ?? {})) {

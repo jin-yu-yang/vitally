@@ -7,7 +7,7 @@
 import { esc, button } from "./ui.mjs";
 import {
   CATALOGUE, catalogueFor, findQuestion, wording, isVisible, isAnswered, spouseShown,
-  checkValue, missingToSubmit, substepsFor, findSubstep, substepQuestions, memberNameParts,
+  checkValue, missingToSubmit, substepsFor, findSubstep, substepQuestions, memberNameParts, offeredAnswers,
 } from "./intake-catalogue.mjs";
 import { defaultTaxYear } from "./tax-year.mjs";
 import { sourceText, localeOf, isLang } from "./language.mjs";
@@ -190,7 +190,9 @@ export function invalidText(reason, lang = "en", question = null) {
 
 /** The note's text and class. For a household sub-field, `question` is the sub-field. */
 export function noteState(question, value, { showMissing = false, showInvalid = false, lang = "en" } = {}) {
-  const sent = sendable(question, value);
+  // A choice the tax year doesn't offer is unanswered, never invalid (design D2).
+  const offered = question?.id ? offeredAnswers({ [question.id]: value })[question.id] : value;
+  const sent = sendable(question, offered);
   if (showInvalid) {
     const reason = checkValue(question, sent);
     if (reason) return { text: invalidText(reason, lang, question), className: "is-invalid" };
@@ -203,9 +205,11 @@ export function noteState(question, value, { showMissing = false, showInvalid = 
  * Ids of visible questions in the sub-step `substepId` (or every sub-step when
  * null) whose sendable value fails checkValue, in catalogue order. A household
  * member's sub-field is "hh[<n>].<sub>", n being the member's index in the draft.
+ * A choice the tax year doesn't offer is missing, not invalid (offeredAnswers,
+ * design D2).
  */
 export function invalidAnswers(substepId, answers = {}) {
-  const draft = answers ?? {};
+  const draft = offeredAnswers(answers ?? {});
   const out = [];
   for (const question of questionsOf(substepId)) {
     if (!isVisible(question, draft)) continue;

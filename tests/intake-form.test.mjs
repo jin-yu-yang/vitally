@@ -1160,3 +1160,52 @@ test("tax year 2026: the marital sub-step's death year reads 1900 to 2026 (make-
     assert.equal(renderQuestion(findQuestion(2, "spouse_death_year"), "2026", { answers, revealed: new Set(["spouse_death_year"]) }).includes("Enter a year"), false);
   });
 });
+
+// ---------------------------------------------------------------------------
+// A stale option (add-13614c-rev-10-2026, design D2): the real catalogue with
+// refund_method's "check" limited to tax year 2025, as Task 4 will write it.
+// ---------------------------------------------------------------------------
+
+import * as catalogueModule from "../src/intake-catalogue.mjs";
+import * as formModule from "../src/intake-form.mjs";
+
+const CHECK_TO_2025 = (() => {
+  const raw = structuredClone(catalogueModule.CATALOGUE_SOURCE);
+  const refund = raw.steps.flatMap((s) => s.sections.flatMap((x) => x.questions)).find((x) => x.id === "refund_method");
+  refund.options.find((o) => o.value === "check").taxYears = { to: 2025 };
+  return raw;
+})();
+const underRanged = (year, fn) => catalogueModule.withCatalogueSource(CHECK_TO_2025, () => catalogueModule.withTaxYear(year, fn));
+
+test("a stale option is missing, never invalid, in the review alerts, the submit guard's list and the note", () => {
+  const draft = { refund_method: "check", tp_phone: "2125550100" };
+  underRanged(2026, () => {
+    const refund = catalogueModule.findQuestion(2, "refund_method");
+    assert.ok(!refund.options.some((o) => o.value === "check"));
+    const alerts = formModule.reviewAlerts(draft).filter((alert) => alert.id === "refund_method");
+    assert.deepEqual(alerts, [{ id: "refund_method", kind: "missing" }]);
+    assert.ok(!formModule.invalidAnswers(null, draft).includes("refund_method"), "guardSubmit reveals no invalid note");
+    assert.ok(catalogueModule.missingToSubmit(2, draft).includes("refund_method"));
+    assert.deepEqual(
+      formModule.noteState(refund, "check", { showMissing: true, showInvalid: true }),
+      { text: "Needs an answer", className: "is-missing" },
+    );
+    const html = formModule.renderQuestion(refund, "check", { showMissing: true, revealed: new Set(["refund_method"]) });
+    assert.doesNotMatch(html, /is-invalid/);
+    assert.match(html, /is-missing/);
+    assert.doesNotMatch(html, /\bchecked\b/, "the form shows no choice");
+    // The save sends the phone and not the stale choice; nothing stored is rewritten.
+    const sent = formModule.withholdInvalid(draft, 2);
+    assert.equal(sent.tp_phone, "2125550100");
+    assert.equal(Object.hasOwn(sent, "refund_method"), false);
+    assert.equal(Object.hasOwn(catalogueModule.visibleAnswers(2, draft), "refund_method"), false);
+    assert.equal(draft.refund_method, "check");
+    // Choosing again is answered and valid.
+    assert.ok(!formModule.reviewAlerts({ ...draft, refund_method: "direct_deposit" }).some((alert) => alert.id === "refund_method"));
+  });
+  underRanged(2025, () => {
+    assert.ok(!formModule.reviewAlerts(draft).some((alert) => alert.id === "refund_method"), "2025 still offers check");
+    assert.equal(formModule.withholdInvalid(draft, 2).refund_method, "check");
+  });
+  assert.ok(catalogueModule.findQuestion(2, "refund_method").options.some((o) => o.value === "check"), "the real catalogue is back");
+});
