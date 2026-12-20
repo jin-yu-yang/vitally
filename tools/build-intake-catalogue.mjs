@@ -505,6 +505,10 @@ export function parseDraft(markdownText, { role = "standard", file = FILES[role]
   };
   // A page-text line with its range tag taken off, and the range: [line, taxYears?].
   const pageText = (line, lineNo) => {
+    // The fixed-year guard reads "- [tax years …]" as an option's tag; in page
+    // text it would be stored word for word, so it is refused.
+    if (/^- \[tax years\b/.test(line))
+      fail(lineNo, "a tax-year range tag in page text goes at the start of the line or after '> ', not after '- '");
     const lead = line.match(/^>\s?/)?.[0] ?? "";
     const tag = line.slice(lead.length).match(RANGE_TAG);
     if (!tag) return [line, undefined];

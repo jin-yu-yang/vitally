@@ -1198,6 +1198,13 @@ test("a range with no bound fails", () => {
   failsAt(STANDARD.replace("> Welcome.", "> [tax years] Welcome."), "[tax years] Welcome.", /tax-year range/);
 });
 
+test("a '- [tax years …]' line in page text fails", () => {
+  const intro = STANDARD.replace("Questions? Ask us. / 有问题？请问我们。", "- [tax years from 2026] Plain bullet");
+  failsAt(intro, "- [tax years from 2026] Plain bullet", /page text/);
+  const footer = STANDARD.replace("> Thanks.", "- [tax years from 2026] Plain bullet");
+  failsAt(footer, "- [tax years from 2026] Plain bullet", /page text/);
+});
+
 test("a range from 2027 to 2026 fails", () => {
   for (const to of ["**Tax years** 2027 to 2026", "- [tax years 2027 to 2026] `check` Check / 支票", "> [tax years 2027 to 2026] Tip: Hi. / 你好。"]) {
     const text = addAfter(STANDARD, "- `ham` Ham / 火腿", to);
