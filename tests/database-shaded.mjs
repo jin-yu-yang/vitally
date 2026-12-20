@@ -505,11 +505,12 @@ test("a save takes only the keys of the case's tax year (#42)", async () => {
     // This file's workspace moves to season 2027 (tax year 2026). Clearance is
     // per season (045), so the staff are cleared again, as above.
     await f.sql("update public.workspaces set current_season=2027 where id=$1", [f.workspaceId]);
-    for (const { personId } of Object.values(f.roleAccounts)) {
+    for (const [role, { personId }] of Object.entries(f.roleAccounts)) {
       const { capabilities } = (
         await f.sql("select capabilities from public.people where workspace_id=$1 and id=$2", [f.workspaceId, personId])
       ).rows[0];
-      await f.clearStaff(personId, capabilities);
+      // The site coordinator screens the case, which needs SC for the new season too.
+      await f.clearStaff(personId, capabilities, f.workspaceId, { siteCoordinator: role === "siteCoordinator" });
     }
     const caseId = await preparingCase(f);
     assert.equal(

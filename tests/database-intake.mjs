@@ -556,7 +556,7 @@ test("version-2 intake: versions, answers, submit and contacts", async (t) => {
         ).rows[0].missing;
         assert.deepEqual(
           server.toSorted(),
-          missingToSubmit(2, answers, contact).toSorted(),
+          withTaxYear(VALUE_CASES_TAX_YEAR, () => missingToSubmit(2, answers, contact)).toSorted(),
           JSON.stringify(answers).slice(0, 80),
         );
       }
@@ -854,16 +854,22 @@ test("version-2 intake: versions, answers, submit and contacts", async (t) => {
         await assert.rejects(put({ options: [{ value: "a", taxYears: bad }] }), rejected("VALIDATION"), `option ${JSON.stringify(bad)}`);
       const stray = await f.sql("select count(*)::int as n from vitally_private.intake_fields where version = 9");
       assert.equal(stray.rows[0].n, 0);
+      // A good range is stored in version 2 (the table holds only version 2),
+      // inside a transaction that is rolled back.
+      const put2 = (question) =>
+        f.sql("select vitally_private.put_intake_field(2::smallint, $1::jsonb, 1::smallint, null)", [
+          JSON.stringify({ type: "choice", options: [{ value: "a" }], ...question }),
+        ]);
       await f.sql("begin");
       try {
-        await put({
+        await put2({
           id: "range_probe",
           options: [{ value: "a", taxYears: { to: 2025 } }, { value: "b" }, { value: "c", taxYears: { from: 2026, to: 2027 } }],
           showIf: [{ op: "taxYear", from: 2024 }],
         });
-        await put({ id: "plain_probe" });
+        await put2({ id: "plain_probe" });
         const { rows } = await f.sql(
-          "select field_id, option_tax_years, show_if from vitally_private.intake_fields where version=9 order by field_id",
+          "select field_id, option_tax_years, show_if from vitally_private.intake_fields where version=2 and field_id in ('plain_probe','range_probe') order by field_id",
         );
         assert.deepEqual(rows, [
           { field_id: "plain_probe", option_tax_years: null, show_if: [] },
