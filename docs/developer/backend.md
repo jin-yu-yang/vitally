@@ -237,8 +237,8 @@ to each environment with `migrate.mjs`, like any other.
 | Environment | Status | Purpose |
 | --- | --- | --- |
 | Local test stack (Docker, Supabase CLI 2.117.0) | Working | Development, all test suites, rehearsal accounts |
-| Classroom project (hosted Supabase) | Not created yet | The class demonstration with real email |
-| GitHub Pages copy of `main` | Serves files; shows "not configured" | Public demo once a `public-config.json` for the classroom project is committed |
+| Hosted test project (Supabase; the admin tools call it `classroom`) | Working since Nov 17, 2026 ([roadmap](../roadmap.md#deployment)) | Invited testers, with fictional data and real email |
+| GitHub Pages copy of `main` (<https://govitally.org>) | Working, with the committed [`public-config.json`](../../public-config.json) for the hosted test project | The public site: the landing page, and the app at `/app/` |
 
 For production you will want at least a development project, a staging project and a production
 project, each with its own keys, SMTP settings and roster, and migrations applied to each in turn.
@@ -279,7 +279,7 @@ Some production features cannot run in the browser or in SQL alone: sending stat
 storing and scanning uploaded documents, generating IRS forms (13614-C, 14446) as PDFs, reports,
 and any integration. When you need one:
 
-- **Keep the database contract.** Let workflow changes keep going through the forty-five RPC functions
+- **Keep the database contract.** Let workflow changes keep going through the forty-seven RPC functions
   (or new ones added the same way), so every rule stays enforced in one place, for every caller.
 - **Run it server-side with the secret key**, as a Supabase Edge Function or a small separate
   service. Never ship the secret key to a browser.
