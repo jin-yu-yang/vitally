@@ -49,7 +49,7 @@ flowchart LR
   end
   Auth --> GoTrue
   Store -- "SELECT (row-level security)" --> PostgREST
-  Store -- "47 RPC functions (all writes, some reads)" --> PostgREST
+  Store -- "45 of the 47 RPC functions (all writes, some reads)" --> PostgREST
   PostgREST --> PG
   PG -- "INSERT/UPDATE events" --> Realtime
   Realtime -- "row ids only" --> Store
@@ -74,7 +74,8 @@ src/
   app.mjs                  Bootstrap and DOM event wiring. No state, no HTML, no queries.
   controller.mjs           All browser state and every user-level operation.
   window-state.mjs         Per-window, per-user navigation memory (sessionStorage).
-  supabase-store.mjs       The only data adapter: reads, the forty-seven RPCs, Realtime, row mapping.
+  supabase-store.mjs       The only data adapter: reads, forty-five of the forty-seven RPCs, Realtime,
+                           row mapping. (The accounts Edge Function calls the other two.)
   auth.mjs                 Email one-time-code sign-in, resend cooldown, neutral messages.
   contact-log.mjs          The contact log's summary line, labels and New York time helpers.
   contracts.mjs            Shared vocabulary: stages, actions, error codes.
