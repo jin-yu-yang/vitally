@@ -31,6 +31,9 @@ import { STATES, SENTENCES } from "./empty-states.states.mjs";
 // assigned, and nothing is formatted before the tests run, so pinning it here
 // gives the same strings on CI (UTC) and on every developer's machine.
 process.env.TZ = "America/New_York";
+// The client progress screen's "Tax year" row (progressNoHistory) reads 2026 on purpose: it has
+// no case to take a year from, so it shows the newest form year (defaultTaxYear 2026, change #42).
+// The fixture is JSON and takes no comments, so the reason is noted here.
 const GOLDEN = JSON.parse(readFileSync(new URL("./fixtures/empty-states.json", import.meta.url), "utf8"));
 const render = { renderStaffBoard, renderStaffCase, renderFollowups, renderAdminCase, taskContacts, applicationsScreen, progressScreen };
 
