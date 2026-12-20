@@ -2120,3 +2120,46 @@ test("sign-in text, the reference card and the progress page name the case's tax
   const old = progressScreen(baseState({ screen: "progress", savedCase: caseRecord({ stage: "received" }), workspace: { currentSeason: 2026 } }));
   assert.ok(old.includes("2025"));
 });
+
+// A choice the tax year doesn't offer counts as unanswered (add-13614c-rev-10-2026,
+// design D2): the summary and the submitted page (both answerSteps) and the
+// conflict form never print its raw value, in any language.
+test("a choice the tax year doesn't offer is not printed on the summary, the submitted page or the conflict form (#42)", () => {
+  const strongs = (html) => [...html.matchAll(/<strong>([\s\S]*?)<\/strong>/g)].map((m) => m[1]);
+  const RAW = ["check", "mail", "direct_pay", "installment"];
+  const reviewed = { visitedSubsteps: ["review.check", "review.summary"] };
+  for (const lang of ["en", "zh-Hans", "zh-Hant"]) {
+    const refundAsk = withTaxYear(2026, () => wording(findQuestion(2, "refund_method"), { lang }));
+    const payAsk = withTaxYear(2026, () => wording(findQuestion(2, "payment_method"), { lang }));
+    const stale = { ...sample(), refund_method: "check", payment_method: "mail" };
+    // Both questions are required, so a stale choice keeps the summary shut
+    // (the gate), and the client answers them again first.
+    const gated = withTaxYear(2026, () => form({ formSubstep: "review.summary", ...reviewed, draftAnswers: stale, lang }));
+    assert.ok(!gated.includes('<div class="summary-print">'), `${lang}: the summary waits for the answers`);
+    const kept = withTaxYear(2026, () => form({ formSubstep: "review.summary", ...reviewed, draftAnswers: sample(), lang }));
+    assert.ok(kept.includes(escHtml(refundAsk)), `${lang}: an offered refund choice shows on the summary`);
+    // The submitted page reads the server's answers through the same rows.
+    const submitted = withTaxYear(2026, () =>
+      submittedV2(v2State({ lang, savedCase: v2Case({ stage: "received", answers: stale }) })));
+    assert.ok(!submitted.includes(escHtml(refundAsk)), `${lang}: no refund row once submitted`);
+    assert.ok(!submitted.includes(escHtml(payAsk)), `${lang}: no balance-due row once submitted`);
+    for (const value of strongs(submitted)) assert.ok(!RAW.includes(value), `${lang}: raw ${value} once submitted`);
+  }
+  // 2025 still offers Check by mail: the submitted page prints its label.
+  const old = withTaxYear(2025, () =>
+    submittedV2(v2State({ savedCase: v2Case({ stage: "received", answers: { ...sample(), refund_method: "check" } }) })));
+  assert.ok(old.includes(`<strong>${escHtml(withTaxYear(2025, () => formatAnswer(findQuestion(2, "refund_method"), "check")))}</strong>`));
+  // The conflict form: a stale choice is the same as no answer.
+  const conflict = withTaxYear(2026, () =>
+    conflictForm(
+      baseState({
+        savedCase: caseRecord({ intakeVersion: 2, revision: 4, answers: { refund_method: "check", tp_first_name: "Server" } }),
+        draftAnswers: { refund_method: "direct_deposit", tp_first_name: "Mine" },
+        dirty: true,
+        editBaseRevision: 2,
+        conflict: { code: "REMOTE_CHANGED", baseRevision: 2, serverRevision: 4 },
+      }),
+    ));
+  assert.ok(!/<td>check<\/td>/.test(conflict), "no raw value in the conflict form");
+  assert.match(conflict, /<td>—<\/td>/);
+});

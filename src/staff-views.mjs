@@ -16,6 +16,7 @@ import {
   findSubstep,
   substepTitleOf,
   withTaxYear,
+  offeredAnswers,
 } from "./intake-catalogue.mjs";
 import { defaultTaxYear } from "./tax-year.mjs";
 import { canLabelCase, canManageLabels, labelNameTaken, LABEL_COLORS } from "./case-labels.mjs";
@@ -1105,7 +1106,8 @@ function answerRows(question, value, options) {
  * editable. "Not sure" is flagged with the words and an icon, and counted.
  */
 export function answersPanelV2(record, { showContact = false } = {}) {
-  const answers = serverAnswersV2(record);
+  // A choice the tax year doesn't offer reads as unanswered (offeredAnswers).
+  const answers = offeredAnswers(serverAnswersV2(record));
   const variant = variantOf(answers);
   const options = { variant, lang: "en", answers };
   const substeps = substepsFor(2).filter((substep) => substep.kind === "questions");

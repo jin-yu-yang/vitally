@@ -3530,3 +3530,19 @@ test("issue 147: the lifecycle's phone line names the current step and where it 
   // The full list is always in the page; the stylesheet hides it on a phone until opened.
   assert.match(shut, /<ol id="case-lifecycle" class="lifecycle"/);
 });
+
+// A choice the tax year doesn't offer counts as unanswered (add-13614c-rev-10-2026,
+// design D2): the staff answers read it as Not answered, never its raw value.
+test("the staff answers panel never prints a choice the tax year doesn't offer (#42)", () => {
+  const stale = v2Case({ answers: { refund_method: "check", payment_method: "direct_pay" } });
+  const html = withTaxYear(2026, () => v2Panel(stale));
+  const strongs = [...html.matchAll(/<strong>([\s\S]*?)<\/strong>/g)].map((m) => m[1]);
+  for (const raw of ["check", "direct_pay", "installment", "mail"]) assert.ok(!strongs.includes(raw), raw);
+  const rowOf = (ask) => new RegExp(`<div class="detail-row[^"]*"><span>${ask.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}</span><strong>([^<]*)</strong>`).exec(html)?.[1];
+  assert.equal(rowOf("If you are due a refund, how would you like to receive it?"), "Not answered");
+  assert.equal(rowOf("If you have a balance due, how would you like to pay?"), "Not answered");
+  // 2025 still offers them: their labels show.
+  const old = withTaxYear(2025, () => v2Panel(stale));
+  assert.doesNotMatch(old, /<strong>(check|direct_pay)<\/strong>/);
+  assert.doesNotMatch(old, /Not answered/);
+});

@@ -1550,3 +1550,15 @@ test("issue 147: on a phone Follow-ups' filters fold behind one line naming the 
   assert.match(open, /<span class="queue-filters-now">[^<]+ <span class="tab-count">\d+<\/span> · English<\/span>/);
   assert.doesNotMatch(open, /<span class="queue-filters-now">All tasks/);
 });
+
+// A choice the tax year doesn't offer counts as unanswered (add-13614c-rev-10-2026,
+// design D2): a closed part's line never prints its raw value.
+test("a closed part's line leaves out a choice the tax year doesn't offer (#42)", () => {
+  const answers = { ...V2_SAMPLE(), refund_method: "check", payment_method: "installment" };
+  const line = (year) =>
+    withTaxYear(year, () => /<p class="add-sub-summary">([^<]*)<\/p>/.exec(subOf(addV2({ draftAnswers: answers, openAddSubsteps: [] }), "refund.payment"))?.[1]);
+  assert.equal(line(2026), "Nothing entered yet");
+  const old = line(2025);
+  assert.notEqual(old, "Nothing entered yet");
+  assert.doesNotMatch(old, /\b(check|installment)\b/);
+});

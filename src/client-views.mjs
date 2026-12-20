@@ -26,6 +26,7 @@ import {
   serviceLabel,
   clientLanguages,
   languageNames,
+  offeredAnswers,
 } from "./intake-catalogue.mjs";
 import {
   intakeFormV2,
@@ -224,8 +225,9 @@ export function saveStatus(state) {
 // and a missing key on the server are the same answer.
 export function conflictForm(state) {
   if (!state.conflict) return "";
-  const server = serverAnswersV2(state.savedCase);
-  const mine = state.draftAnswers ?? {};
+  // A choice the tax year doesn't offer counts as unanswered (offeredAnswers).
+  const server = offeredAnswers(serverAnswersV2(state.savedCase));
+  const mine = offeredAnswers(state.draftAnswers ?? {});
   const variant = variantOf(mine);
   const lang = formLang(state);
   const shown = (question, value) =>
