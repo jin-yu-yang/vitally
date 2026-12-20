@@ -100,7 +100,7 @@ test("w2 hint comes from the job count", () => {
   assert.equal(hint("abc"), null);
 });
 
-test("other income and other event show the client's description", () => {
+test("other income and other event show the client's description", () => withTaxYear(2025, () => {
   const oi = find({ ...single, inc_other: "yes", inc_other_desc: "Jury duty pay" }, "other_income.household");
   assert.deepEqual(oi.why, { en: "You wrote: Jury duty pay", zh: { template: "您填写的是：{written}", params: { written: "Jury duty pay" } } });
   const oe = find({ ...single, evt_other: "yes", evt_other_desc: "Bought a car" }, "other_event.household");
@@ -109,7 +109,7 @@ test("other income and other event show the client's description", () => {
   assert.equal(blank.why.en, "You said you had other income");
   // hidden description (inc_other = no) is not read
   assert.equal(find({ ...single, inc_other: "no", inc_other_desc: "x" }, "other_income.household"), undefined);
-});
+}));
 
 test("prior return: hidden answers do not count", () => {
   const stale = { ...single, inc_sale_assets: "no", inc_sale_assets_prior_loss: "yes", evt_brought_prior_return: "no" };
@@ -393,6 +393,41 @@ test("the energy card follows evt_energy: tax year 2025 only (add-13614c-rev-10-
   assert.equal(withTaxYear(2025, energy), true);
 });
 
+test("app summary card follows inc_gig from tax year 2026 (add-13614c-rev-10-2026)", () => {
+  const cardFor = (year, answers) => withTaxYear(year, () => cardsFor({ ...single, ...answers }).find((c) => c.ruleId === "app_tax_summary"));
+  // No gig income: no card
+  assert.equal(cardFor(2026, { inc_self_employed: "yes", inc_gig: "no" }), undefined);
+  // Gig yes / not sure: card asked by inc_gig
+  const yes = cardFor(2026, { inc_self_employed: "yes", inc_gig: "yes" });
+  assert.equal(yes.group, "needed");
+  assert.equal(yes.ask, "inc_gig");
+  const unsure = cardFor(2026, { inc_self_employed: "yes", inc_gig: "not_sure" });
+  assert.equal(unsure.group, "maybe");
+  assert.equal(unsure.ask, "inc_gig");
+  assert.ok(unsure.why.en && unsure.why.zh);
+  // Not yet answered: no card
+  assert.equal(cardFor(2026, { inc_self_employed: "yes" }), undefined);
+  // Tax year 2025 keeps following inc_self_employed
+  assert.equal(cardFor(2025, { inc_self_employed: "yes" }).ask, "inc_self_employed");
+});
+
+test("app summary card when contract work is not sure (Hailey's ruling 5)", () => {
+  const card = withTaxYear(2026, () => cardsFor({ ...single, inc_self_employed: "not_sure" }).find((c) => c.ruleId === "app_tax_summary"));
+  assert.ok(card);
+  assert.equal(card.group, "maybe");
+  assert.equal(card.ask, "inc_self_employed");
+  assert.equal(withTaxYear(2026, () => cardsFor({ ...single, inc_self_employed: "no" }).some((c) => c.ruleId === "app_tax_summary")), false);
+});
+
+test("other event: from tax year 2026 the reason is the new vehicle (add-13614c-rev-10-2026)", () => {
+  const answers = { ...single, evt_other: "yes", evt_other_desc: "Bought a car" };
+  const now = withTaxYear(2026, () => cardsFor(answers).find((c) => c.ruleId === "other_event"));
+  assert.deepEqual(now.why, { en: "You said you bought a new vehicle", zh: "您说购买了新车" });
+  assert.equal(now.ask, "evt_other");
+  const before = withTaxYear(2025, () => cardsFor(answers).find((c) => c.ruleId === "other_event"));
+  assert.equal(before.why.en, "You wrote: Bought a car");
+});
+
 // Part 4d: card text in three languages (spec 2026-10-05 §2, §4)
 
 const FIELDS = ["label", "hint", "why", "ownerLine"];
@@ -490,7 +525,7 @@ test("CARD_WHY holds every said() line, frozen, and the rules use its entries", 
   assert.ok(Object.isFrozen(CARD_WHY));
   assert.ok(Object.isFrozen(CARD_TEMPLATES));
   const said = Object.values(CARD_WHY).filter((p) => p.en.startsWith("You said "));
-  assert.equal(said.length, 43);
+  assert.equal(said.length, 45);
   for (const pair of said) assert.ok(pair.zh.startsWith("您说"), pair.en);
   const whys = new Set(Object.values(CARD_WHY));
   for (const rule of CARD_RULES) if (rule.why && rule.why.en.startsWith("You said ") && !["w2", "custody"].includes(rule.id)) assert.ok(whys.has(rule.why), rule.id);
