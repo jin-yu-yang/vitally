@@ -39,20 +39,37 @@ function pageTextFor(lines, year) {
   return out.en || out.zh ? out : null;
 }
 
+// An item's own range: `taxYears` on an option, tip or page-text line, or a
+// question's `{ op: "taxYear" }` show-if conditions (the builder appends
+// them). Out of range, the item is dropped; in range, the range is removed,
+// so a year resolves to the shape it had before ranges (an emptied show-if
+// goes too).
+const isTaxYearCondition = (condition) => condition?.op === "taxYear";
+const itemInRange = (item, year) =>
+  !isPlainObject(item) ||
+  ((!item.taxYears || inRange(item.taxYears, year)) &&
+    (!Array.isArray(item.showIf) || item.showIf.filter(isTaxYearCondition).every((c) => inRange(c, year))));
+function withoutRange(item) {
+  if (!isPlainObject(item)) return item;
+  const ranged = Array.isArray(item.showIf) && item.showIf.some(isTaxYearCondition);
+  if (!item.taxYears && !ranged) return item;
+  const { taxYears, showIf, ...rest } = item;
+  if (showIf !== undefined) {
+    const kept = ranged ? showIf.filter((c) => !isTaxYearCondition(c)) : showIf;
+    if (kept.length) rest.showIf = kept;
+  }
+  return rest;
+}
+
 // The items `raw` limits to tax years (add-13614c-rev-10-2026, design D1),
-// resolved for `year`: an option, tip or page-text line out of range is
-// dropped and one in range loses its `taxYears`; a question's wording in
-// range from `wordingByYear` replaces its `wording`. A `{ op: "taxYear" }`
-// show-if stays: `holds` reads it against the active year.
+// resolved for `year`: a question (or group field), option, tip or page-text
+// line out of range is dropped and one in range loses its range; a
+// question's wording in range from `wordingByYear` replaces its `wording`.
+// So catalogueFor(2025) stays what it was before ranges. `holds` still reads
+// a `{ op: "taxYear" }` condition against the active year, should one reach
+// it unresolved.
 function rangesFor(value, key, year) {
-  if (Array.isArray(value))
-    return value
-      .filter((item) => !isPlainObject(item) || !item.taxYears || inRange(item.taxYears, year))
-      .map((item) => {
-        if (!isPlainObject(item) || !item.taxYears) return item;
-        const { taxYears, ...rest } = item;
-        return rest;
-      });
+  if (Array.isArray(value)) return value.filter((item) => itemInRange(item, year)).map(withoutRange);
   if (!isPlainObject(value)) return value;
   if (PAGE_TEXT.has(key))
     return Object.fromEntries(
@@ -124,6 +141,14 @@ export function withTaxYear(year, fn) {
 
 // Year-free (ids only), so read once.
 export const MATERIALS_ITEMS = CATALOGUE_DATA.materials;
+
+// Every top-level question id of any tax year: the raw catalogue keeps a
+// question limited to tax years that a year's resolved copy drops.
+const ANY_YEAR_IDS = new Set(
+  (CATALOGUE_DATA.steps ?? []).flatMap((step) => step.sections.flatMap((section) => section.questions.map((q) => q.id))),
+);
+/** Whether `id` is a top-level question of some tax year (the save whitelist). */
+export const isQuestionId = (id) => ANY_YEAR_IDS.has(id);
 
 // `version` is kept for the callers' sake; every caller passes 2, the only one.
 export const stepsFor = (version) => CATALOGUE.steps;

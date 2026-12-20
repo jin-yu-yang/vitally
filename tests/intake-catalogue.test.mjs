@@ -6,7 +6,7 @@ import {
   canSeeContact, substepsFor, findSubstep, substepOfQuestion, substepQuestions, visibleAnswers, isMemberId,
   memberNameParts, spouseShown, spouseOnReturn, substepTitleOf, leadOf, introOf,
   LANGUAGE_LETTERS, clientLanguages, languageLetters, languageNames, speaksLanguage, languageFilterLabels, languageSummary, languageOptions,
-  resolveCatalogue, catalogueFor, useTaxYear, withTaxYear, activeTaxYear, CATALOGUE_SOURCE, offeredAnswers,
+  resolveCatalogue, catalogueFor, useTaxYear, withTaxYear, activeTaxYear, CATALOGUE_SOURCE, offeredAnswers, isQuestionId,
 } from "../src/intake-catalogue.mjs";
 import { defaultTaxYear } from "../src/tax-year.mjs";
 import { fill, sourceText } from "../src/language.mjs";
@@ -827,18 +827,48 @@ test("page text keeps the lines in range, joined as the unranged form would be",
 });
 
 test("a taxYear show-if holds by the active year", () => {
-  for (const resolvedFor of [2025, 2026]) {
-    const gig = rangedQuestion(resolveCatalogue(RANGED, resolvedFor), "inc_gig");
-    const answers = { inc_self_employed: "yes" };
-    assert.equal(withTaxYear(2026, () => isVisible(gig, answers)), true);
-    assert.equal(withTaxYear(2027, () => isVisible(gig, answers)), true);
-    assert.equal(withTaxYear(2025, () => isVisible(gig, answers)), false);
-    assert.equal(withTaxYear(2026, () => isVisible(gig, { inc_self_employed: "no" })), false, "AND with the rest");
-  }
+  // resolveCatalogue removes these conditions (below); the evaluator still
+  // reads one against the active year, as a safety net.
+  const gig = { showIf: [{ field: "inc_self_employed", op: "eq", value: "yes" }, { op: "taxYear", from: 2026 }] };
+  const answers = { inc_self_employed: "yes" };
+  assert.equal(withTaxYear(2026, () => isVisible(gig, answers)), true);
+  assert.equal(withTaxYear(2027, () => isVisible(gig, answers)), true);
+  assert.equal(withTaxYear(2025, () => isVisible(gig, answers)), false);
+  assert.equal(withTaxYear(2026, () => isVisible(gig, { inc_self_employed: "no" })), false, "AND with the rest");
   const bounded = { showIf: [{ op: "taxYear", from: 2024, to: 2025 }] };
   assert.deepEqual([2023, 2024, 2025, 2026].map((year) => withTaxYear(year, () => isVisible(bounded, {}))), [false, true, true, false]);
   assert.equal(withTaxYear(2030, () => isVisible({ showIf: [{ op: "taxYear", to: 2025 }] }, {})), false);
   assert.equal(withTaxYear(1990, () => isVisible({ showIf: [{ op: "taxYear", to: 2025 }] }, {})), true);
+});
+
+test("a question out of the year's range is dropped; in range it keeps only its other show-if", () => {
+  const raw = {
+    steps: [{ sections: [{ questions: [
+      { id: "always", type: "text" },
+      { id: "inc_gig", type: "yesno", showIf: [{ field: "inc_self_employed", op: "eq", value: "yes" }, { op: "taxYear", from: 2026 }] },
+      { id: "evt_energy", type: "yesno", showIf: [{ op: "taxYear", to: 2025 }] },
+      { id: "hh", type: "group", fields: [{ id: "first", type: "text" }, { id: "gig_member", type: "text", showIf: [{ op: "taxYear", from: 2026 }] }] },
+    ] }] }],
+  };
+  const ids = (year) => resolveCatalogue(raw, year).steps[0].sections[0].questions.map((x) => x.id);
+  const one = (year, id) => resolveCatalogue(raw, year).steps[0].sections[0].questions.find((x) => x.id === id);
+  assert.deepEqual(ids(2025), ["always", "evt_energy", "hh"]);
+  assert.deepEqual(ids(2026), ["always", "inc_gig", "hh"]);
+  assert.deepEqual(one(2026, "inc_gig"), { id: "inc_gig", type: "yesno", showIf: [{ field: "inc_self_employed", op: "eq", value: "yes" }] });
+  assert.deepEqual(one(2025, "evt_energy"), { id: "evt_energy", type: "yesno" }, "an emptied show-if goes");
+  assert.deepEqual(one(2025, "hh").fields.map((f) => f.id), ["first"]);
+  assert.deepEqual(one(2026, "hh").fields[1], { id: "gig_member", type: "text" });
+  assert.deepEqual(one(2025, "always"), { id: "always", type: "text" });
+});
+
+test("isQuestionId: a top-level id of any tax year, whatever the active year", () => {
+  for (const year of [2025, 2026])
+    withTaxYear(year, () => {
+      assert.equal(isQuestionId("refund_method"), true);
+      assert.equal(isQuestionId("hh"), true);
+      assert.equal(isQuestionId("owner_id"), false);
+      assert.equal(isQuestionId("first_name"), false, "a group field is not top-level");
+    });
 });
 
 test("an in-range wording replaces the question's", () => {

@@ -13,6 +13,7 @@ import {
   catalogueFor,
   checkValue,
   findQuestion,
+  isQuestionId,
   findSubstep,
   isAnswered,
   isMemberId,
@@ -226,12 +227,13 @@ function controllerError(code, message, cause) {
 // — an owner id, a stage, a forged reference — is dropped here, once. It keeps
 // the catalogue's top-level field ids with their structured values, null
 // included (a null is "clear this field on the next save", spec 2026-09-30
-// §3.3).
+// §3.3). Ids of any tax year: a question the active year's catalogue drops
+// (add-13614c-rev-10-2026, D1) is still the case's answer, kept as it is.
 function pickAnswers(source) {
   const result = {};
   if (!source || typeof source !== "object") return result;
   for (const [key, value] of Object.entries(source))
-    if (value !== undefined && findQuestion(2, key)) result[key] = value;
+    if (value !== undefined && isQuestionId(key)) result[key] = value;
   return result;
 }
 
