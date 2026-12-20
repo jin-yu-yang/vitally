@@ -99,6 +99,7 @@ All from tax year 2026 unless said; tax year 2025 keeps its current items.
   - `evt_other`: `otherPurchase[0]` (now "Purchased a new vehicle"); no `evt_energy` box;
   - Form 15080: EN `page1[1].…`, zh-s `page7[0].…`, zh-t `page6[0].…`;
   - Additional Comments: zh-s `page5[0].AdditionalNotesComments[0]`, EN and zh-t unchanged.
+  - Comment lines: each form's map also lists `commentLines`, the baselines of the ruled lines of its Additional Comments box (read from page 5), and the draft writes one comment line on each rule. The 2026 Chinese boxes' rules are unevenly spaced, so a fixed pitch from the top would drift off them.
 - **Pages from the PDF:** `draft-pdf.mjs` takes a field's page from its widget (the widget's page reference, else the page whose annotations hold it), not from its name. The consent page stays blank unless `consentPage`, by the map's `consent` list, not `page6`. Shaded notes take their page the same way.
 - **Tests pin the traps** by widget rectangle against the committed PDFs: the two-states row on each form, the GIG row's No box on EN, the zh-s W-2 count vs overtime count, the balance-due Other box on each form, and the 1098-VLI box. Every name `draftFieldNames(form, 2026)` gives exists in its PDF, with the right type.
 - **Why per form:** zh-s and zh-t no longer share names (Part B §3). **Why pages from the PDF:** `page1[1].` and `page7[0].` break both name rules, and the next revision may rename again.
@@ -139,7 +140,7 @@ All from tax year 2026 unless said; tax year 2025 keeps its current items.
 - [Risk] Moving `defaultTaxYear` to 2026 changes many unit tests' text. → Mitigation: tests that mean tax year 2025 say so; the story runs on season 2026 workspaces (tax year 2025) and changes only where it reads the sign-in footnote.
 - [Risk] irs.gov reissues a form before apply. → Mitigation: the SHA-256 pin fails; apply stops and asks.
 - [Trade-off] A leftover draft carried into tax year 2026 must re-answer a refund or payment question. → Accepted (D2).
-- [Trade-off] The 2026 Additional Comments box is 25–30 % shorter, so long notes continue on more pages. → Accepted; the builder already continues.
+- [Trade-off] The 2026 Additional Comments box is 25–30 % shorter, so long notes continue on more pages. → Accepted; the builder already continues. The comment lines follow each form's ruled lines (`commentLines`), not a fixed pitch.
 - [Trade-off] This branch stacks on PR #322; it can't merge first. → Accepted; it merges right after.
 
 ## Migration Plan

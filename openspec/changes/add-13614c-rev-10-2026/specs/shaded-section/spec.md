@@ -82,6 +82,10 @@ Text MAY be in any language. A key outside the case's tax year's shaded fields S
 - **WHEN** a save on a case whose tax year is 2026 holds the 1099-MISC count, or a save on a case whose tax year is 2025 holds the qualified overtime count
 - **THEN** the save is refused with `VALIDATION`, and the stored section is unchanged
 
+#### Scenario: An uploaded editing copy of another tax year
+- **WHEN** the preparer of a case whose tax year is 2026 uploads an editing copy made for tax year 2025, with the 1099-MISC box ticked
+- **THEN** the whole copy is refused with "1099-MISC is not on the tax year 2026 form. This copy is for another tax year: download the copy from this case and fill that one.", and nothing is saved
+
 #### Scenario: Qualified overtime in 2026
 - **WHEN** the preparer ticks Qualified overtime and enters 3 as its count on a case whose tax year is 2026, and saves
 - **THEN** the saved section holds both
