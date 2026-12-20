@@ -64,6 +64,6 @@
 
 ## 12. Verification
 
-- [ ] 12.1 `npm test`, `npm run build:hant -- --check`, and `npm run build:intake` leaves nothing to commit
-- [ ] 12.2 Full CI on the pushed branch: `checks`, `database`, `sign-in` (with the tax-year-2026 browser test), both `story` legs; review the story screenshots
-- [ ] 12.3 Fill a fictional tax-year-2026 case and inspect its draft in all three languages and its editing copy, box by box against the printed labels
+- [x] 12.1 `npm test`, `npm run build:hant -- --check`, and `npm run build:intake` leaves nothing to commit
+- [x] 12.2 Full CI on the pushed branch: `checks`, `database`, `sign-in` (with the tax-year-2026 browser test), both `story` legs; review the story screenshots
+- [x] 12.3 Fill a fictional tax-year-2026 case and inspect its draft in all three languages and its editing copy, box by box against the printed labels
