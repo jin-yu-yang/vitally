@@ -5,7 +5,7 @@ import {
   rejected,
   PREPARER,
 } from "./support/database-fixture.mjs";
-import { catalogueFor, missingToSubmit, isVisible } from "../src/intake-catalogue.mjs";
+import { catalogueFor, missingToSubmit, isVisible, withTaxYear } from "../src/intake-catalogue.mjs";
 
 // The catalogue at the fresh workspaces' tax year, 2025 (season 2026).
 const CATALOGUE = catalogueFor(2025);
@@ -52,7 +52,10 @@ function sampleValue(question) {
   }
 }
 // Every required, visible question answered: never married, no household.
-function completeAnswers() {
+// At tax year 2025, a fresh workspace's (season 2026), as CATALOGUE is: the
+// default tax year is 2026 (add-13614c-rev-10-2026, design D7).
+const completeAnswers = () => withTaxYear(2025, fillAnswers);
+function fillAnswers() {
   const answers = {
     marital_status: "never_married",
     has_household_members: "no",
