@@ -41,7 +41,7 @@
 - **Choice:** a question, an option, a tip, a page-text line, or an alternative wording may carry a tax-year range `{ from?, to? }` (inclusive, fixed years).
   - **Draft syntax** in `docs/intake-questions/` (both documents): a tag at the start of the line, `[tax years to 2025]` or `[tax years from 2026]`:
     - after a question heading, `**Tax years** from 2026` limits the question;
-    - on an option line: `` - `check` [tax years to 2025] Check by mail / 邮寄支票 ``;
+    - on an option line, right after `- `: `` - [tax years to 2025] `check` Check by mail / 邮寄支票 ``;
     - on a tip or a page-text line: `> [tax years from 2026] Tip: …`;
     - an alternative wording: `> [tax years from 2026] Wording: English / 中文` (and the senior document's own).
   - **Built catalogue:** a question range becomes a show-if condition `{ op: "taxYear", from, to }` added to its show-if (so every rule that follows visibility follows it); an option, tip or page-text line keeps `taxYears: { from, to }`; alternative wordings sit in `wordingByYear: [{ from, to, wording }]`. The builder refuses overlapping wordings, a range with neither bound, and `from > to`.

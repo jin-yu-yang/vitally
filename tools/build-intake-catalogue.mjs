@@ -359,17 +359,51 @@ const VALUE = "[a-z0-9_]+";
 // {taxYear+n}, filled in for each case (make-tax-year-follow-season, D2).
 const TAX_YEAR_PLACEHOLDER = /^\{taxYear(?:[+-]\d+)?\}$/;
 const FIXED_YEAR = /\b20\d\d\b/;
+// The fixed years loaded text may name (design D4): each only in the tips of
+// its question, in both drafts and both languages.
+export const FIXED_YEAR_EXCEPTIONS = Object.freeze([
+  Object.freeze({ id: "inc_tips", year: "2025", why: "the year the tips deduction started, not the return's year (#42)" }),
+]);
 // "{taxYear}" → { taxYear: 0 }, "{taxYear-2}" → { taxYear: -2 }.
 const yearOffset = (placeholder) => ({ taxYear: Number(placeholder.slice(8, -1) || 0) });
-// Why a loaded line can't be loaded, or null.
-function loadedTextProblem(text) {
+// Why a loaded line can't be loaded, or null. `allowedYears` are the fixed
+// years an exception allows on this line.
+function loadedTextProblem(text, allowedYears = []) {
   for (const [braces] of text.matchAll(/\{[^}]*\}?/g))
     if (!TAX_YEAR_PLACEHOLDER.test(braces))
       return `unknown placeholder '${braces}'; a year is {taxYear}, {taxYear-n} or {taxYear+n}`;
-  const year = text.replace(/\{[^}]*\}/g, "").match(FIXED_YEAR);
-  if (year) return `fixed year ${year[0]} in loaded text; write {taxYear} (or {taxYear±n}) instead`;
+  for (const [year] of text.replace(/\{[^}]*\}/g, "").matchAll(new RegExp(FIXED_YEAR.source, "g")))
+    if (!allowedYears.includes(year))
+      return `fixed year ${year} in loaded text; write {taxYear} (or {taxYear±n}) instead`;
   return null;
 }
+
+// Tax-year ranges (design D1): `**Tax years** from 2026` on a question, or a
+// tag `[tax years to 2025]` at the start of an option, tip, wording or
+// page-text line. A range is `from YYYY`, `to YYYY` or `YYYY to YYYY`,
+// inclusive, and becomes `{ from?, to? }`. Its years are syntax, not loaded
+// text, so the fixed-year guard doesn't see them.
+const RANGE_LINE = /^\*\*Tax years\*\*(?: (.*))?$/;
+const RANGE_TAG = /^\[tax years\b([^\]]*)(\]|$)\s*/;
+// The line with its range syntax taken out, as the fixed-year guard reads it.
+const withoutRange = (line) =>
+  RANGE_LINE.test(line) ? "" : line.replace(/^(- |>\s?)?\[tax years\b[^\]]*(?:\]|$)\s*/, "$1");
+// "from 2026" → { from: 2026 }; a string saying what's wrong otherwise.
+function parseRange(text) {
+  const spec = text.trim();
+  if (spec === "" || spec === "from" || spec === "to")
+    return "a tax-year range needs a bound: 'from YYYY', 'to YYYY' or 'YYYY to YYYY'";
+  let m = spec.match(/^(from|to) (\d{4})$/);
+  if (m) return { [m[1]]: Number(m[2]) };
+  m = spec.match(/^(\d{4}) to (\d{4})$/);
+  if (!m) return `unreadable tax-year range '${spec}'; write 'from YYYY', 'to YYYY' or 'YYYY to YYYY'`;
+  const [from, to] = [Number(m[1]), Number(m[2])];
+  if (from > to) return `a tax-year range must run from the earlier year to the later, not ${from} to ${to}`;
+  return { from, to };
+}
+const overlaps = (a, b) =>
+  (a.from ?? -Infinity) <= (b.to ?? Infinity) && (b.from ?? -Infinity) <= (a.to ?? Infinity);
+const rangeOf = ({ from, to }) => ({ ...(from !== undefined && { from }), ...(to !== undefined && { to }) });
 
 // "English / 中文": split at the last " / " before the first Chinese character,
 // so English that itself contains " / " ("Son / Daughter / 子女") stays whole.
@@ -401,32 +435,44 @@ function parseCondition(text) {
 
 // Intro and footer text: blockquote or plain lines, each English or Chinese
 // (or "English / 中文" on one line); a blank line is a paragraph break.
+//
+// Text with no ranged line is `{ en, zh }`, each language's lines joined with
+// "\n" (no leading, trailing or repeated blank line). Text holding a line
+// limited to tax years is instead the list of its lines, `{ text, taxYears? }`:
+// `text` is `{ en }`, `{ zh }` or `{ en, zh }`, and a blank line is
+// `{ en: "", zh: "" }` (none leads, trails or repeats). Keeping the lines in
+// range and joining each language's as above gives that year's `{ en, zh }`.
 function textBlock() {
-  const en = [];
-  const zh = [];
+  const lines = []; // { text: { en?, zh? }, taxYears? }
+  const isBreak = (line) => line.text.en === "" && line.text.zh === "";
   return {
-    add(line) {
+    add(line, taxYears) {
       const text = line.replace(/^>\s?/, "");
       if (text.trim() === "") return this.brk();
       const both = CJK.test(text) ? splitWording(text) : null;
-      if (both) {
-        en.push(both.en);
-        zh.push(both.zh);
-      } else if (CJK.test(text)) zh.push(text);
-      else en.push(text);
+      const entry = { text: both ?? (CJK.test(text) ? { zh: text } : { en: text }) };
+      if (taxYears) entry.taxYears = taxYears;
+      lines.push(entry);
     },
     brk() {
-      en.push("");
-      zh.push("");
+      lines.push({ text: { en: "", zh: "" } });
     },
     result() {
-      const tidy = (lines) =>
-        lines
-          .filter((line, i) => line !== "" || (i > 0 && lines[i - 1] !== ""))
+      const tidy = (texts) =>
+        texts
+          .filter((line, i) => line !== "" || (i > 0 && texts[i - 1] !== ""))
           .join("\n")
           .trim();
-      const out = { en: tidy(en), zh: tidy(zh) };
-      return out.en || out.zh ? out : null;
+      const out = {
+        en: tidy(lines.flatMap((line) => line.text.en ?? [])),
+        zh: tidy(lines.flatMap((line) => line.text.zh ?? [])),
+      };
+      if (!out.en && !out.zh) return null;
+      if (!lines.some((line) => line.taxYears)) return out;
+      const kept = lines.filter((line, i) => !isBreak(line) || (i > 0 && !isBreak(lines[i - 1])));
+      while (kept.length && isBreak(kept[0])) kept.shift();
+      while (kept.length && isBreak(kept.at(-1))) kept.pop();
+      return kept;
     },
   };
 }
@@ -449,6 +495,29 @@ export function parseDraft(markdownText, { role = "standard", file = FILES[role]
   let heading = null; // a pending "### " heading for the next question
   const conditions = []; // [{ lineNo, list }] checked once every field is known
   const conventions = {}; // value → {en, zh}, from the Design Conventions bullets
+
+  // A range tag's `{ from?, to? }`, or the build fails naming the line.
+  const rangeAt = (lineNo, spec, closed = true) => {
+    if (!closed) fail(lineNo, "a tax-year range tag needs its closing ']'");
+    const range = parseRange(spec);
+    if (typeof range === "string") fail(lineNo, range);
+    return range;
+  };
+  // A page-text line with its range tag taken off, and the range: [line, taxYears?].
+  const pageText = (line, lineNo) => {
+    const lead = line.match(/^>\s?/)?.[0] ?? "";
+    const tag = line.slice(lead.length).match(RANGE_TAG);
+    if (!tag) return [line, undefined];
+    const rest = line.slice(lead.length + tag[0].length);
+    const range = rangeAt(lineNo, tag[1], tag[2] === "]");
+    if (rest.trim() === "") fail(lineNo, "a tax-year range tag on a line with no text");
+    return [lead + rest, range];
+  };
+  // The fixed years this line may name: an exception's year in its question's tips.
+  const exceptionYears = (line) =>
+    mode === "body" && question && /^> Tip(?: \(show if .+?\))?: /.test(withoutRange(line))
+      ? FIXED_YEAR_EXCEPTIONS.filter((e) => e.id === question.id).map((e) => e.year)
+      : [];
 
   const closeBlock = () => {
     if (!block) return;
@@ -484,7 +553,7 @@ export function parseDraft(markdownText, { role = "standard", file = FILES[role]
     }
     if (mode === "skip") continue;
     if (!/^> Note for developers:/.test(line)) {
-      const problem = loadedTextProblem(line);
+      const problem = loadedTextProblem(withoutRange(line), exceptionYears(line));
       if (problem) fail(lineNo, problem);
     }
     if (mode === "conventions") {
@@ -513,7 +582,7 @@ export function parseDraft(markdownText, { role = "standard", file = FILES[role]
     }
     if (mode === "footer") {
       if (/^(\*\*Q|### |`)/.test(line)) fail(lineNo, "unexpected line after the footer");
-      block.block.add(line);
+      block.block.add(...pageText(line, lineNo));
       continue;
     }
 
@@ -600,27 +669,57 @@ export function parseDraft(markdownText, { role = "standard", file = FILES[role]
         continue;
       }
       if (/^\*\*(Page text|Intro text)[^*]*:\*\*$/.test(line)) continue;
-      if (/^(- `|`|\*\*Show if\*\*|> Tip)/.test(line)) fail(lineNo, "an attribute line before any question");
-      block.block.add(line);
+      if (RANGE_LINE.test(line) || /^(- `|`|\*\*Show if\*\*|> Tip|> Wording:)/.test(withoutRange(line)))
+        fail(lineNo, "an attribute line before any question");
+      block.block.add(...pageText(line, lineNo));
       continue;
     }
 
     // Attribute lines of the current question.
     if (!question) fail(lineNo, "unexpected line");
-    if (line.startsWith("- ")) {
+    m = line.match(RANGE_LINE);
+    if (m) {
+      if (question.taxYears) fail(lineNo, "a second 'Tax years' line");
+      question.taxYears = rangeAt(lineNo, m[1] ?? "");
+      continue;
+    }
+    // An option, tip or wording line may start with a range tag: read the line
+    // without it, and keep its range.
+    let text = line;
+    let taxYears;
+    const tagAt = line.startsWith("- ") ? 2 : line.startsWith("> ") ? 2 : -1;
+    const tag = tagAt < 0 ? null : line.slice(tagAt).match(RANGE_TAG);
+    if (tag) {
+      taxYears = rangeAt(lineNo, tag[1], tag[2] === "]");
+      text = line.slice(0, tagAt) + line.slice(tagAt + tag[0].length);
+    }
+    if (text.startsWith("- ")) {
       if (question.type !== "choice" && question.type !== "multi")
         fail(lineNo, `a ${question.type} question takes no options`);
-      for (const item of line.slice(2).split(" · ")) {
+      for (const item of text.slice(2).split(" · ")) {
         const om = item.match(new RegExp(`^\`(${VALUE})\` (.+)$`));
         const label = om && splitWording(om[2]);
         if (!label) fail(lineNo, "an option must be '`value` English / 中文'");
         if (question.options.some((o) => o.value === om[1]))
           fail(lineNo, `duplicate option '${om[1]}'`);
-        question.options.push({ value: om[1], label });
+        question.options.push(taxYears ? { value: om[1], label, taxYears: { ...taxYears } } : { value: om[1], label });
       }
       continue;
     }
-    m = line.match(/^> Not married: (.+)$/);
+    m = text.match(/^> Wording: (.+)$/);
+    if (m) {
+      if (!taxYears) fail(lineNo, "an alternative wording needs a tax-year range: '> [tax years from YYYY] Wording: …'");
+      const wording = splitWording(m[1]);
+      if (!wording) fail(lineNo, "a wording must be 'English / 中文'");
+      question.wordingByYear ??= [];
+      const clash = question.wordingByYear.find((w) => overlaps(w, taxYears));
+      if (clash) fail(lineNo, `this wording's tax years overlap those of the wording on line ${clash.line}`);
+      question.wordingByYear.push({ ...taxYears, wording, line: lineNo });
+      continue;
+    }
+    if (taxYears && !/^> Tip\b/.test(text))
+      fail(lineNo, "only an option, a tip, a wording or a page-text line takes a tax-year range tag");
+    m = text.match(/^> Not married: (.+)$/);
     if (m) {
       if (group && group.fields.includes(question)) fail(lineNo, "a group field takes no 'Not married' line");
       if (question.wordingUnmarried) fail(lineNo, "a second 'Not married' line");
@@ -629,7 +728,7 @@ export function parseDraft(markdownText, { role = "standard", file = FILES[role]
       question.wordingUnmarried = single;
       continue;
     }
-    m = line.match(/^> Tip(?: \(show if (.+?)\))?: (.+)$/);
+    m = text.match(/^> Tip(?: \(show if (.+?)\))?: (.+)$/);
     if (m) {
       const tip = {};
       if (m[1]) {
@@ -641,6 +740,7 @@ export function parseDraft(markdownText, { role = "standard", file = FILES[role]
       const wording = splitWording(m[2]);
       if (!wording) fail(lineNo, "a tip must be 'English / 中文'");
       Object.assign(tip, wording);
+      if (taxYears) tip.taxYears = taxYears;
       question.tips.push(tip);
       continue;
     }
@@ -689,6 +789,15 @@ export function parseDraft(markdownText, { role = "standard", file = FILES[role]
       fail(lineNo, `show-if value '${c.value}' is not an option of '${c.field}'`);
   };
   for (const { lineNo, list } of conditions) for (const c of list) checkCondition(lineNo, c);
+  // A question's range is one more show-if condition, so everything that
+  // follows visibility follows it (design D1).
+  for (const s of sections)
+    for (const q of s.questions)
+      for (const f of [q, ...(q.fields ?? [])])
+        if (f.taxYears) {
+          f.showIf = [...(f.showIf ?? []), { op: "taxYear", ...f.taxYears }];
+          delete f.taxYears;
+        }
   for (const value of CONVENTION_VALUES)
     if (!conventions[value])
       throw new Error(`${file}: the Design Conventions don't give the label of \`${value}\``);
@@ -704,10 +813,11 @@ const skeleton = (q) => ({
   required: q.required,
   min: q.min,
   max: q.max,
-  options: q.options?.map((o) => o.value),
+  options: q.options?.map((o) => (o.taxYears ? [o.value, o.taxYears] : o.value)),
   showIf: q.showIf,
   heading: Boolean(q.heading),
   unmarried: Boolean(q.wordingUnmarried),
+  wordings: q.wordingByYear?.map(rangeOf),
   fields: q.fields?.map(skeleton),
 });
 
@@ -717,14 +827,21 @@ function mergeQuestion(g, s) {
   const out = { id: g.id, type: g.type, required: g.required };
   if (g.min !== undefined) Object.assign(out, { min: g.min, max: g.max });
   if (g.options)
-    out.options = g.options.map((o, i) =>
-      o.label ? { value: o.value, label: variants(o.label, s.options[i].label) } : { value: o.value },
-    );
+    out.options = g.options.map((o, i) => {
+      const option = o.label ? { value: o.value, label: variants(o.label, s.options[i].label) } : { value: o.value };
+      if (o.taxYears) option.taxYears = o.taxYears;
+      return option;
+    });
   if (g.showIf) out.showIf = g.showIf;
   if (g.heading) out.heading = variants(g.heading, s.heading);
   if (g.tips.length || s.tips.length) out.tips = variants(g.tips, s.tips);
   if (g.fields) out.fields = g.fields.map((f, i) => mergeQuestion(f, s.fields[i]));
   out.wording = variants(g.wording, s.wording);
+  if (g.wordingByYear)
+    out.wordingByYear = g.wordingByYear.map((w, i) => ({
+      ...rangeOf(w),
+      wording: variants(w.wording, s.wordingByYear[i].wording),
+    }));
   if (g.wordingUnmarried) out.wordingUnmarried = variants(g.wordingUnmarried, s.wordingUnmarried);
   return out;
 }
@@ -800,8 +917,12 @@ export function buildCatalogue(standardText, seniorText, { steps = STEPS } = {})
   // A not-married text replaces wording that names a spouse; anything else is a
   // slip in the drafts (design D2).
   const SPOUSE = /spouse|配偶|爱人/i;
+  // Page text is { en, zh }, or a list of lines when some are limited to tax years.
+  const lines = (text) => (Array.isArray(text) ? text.map((line) => line.text) : text ? [text] : []);
   const namesSpouse = (text) =>
-    ["general", "senior"].some((v) => SPOUSE.test(text?.[v]?.en ?? "") || SPOUSE.test(text?.[v]?.zh ?? ""));
+    ["general", "senior"].some((v) =>
+      lines(text?.[v]).some((line) => SPOUSE.test(line.en ?? "") || SPOUSE.test(line.zh ?? "")),
+    );
   for (const section of byN.values()) {
     if (section.introUnmarried && !namesSpouse(section.intro))
       throw new Error(`Section ${section.n}'s intro names no spouse, so it takes no 'not married' intro`);
@@ -848,9 +969,10 @@ const canonical = (value) =>
 // Bump when the loader (011's load_intake_catalogue, redefined in 015) or the
 // intake_fields columns change; 015 added the `id` type and the sub-step table.
 // 3: min/max and show-if gte/lte values may be { taxYear: n } (068).
+// 4: options may carry taxYears, and show-if a { op: "taxYear", from?, to? } (070).
 // It is part of the hash, so a bump makes the build write a new catalogue
 // migration even though the catalogue itself is unchanged.
-export const LOADER_VERSION = 3;
+export const LOADER_VERSION = 4;
 
 /**
  * SHA-256 hex of the canonical JSON (keys sorted, no whitespace) of

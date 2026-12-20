@@ -9,6 +9,7 @@ import {
   checkSubsteps,
   catalogueHash,
   LOADER_VERSION,
+  FIXED_YEAR_EXCEPTIONS,
   nextCatalogueMigration,
   readMigrationEntries,
   RULES,
@@ -895,9 +896,8 @@ test("012 exists, the newest catalogue migration carries the current hash, and n
 });
 
 test("catalogueHash is the SHA-256 of the key-sorted, unspaced JSON of the loader version and catalogue", () => {
-  assert.equal(LOADER_VERSION, 3);
   const expected = createHash("sha256")
-    .update('{"catalogue":{"a":[{"x":1,"y":2}],"b":1},"loaderVersion":3}')
+    .update(`{"catalogue":{"a":[{"x":1,"y":2}],"b":1},"loaderVersion":${LOADER_VERSION}}`)
     .digest("hex");
   assert.equal(catalogueHash({ b: 1, a: [{ y: 2, x: 1 }] }), expected);
 });
@@ -1084,4 +1084,165 @@ test("the raw catalogue holds no fixed year in its text", () => {
   walk(COMMITTED, null);
   assert.ok(texts.some((t) => t.includes("{taxYear}")));
   assert.deepEqual(texts.filter((t) => /\b20\d\d\b/.test(t)), []);
+});
+
+// ---------------------------------------------------------------------------
+// Tax-year ranges and the fixed-year exception (add-13614c-rev-10-2026, D1, D4).
+
+// The same edit in both drafts, so their structure still agrees.
+const inBoth = (edit) => [edit(STANDARD), edit(SENIOR)];
+// parseDraft must throw naming `needle`'s line, with `reason`.
+const failsAt = (text, needle, reason) =>
+  assert.throws(() => parseDraft(text, { role: "standard" }), (error) => {
+    assert.match(error.message, new RegExp(`^intake-questions\\.md:${lineOf(text, needle)}: `));
+    assert.match(error.message, reason);
+    return true;
+  }, needle);
+
+test("a question range becomes a taxYear show-if", () => {
+  const catalogue = build(
+    ...inBoth((text) =>
+      addAfter(
+        addAfter(text, "`toppings` · Multi-select · Optional", "**Tax years** from 2026"),
+        "`hungry` · Yes / No / Not sure · Required",
+        "**Tax years** 2025 to 2026",
+      ).replace("`full` · Yes / No · Required", "`full` · Yes / No · Required\n**Tax years** to 2025"),
+    ),
+  );
+  assert.deepEqual(findQuestion(catalogue, "toppings").showIf, [{ op: "taxYear", from: 2026 }]);
+  // Appended to an existing show-if (AND), even though the show-if line comes after it.
+  assert.deepEqual(findQuestion(catalogue, "hungry").showIf, [
+    { field: "colour", op: "ne", value: "blue" },
+    { op: "taxYear", from: 2025, to: 2026 },
+  ]);
+  assert.deepEqual(findQuestion(catalogue, "full").showIf, [{ op: "taxYear", to: 2025 }]);
+  // The range is structure: both drafts must carry it.
+  const [standard] = inBoth((text) => addAfter(text, "`toppings` · Multi-select · Optional", "**Tax years** from 2026"));
+  assert.throws(() => build(standard, SENIOR), /toppings/);
+  // A second range line is refused.
+  const twice = addAfter(STANDARD, "`toppings` · Multi-select · Optional", "**Tax years** from 2026\n**Tax years** to 2027");
+  failsAt(twice, "**Tax years** to 2027", /second/);
+});
+
+test("an option range is kept", () => {
+  const catalogue = build(
+    ...inBoth((text) => addAfter(text, "- `ham` Ham / 火腿", "- [tax years to 2025] `check` Check by mail / 邮寄支票")),
+  );
+  const options = findQuestion(catalogue, "toppings").options;
+  assert.deepEqual(options.at(-1), {
+    value: "check",
+    label: both("Check by mail", "邮寄支票"),
+    taxYears: { to: 2025 },
+  });
+  // Options without a range keep today's shape.
+  assert.deepEqual(options[0], { value: "cheese", label: both("Cheese", "奶酪") });
+  // A range on one draft only is a structural difference.
+  const [standard] = inBoth((text) => addAfter(text, "- `ham` Ham / 火腿", "- [tax years to 2025] `check` Check by mail / 邮寄支票"));
+  const senior = addAfter(SENIOR, "- `ham` Ham / 火腿", "- `check` Check by mail / 邮寄支票");
+  assert.throws(() => build(standard, senior), /toppings/);
+});
+
+test("tips, page-text lines and alternative wordings keep their ranges", () => {
+  const catalogue = build(
+    ...inBoth((text) =>
+      addAfter(
+        addAfter(
+          text.replace("> Welcome.", "> [tax years to 2025] Welcome.\n> [tax years from 2026] Welcome back."),
+          "> Tip: As on your card. / 与卡上一致。",
+          "> [tax years from 2026] Tip (show if `colour = red`): New this year. / 今年新增。",
+        ),
+        "`count` · Number · Optional",
+        "> [tax years to 2025] Wording: How many, then? / 那么多少？\n> [tax years 2026 to 2027] Wording: How many now? / 现在多少？",
+      ),
+    ),
+  );
+  const name = findQuestion(catalogue, "name");
+  assert.deepEqual(name.tips.general.at(-1), {
+    showIf: [{ field: "colour", op: "eq", value: "red" }],
+    en: "New this year.",
+    zh: "今年新增。",
+    taxYears: { from: 2026 },
+  });
+  assert.equal(name.tips.general[0].taxYears, undefined);
+  const count = findQuestion(catalogue, "count");
+  assert.deepEqual(count.wording, both("How many?", "多少？"));
+  assert.deepEqual(count.wordingByYear, [
+    { to: 2025, wording: both("How many, then?", "那么多少？") },
+    { from: 2026, to: 2027, wording: both("How many now?", "现在多少？") },
+  ]);
+  // Page text holding a ranged line becomes a list of its lines (a blank line is
+  // { en: "", zh: "" }; none leads, trails or repeats); one without keeps its shape.
+  const start = catalogue.steps[0].sections[0];
+  assert.deepEqual(start.intro.general, [
+    { text: { en: "Welcome." }, taxYears: { to: 2025 } },
+    { text: { en: "Welcome back." }, taxYears: { from: 2026 } },
+    { text: { en: "- Bring your papers" } },
+    { text: { en: "", zh: "" } },
+    { text: { zh: "欢迎。" } },
+    { text: { zh: "- 带上您的文件" } },
+    { text: { en: "", zh: "" } },
+    { text: { en: "Questions? Ask us.", zh: "有问题？请问我们。" } },
+  ]);
+  assert.deepEqual(catalogue.steps[2].sections[0].footer.general, { en: "Thanks.", zh: "谢谢。" });
+  // Unranged drafts build exactly as before.
+  assert.deepEqual(build().steps[0].sections[0].intro.general, { en: "Welcome.\n- Bring your papers\n\nQuestions? Ask us.", zh: "欢迎。\n- 带上您的文件\n\n有问题？请问我们。" });
+  // A wording needs a range.
+  failsAt(addAfter(STANDARD, "`count` · Number · Optional", "> Wording: How many? / 多少？"), "> Wording:", /range/);
+});
+
+test("a range with no bound fails", () => {
+  for (const to of ["**Tax years**", "**Tax years** from", "- [tax years] `check` Check / 支票", "> [tax years] Tip: Hi. / 你好。"]) {
+    const text = addAfter(STANDARD, "- `ham` Ham / 火腿", to);
+    failsAt(text, to, /tax-year range/);
+  }
+  failsAt(STANDARD.replace("> Welcome.", "> [tax years] Welcome."), "[tax years] Welcome.", /tax-year range/);
+});
+
+test("a range from 2027 to 2026 fails", () => {
+  for (const to of ["**Tax years** 2027 to 2026", "- [tax years 2027 to 2026] `check` Check / 支票", "> [tax years 2027 to 2026] Tip: Hi. / 你好。"]) {
+    const text = addAfter(STANDARD, "- `ham` Ham / 火腿", to);
+    failsAt(text, to, /tax-year range/);
+  }
+});
+
+test("overlapping wordings fail", () => {
+  const second = "> [tax years from 2027] Wording: Many? / 多？";
+  const text = addAfter(STANDARD, "`count` · Number · Optional", `> [tax years from 2026] Wording: How many? / 多少？\n${second}`);
+  failsAt(text, second, /overlap/);
+  const apart = addAfter(STANDARD, "`count` · Number · Optional", "> [tax years to 2025] Wording: Then? / 当时？\n> [tax years from 2026] Wording: Now? / 现在？");
+  assert.doesNotThrow(() => parseDraft(apart, { role: "standard" }));
+});
+
+test("the inc_tips exception allows 2025 in its tip only", () => {
+  const TIPS = "**Q1.10** Tips? / 小费？\n`inc_tips` · Yes / No · Optional";
+  const withTips = (text, lines = "") => addAfter(text, "`count` · Number · Optional", `\n${TIPS}${lines ? `\n${lines}` : ""}`);
+  const tip = "> Tip: Some tips may be deductible starting in 2025. / 自 2025 年起，部分小费可扣除。";
+  for (const role of ["standard", "senior"])
+    assert.doesNotThrow(() => parseDraft(withTips(role === "standard" ? STANDARD : SENIOR, `${tip}\n> [tax years from 2026] Tip (show if \`colour = red\`): Since 2025. / 2025 年起。`), { role }));
+  // Another question's tip.
+  failsAt(STANDARD.replace("> Tip: As on your card. / 与卡上一致。", "> Tip: As on your 2025 card. / 与卡上一致。"), "2025 card", /fixed year 2025/);
+  // inc_tips's own wording, and an alternative wording.
+  failsAt(withTips(STANDARD).replace("**Q1.10** Tips? / 小费？", "**Q1.10** Tips in 2025? / 小费？"), "Tips in 2025", /fixed year 2025/);
+  failsAt(withTips(STANDARD, "> [tax years from 2026] Wording: Tips since 2025? / 小费？"), "Tips since 2025", /fixed year 2025/);
+  // Another year in its tip, alone or beside 2025.
+  failsAt(withTips(STANDARD, "> Tip: Deductible since 2024. / 2024 年起可扣除。"), "since 2024", /fixed year 2024/);
+  failsAt(withTips(STANDARD, "> Tip: From 2025 to 2026. / 2025 年起。"), "From 2025 to 2026", /fixed year 2026/);
+  // Page text after inc_tips isn't its tip.
+  failsAt(withTips(STANDARD, "\n**Footer text:**\n> Tip: 2025. / 2025。"), "> Tip: 2025.", /fixed year 2025/);
+});
+
+test("every fixed-year exception is in use", { todo: "Task 4 writes the inc_tips 2025 tip" }, () => {
+  const catalogue = buildCatalogue(STANDARD_TEXT, SENIOR_TEXT);
+  for (const { id, year } of FIXED_YEAR_EXCEPTIONS) {
+    const tips = findQuestion(catalogue, id)?.tips;
+    const texts = ["general", "senior"].flatMap((v) => (tips?.[v] ?? []).flatMap((tip) => [tip.en, tip.zh]));
+    assert.ok(texts.some((text) => text.includes(year)), `${id} has a tip naming ${year}`);
+  }
+});
+
+test("LOADER_VERSION is 4", () => {
+  assert.equal(LOADER_VERSION, 4);
+  assert.deepEqual(FIXED_YEAR_EXCEPTIONS, [
+    { id: "inc_tips", year: "2025", why: "the year the tips deduction started, not the return's year (#42)" },
+  ]);
 });
