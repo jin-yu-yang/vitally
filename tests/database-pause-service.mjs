@@ -438,11 +438,11 @@ test("pause service: pause, resume, state and break-glass", async (t) => {
 // stay open while paused (D5). Every table authenticated can read, except
 // workspaces and memberships, must carry the restrictive paused_gate policy.
 
-const UNGATED_RPCS = new Set(["vitally_service_state", "vitally_pause_service", "vitally_resume_service"]);
+const UNGATED_RPCS = new Set(["vitally_pause_service", "vitally_resume_service"]); // MUTATION
 // Functions PostgREST can't call by named null arguments, with the reason.
 // None today; a function listed here is still reported by name.
 const UNCALLABLE_RPCS = new Map();
-const UNGATED_TABLES = ["memberships", "workspaces"];
+const UNGATED_TABLES = ["memberships"]; // MUTATION
 
 // The input parameter names of a pg_proc row: all names when proargmodes is
 // null, otherwise those of IN, INOUT and VARIADIC parameters.
@@ -454,7 +454,7 @@ const inputNames = ({ nargs, argnames, argmodes }) =>
 test("pause service: completeness", async (t) => {
   const f = await createDatabaseFixture();
   try {
-    await t.test("every callable function is gated", async () => {
+    await t.test("every callable function is gated", async (t) => {
       const { rows } = await f.sql(
         `select p.proname as name, pg_get_function_identity_arguments(p.oid) as args, p.pronargs as nargs,
             coalesce(p.proargnames,'{}')::text[] as argnames, coalesce(p.proargmodes::text[],'{}') as argmodes
@@ -491,10 +491,11 @@ test("pause service: completeness", async (t) => {
       } finally {
         await rpcOk(resumeBy(f.siteCoordinator));
       }
+      t.diagnostic(`${rows.length} executable functions called, ${UNGATED_RPCS.size} allowed to stay open`);
       assert.deepEqual(offenders, [], `not refused with PAUSED while paused:\n${offenders.join("\n")}`);
     });
 
-    await t.test("every readable table has the pause policy", async () => {
+    await t.test("every readable table has the pause policy", async (t) => {
       const { rows } = await f.sql(
         `select c.relname as name, c.relrowsecurity as rls,
             exists(select 1 from pg_policies p where p.schemaname='public' and p.tablename=c.relname
@@ -508,6 +509,7 @@ test("pause service: completeness", async (t) => {
       const readable = rows.map((row) => row.name);
       for (const name of UNGATED_TABLES) assert.ok(readable.includes(name), `${name} is readable`);
       assert.ok(rows.length > 30, `only ${rows.length} readable tables found`);
+      t.diagnostic(`${rows.length} readable tables, ${UNGATED_TABLES.length} allowed to stay open`);
       const offenders = rows
         .filter((row) => !UNGATED_TABLES.includes(row.name) && !(row.gated && row.rls))
         .map((row) => `${row.name}: ${row.rls ? "no restrictive paused_gate SELECT policy" : "row-level security is off"}`);
