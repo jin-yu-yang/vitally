@@ -14132,6 +14132,64 @@ test("signing out while a pause read is out leaves the signed-out window as it i
   controller.stop();
 });
 
+test("sign out while a paused wake's read is out", async () => {
+  const { store, controller, events, reloads } = pausedWindow();
+  store.serviceState = { ...PAUSED_STATE };
+  await controller.start();
+  assert.ok(controller.getState().paused);
+  let release;
+  store.getServiceState = () => new Promise((resolve) => (release = resolve));
+  const wake = events.emit("focus");
+  await controller.signOut();
+  release({ ...PAUSED_STATE });
+  await wake;
+  assert.equal(controller.getState().paused, null, "the sign-in form stays");
+  assert.deepEqual(reloads, []);
+  controller.stop();
+});
+
+test("sign out while an open window's wake read is out", async () => {
+  const { store, controller, events } = pausedWindow();
+  await controller.start();
+  let release;
+  store.getServiceState = () => new Promise((resolve) => (release = resolve));
+  const wake = events.emit("focus");
+  await controller.signOut();
+  release({ ...PAUSED_STATE });
+  await wake;
+  assert.equal(controller.getState().paused, null);
+  controller.stop();
+});
+
+test("sign out while load's service-state read is out", async () => {
+  const { store, controller } = pausedWindow();
+  let release;
+  store.getServiceState = () => new Promise((resolve) => (release = resolve));
+  const started = controller.start();
+  await tick();
+  await controller.signOut();
+  release({ ...PAUSED_STATE });
+  await started;
+  assert.equal(controller.getState().paused, null);
+  assert.equal(store.subscriptions, 0, "no channel for the signed-out window");
+  assert.ok(!store.calls.includes("getPrincipal"));
+  controller.stop();
+});
+
+test("a sign-out in another tab reaches a paused window", async () => {
+  let onAuth = null;
+  const auth = { ...idleAuth(), subscribe: (handler) => ((onAuth = handler), () => {}) };
+  const { store, controller } = pausedWindow({ auth });
+  store.serviceState = { ...PAUSED_STATE };
+  await controller.start();
+  assert.ok(controller.getState().paused);
+  assert.equal(store.subscriptions, 1);
+  onAuth({ event: "SIGNED_OUT" });
+  assert.equal(controller.getState().paused, null);
+  assert.equal(store.released, 1, "the channel is released");
+  controller.stop();
+});
+
 test("wake while paused re-checks, and reloads once resumed", async () => {
   const { store, controller, events, reloads } = pausedWindow();
   store.serviceState = { ...PAUSED_STATE };

@@ -901,6 +901,9 @@ export function createController({
 
   // The service state, or null when it could not be read: the caller goes
   // on as before, and a gated read then answers PAUSED if it is.
+  // How many times this window has signed out (forgetUser): an answer read
+  // before a sign-out is dropped, whatever the window's principal was.
+  let signOuts = 0;
   async function readServiceState() {
     try {
       return await store.getServiceState();
@@ -937,9 +940,10 @@ export function createController({
   function notePause() {
     pauseCheck ??= (async () => {
       const asked = state.principal;
+      const generation = signOuts;
       const answer = await readServiceState();
       // Signed out, or another user signed in, while the read was out.
-      if (state.principal !== asked) return;
+      if (signOuts !== generation || state.principal !== asked) return;
       if (answer?.paused === true) enterPaused(answer);
       else if (answer) reload();
       else enterPaused({ access: state.principal?.access });
@@ -1188,7 +1192,10 @@ export function createController({
   async function runRefresh({ wake = false } = {}) {
     // A paused window re-reads the service state and nothing else.
     if (state.paused) {
-      applyServiceState(await readServiceState());
+      const generation = signOuts;
+      const answer = await readServiceState();
+      // Signed out while the read was out.
+      if (signOuts === generation) applyServiceState(answer);
       return;
     }
     // Without a principal there is nothing to re-read, but there may still be
@@ -1203,9 +1210,11 @@ export function createController({
     // A wake reads the service state before anything else (design D6): a
     // window with no channel learns of a pause here.
     if (wake) {
-      if (applyServiceState(await readServiceState())) return;
+      const generation = signOuts;
+      const answer = await readServiceState();
       // Signed out while the read was out.
-      if (!state.principal) return;
+      if (signOuts !== generation || !state.principal) return;
+      if (applyServiceState(answer)) return;
     }
     // Not cleared: the focus, `online` and retry re-read the clearance only.
     if (awaitingClearance(state)) {
@@ -3293,7 +3302,10 @@ export function createController({
     // workspace refuses the principal's reads, and an empty list must never
     // stand in for the paused screen. The channel opens so the resume
     // arrives; nothing is read and no place is saved.
+    const generation = signOuts;
     const service = await readServiceState();
+    // Signed out while the read was out: this load is not the window's now.
+    if (signOuts !== generation) return;
     if (service?.paused === true) {
       state.principal = null;
       state.paused = pausedFrom(service);
@@ -3573,7 +3585,8 @@ export function createController({
     listen();
     releaseAuth = auth.subscribe?.(({ event }) => {
       // Another window signing out must not leave this one holding records.
-      if (event === "SIGNED_OUT" && state.principal) forgetUser();
+      // A paused window holds no principal, but still its paused screen and channel.
+      if (event === "SIGNED_OUT" && (state.principal || state.paused)) forgetUser();
     });
     await load();
   }
@@ -3694,6 +3707,7 @@ export function createController({
 
   // Signing out drops every record this window holds, not just the session.
   function forgetUser() {
+    signOuts += 1;
     dropLocalRetry();
     // The next user's first Check again asks afresh.
     clearanceCheck = null;
