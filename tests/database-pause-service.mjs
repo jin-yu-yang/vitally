@@ -405,8 +405,11 @@ test("pause service: pause, resume, state and break-glass", async (t) => {
       );
       assert.equal(allowed, false);
       assert.notEqual(await pausedAtOf(f), null);
-      // The documented statement, verbatim (design D11).
-      await f.sql("select vitally_private.break_glass_resume(id) from public.workspaces where paused_at is not null;");
+      // The documented statement (design D11), scoped to this fixture's
+      // workspace: CI runs database files in parallel.
+      await f.sql("select vitally_private.break_glass_resume(id) from public.workspaces where paused_at is not null and id=$1;", [
+        f.workspaceId,
+      ]);
       assert.equal(await pausedAtOf(f), null);
       assert.equal((await openPauses(f)).length, 0);
       const last = (await pausesOf(f)).at(-1);
