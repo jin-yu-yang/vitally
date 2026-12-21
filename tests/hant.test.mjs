@@ -12,6 +12,24 @@ test("the map holds exactly the current Simplified source strings", () => {
   assert.deepEqual(Object.keys(MAP), wanted, "run npm run build:hant");
 });
 
+test("the collector includes each tax year's page text, joined as the browser shows it (add-13614c-rev-10-2026)", async () => {
+  const { catalogueFor } = await import("../src/intake-catalogue.mjs");
+  const wanted = new Set(collectSimplified());
+  let ranged = 0;
+  for (const year of [2025, 2026])
+    for (const step of catalogueFor(year).steps)
+      for (const section of step.sections)
+        for (const key of ["intro", "introUnmarried", "footer"])
+          for (const variant of ["general", "senior"]) {
+            const zh = section[key]?.[variant]?.zh;
+            if (!zh) continue;
+            const source = typeof zh === "string" ? zh : zh.template;
+            if (/10 月 30 日/.test(source)) ranged += 1;
+            assert.ok(wanted.has(source), `${year} Section ${section.n} ${key} ${variant}`);
+          }
+  assert.equal(ranged, 2, "the Form 15080 page text of tax year 2026, both variants");
+});
+
 test("the committed map is what the build makes now", async () => {
   const converter = OpenCC.Converter({ from: "cn", to: "tw" });
   const fresh = renderMap(convertAll(collectSimplified(), converter, OVERRIDES));

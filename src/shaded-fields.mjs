@@ -1,13 +1,17 @@
 // The shaded section of Form 13614-C ("To be completed by certified volunteer"):
-// the 106 fields, their stable keys, their names in the three forms, and the
-// rules each value follows (shaded-section spec).
+// for each tax year's form, its fields, their stable keys, their names in the
+// three forms, and the rules each value follows (shaded-section spec). Tax
+// year 2025 (Rev. 10-2025) has 106 fields; 2026 (Rev. 10-2026) has 103
+// (design D6). A key never changes meaning between years: a field whose
+// meaning changed gets a new key.
 //
 // Pure: no DOM, no PDF library. The table is explicit; the database repeats the
-// keys, and the draft fill, the editing copy, the upload and the editor all
-// build on it. The browser applies the rules before sending and names the
-// field it refuses; the database stays the authority.
+// keys (vitally_private.shaded_keys), and the draft fill, the editing copy, the
+// upload and the editor all build on it. The browser applies the rules before
+// sending and names the field it refuses; the database stays the authority.
 
 import { visibleAnswers } from "./intake-catalogue.mjs";
+import { caseTaxYear, defaultTaxYear } from "./tax-year.mjs";
 
 export const COUNT_MAX = 99;
 export const AMOUNT = /^(0|[1-9][0-9]{0,5})(\.[0-9]{1,2})?$/;
@@ -17,22 +21,22 @@ export const NOTE_MAX = 500;
 export const YEAR_MIN = 2000;
 
 const PREFIX = "form1[0].";
-const ENERGY_KEY = "infoEnergyImprovement";
-const ENERGY_EN = "page3.informationToReport.efficientHomeImprovement.efficientHomeImprovement";
-const ENERGY_ZH = "page3.informationToReport.efficientHomeImprovement";
+const FORMS = ["en", "zh-s", "zh-t"];
 
-// "page1.namesOf.Row1.ownSupport" -> "form1[0].page1[0].namesOf[0].Row1[0].ownSupport[0]"
-const full = (path) => PREFIX + path.split(".").map((part) => `${part}[0]`).join(".");
+// "page1.namesOf.Row1.ownSupport" -> "form1[0].page1[0].namesOf[0].Row1[0].ownSupport[0]";
+// a part that names its own index ("formW2s[1]") keeps it.
+const full = (path) => PREFIX + path.split(".").map((part) => (part.includes("[") ? part : `${part}[0]`)).join(".");
 
 const HOUSEHOLD_COLUMNS = [
   ["QualifyingChild", "qualifyingChildDependent", "Qualifying child or dependent"],
   ["OwnSupport", "ownSupport", "Provided over 50% of own support"],
-  ["LowIncome", "lessThanIncome", "Income under $5,200"],
+  ["LowIncome", "lessThanIncome", "Income under {low}"],
   ["SupportProvided", "supportForPerson", "Taxpayer provided over 50% of support"],
   ["CostOfHome", "costMaintainingHome", "Taxpayer paid over half of home costs"],
 ];
 
-// [block, key, path under page2/page3 (or the full page path), kind, label]
+// [block, key, path under page2/page3 (or the full page path), kind, label,
+// optional { form: path } where a form names it otherwise]: Rev. 10-2025.
 const INCOME = "page2.incomeIncluded.";
 const DEDUCTION = "page3.stndardItemizedDeductions.";
 const EXPENSE = "page3.expensesToReport.";
@@ -108,7 +112,8 @@ const ROWS = [
   ["info", "infoHsaContributions", INFO + "hsaContributions", "box", "HSA contributions"],
   ["info", "infoHsaDistributions", INFO + "hsaDistributions", "box", "HSA distributions"],
   ["info", "info1095A", INFO + "form1095A", "box", "1095-A"],
-  ["info", ENERGY_KEY, ENERGY_EN, "box", "Energy efficient home improvement credit"],
+  ["info", "infoEnergyImprovement", INFO + "efficientHomeImprovement.efficientHomeImprovement", "box", "Energy efficient home improvement credit",
+    { "zh-s": INFO + "efficientHomeImprovement", "zh-t": INFO + "efficientHomeImprovement" }],
   ["info", "infoVehicleCredit", INFO + "vinNumber.numberVIN", "box", "Vehicle credit"],
   ["info", "infoVin", INFO + "vinNumber.vinNumber", "vin", "VIN"],
   ["info", "info1099C", INFO + "form1099C", "box", "1099-C"],
@@ -126,23 +131,64 @@ const ROWS = [
   ["info", "infoNotes", "page3.informationReportComment.informationReportComment", "note", "Information to report notes"],
 ];
 
-const household = [];
-for (let n = 1; n <= 4; n++) {
-  for (const [suffix, name, column] of HOUSEHOLD_COLUMNS) {
-    household.push(["household", `household${n}${suffix}`, `page1.namesOf.Row${n}.${name}`, "cell", `Row ${n}: ${column}`]);
-  }
-}
+// Rev. 10-2026, by the printed label beside each widget (never the tooltip):
+// 1099-MISC and its count, Other income reported elsewhere, the energy credit,
+// the vehicle credit and the VIN are gone; Qualified overtime, its count and
+// 1098-VLI are new, and Other income now reads "(e.g. 1099-MISC)". The
+// Chinese forms number the W-2 and overtime rows' twins: zh-s formW2s[1] is
+// overtime, formW2sNumber[1] the W-2 count and [0] the overtime count; zh-t
+// formW2s[1] / formW2sNumber[1] are overtime. 1098-VLI sits in the old VIN
+// subform: numberVIN on EN and zh-t, vinNumber on zh-s.
+const RETIRED_2026 = new Set(["income1099Misc", "income1099MiscCount", "incomeReportedElsewhere", "infoEnergyImprovement", "infoVehicleCredit", "infoVin"]);
+const ADDED_2026 = {
+  incomeW2sCount: [["income", "incomeQualifiedOvertime", INCOME + "qualifiedOT", "box", "Qualified overtime",
+    { "zh-s": INCOME + "formW2s[1]", "zh-t": INCOME + "formW2s[1]" }],
+  ["income", "incomeQualifiedOvertimeCount", INCOME + "qualifiedOTNumber", "count", "Qualified overtime #",
+    { "zh-s": INCOME + "formW2sNumber[0]", "zh-t": INCOME + "formW2sNumber[1]" }]],
+  infoVehicleCredit: [["info", "info1098Vli", INFO + "vinNumber.numberVIN", "box", "1098-VLI", { "zh-s": INFO + "vinNumber.vinNumber" }]],
+};
+const CHANGED_2026 = {
+  incomeW2sCount: (row) => [...row.slice(0, 5), { "zh-s": INCOME + "formW2sNumber[1]" }],
+  incomeOther: (row) => [...row.slice(0, 4), "Other income (e.g. 1099-MISC)"],
+};
+const ROWS_2026 = ROWS.flatMap((row) => {
+  const key = row[1];
+  const kept = RETIRED_2026.has(key) ? [] : [CHANGED_2026[key] ? CHANGED_2026[key](row) : row];
+  return [...kept, ...(ADDED_2026[key] ?? [])];
+});
 
-export const SHADED_FIELDS = Object.freeze(
-  [...household, ...ROWS].map(([block, key, path, kind, label]) => Object.freeze({
+const householdRowsOf = (low) => {
+  const rows = [];
+  for (let n = 1; n <= 4; n++) {
+    for (const [suffix, name, column] of HOUSEHOLD_COLUMNS) {
+      rows.push(["household", `household${n}${suffix}`, `page1.namesOf.Row${n}.${name}`, "cell", `Row ${n}: ${column.replace("{low}", low)}`]);
+    }
+  }
+  return rows;
+};
+
+const tableOf = (rows) => Object.freeze(
+  rows.map(([block, key, path, kind, label, names = {}]) => Object.freeze({
     key,
-    en: full(path),
-    zh: full(key === ENERGY_KEY ? ENERGY_ZH : path),
     kind,
     label,
     block,
+    ...Object.fromEntries(FORMS.map((form) => [form, full(names[form] ?? path)])),
   })),
 );
+
+const TABLES = Object.freeze({
+  2025: tableOf([...householdRowsOf("$5,200"), ...ROWS]),
+  2026: tableOf([...householdRowsOf("$5,300"), ...ROWS_2026]),
+});
+
+// The shaded fields of a tax year's form, as the database's shaded_keys: 2025's
+// before 2026 or with no year, 2026's from 2026 on.
+const tableYear = (taxYear) => (taxYear != null && Number(taxYear) >= 2026 ? 2026 : 2025);
+export const shadedFieldsFor = (taxYear) => TABLES[tableYear(taxYear)];
+
+// Tax year 2025's table (Rev. 10-2025), as the database tests know it.
+export const SHADED_FIELDS = TABLES[2025];
 
 export const SHADED_PAIRS = Object.freeze([
   ["itemizedLastYearYes", "itemizedLastYearNo"],
@@ -151,29 +197,41 @@ export const SHADED_PAIRS = Object.freeze([
   ["alimonyAdjustmentYes", "alimonyAdjustmentNo"],
 ].map((p) => Object.freeze(p)));
 
-const BY_KEY = new Map(SHADED_FIELDS.map((f) => [f.key, f]));
+const BY_YEAR = Object.freeze(Object.fromEntries(
+  Object.entries(TABLES).map(([year, table]) => [year, new Map(table.map((f) => [f.key, f]))]),
+));
+const byKey = (taxYear) => BY_YEAR[tableYear(taxYear)];
+// Any year's field for a key, newest first: for words about a stored key of
+// another year (its label, how a cell prints).
+const anyYear = (key) => byKey(2026).get(key) ?? byKey(2025).get(key);
 
-const FORMS = ["en", "zh-s", "zh-t"];
 const nameOf = (field, form) => {
   if (!FORMS.includes(form)) throw new Error(`Unknown form: ${form}`);
-  return form === "en" ? field.en : field.zh;
+  return field[form];
 };
 
-export function shadedName(key, form = "en") {
-  const field = BY_KEY.get(key);
+export function shadedName(key, form = "en", taxYear) {
+  const field = byKey(taxYear).get(key);
   if (!field) throw new Error(`Unknown shaded field: ${key}`);
   return nameOf(field, form);
 }
 
-export const shadedNames = (form = "en") => SHADED_FIELDS.map((f) => nameOf(f, form));
+export const shadedNames = (form = "en", taxYear) => shadedFieldsFor(taxYear).map((f) => nameOf(f, form));
 
-export const shadedLabel = (key) => BY_KEY.get(key)?.label ?? key;
+// Every year's shaded names for a form, each with its kind ("box" or another):
+// what a filled copy is read for, so a copy of another year is seen and
+// refused (readShaded). A name keeps one kind across the English forms.
+export const allShadedNames = (form = "en") =>
+  [...new Map(Object.values(TABLES).flatMap((table) => table.map((f) => [nameOf(f, form), f.kind]))).entries()];
+
+// The key's label in the tax year's form; a key of another year keeps its own.
+export const shadedLabel = (key, taxYear) => (byKey(taxYear).get(key) ?? anyYear(key))?.label ?? key;
 
 const CELL_WORDS = Object.freeze({ y: "yes", yes: "yes", n: "no", no: "no", na: "na", "n/a": "na" });
 const CELL_PRINT = Object.freeze({ yes: "Yes", no: "No", na: "N/A" });
 
 export function shadedPrint(key, value) {
-  const field = BY_KEY.get(key);
+  const field = anyYear(key);
   if (field?.kind === "cell" && Object.hasOwn(CELL_PRINT, value)) return CELL_PRINT[value];
   return String(value);
 }
@@ -242,7 +300,8 @@ export function visibleShaded(values, answers, { version = 2 } = {}) {
   );
 }
 
-// What readShaded needs from the case: its household size (rows past it
+// What readShaded needs from the case: its tax year (the form's fields, as
+// the editing copy is built: screenTaxYear), its household size (rows past it
 // take no cell) and its season (the year rule), else the workspace's.
 export function shadedCaseRules(record, workspace) {
   const season = Number.isInteger(record?.season)
@@ -252,6 +311,7 @@ export function shadedCaseRules(record, workspace) {
       : undefined;
   return {
     form: "en",
+    taxYear: caseTaxYear(record, workspace) ?? defaultTaxYear,
     householdSize: householdRows(record?.answers, { version: record?.intakeVersion ?? 2 }),
     season,
   };
@@ -298,13 +358,22 @@ function valid(field, value, season) {
   }
 }
 
-export function checkShaded(values, { householdSize, season } = {}) {
+// The year a sentence names: the case's, else the table's.
+const yearWord = (taxYear) => (Number.isInteger(taxYear) ? taxYear : tableYear(taxYear));
+const notOnForm = (field, taxYear) => `${field.label} is not on the tax year ${yearWord(taxYear)} form.`;
+
+export function checkShaded(values, { taxYear, householdSize, season } = {}) {
+  const fields = byKey(taxYear);
   const errors = [];
   const source = values ?? {};
   for (const key of Object.keys(source)) {
-    const field = BY_KEY.get(key);
+    const field = fields.get(key);
     if (!field) {
-      errors.push({ key, label: key, message: `${key} is not a field of the shaded section.` });
+      // A key of another year's form is named by its label; any other by itself.
+      const other = anyYear(key);
+      errors.push(other
+        ? { key, label: other.label, message: notOnForm(other, taxYear) }
+        : { key, label: key, message: `${key} is not a field of the shaded section.` });
       continue;
     }
     if (!valid(field, source[key], season)) {
@@ -318,25 +387,39 @@ export function checkShaded(values, { householdSize, season } = {}) {
   }
   for (const [yes, no] of SHADED_PAIRS) {
     if (source[yes] === true && source[no] === true) {
-      const label = BY_KEY.get(yes).label.replace(/: Yes$/, "");
+      const label = fields.get(yes).label.replace(/: Yes$/, "");
       errors.push({ key: yes, label, message: `${label}: Yes and No cannot both be ticked.` });
     }
   }
   return errors;
 }
 
-export function readShaded(raw, { form = "en", householdSize, season } = {}) {
-  const byName = new Map(SHADED_FIELDS.map((f) => [nameOf(f, form), f]));
+// `raw` is { pdfFieldName: value } from a copy or the editor. A copy of another
+// tax year's form (one of its own shaded fields is there, filled or not) is
+// refused as a whole, by its first such field: its boxes would otherwise be
+// read under this year's keys, or dropped (Review Focus 4).
+export function readShaded(raw, { form = "en", taxYear, householdSize, season } = {}) {
+  const table = shadedFieldsFor(taxYear);
+  const byName = new Map(table.map((f) => [nameOf(f, form), f]));
+  const source = raw ?? {};
+  for (const other of Object.values(TABLES)) {
+    if (other === table) continue;
+    const foreign = other.find((f) => Object.hasOwn(source, nameOf(f, form)) && !byName.has(nameOf(f, form)));
+    if (foreign) {
+      const message = `${notOnForm(foreign, taxYear)} This copy is for another tax year: download the copy from this case and fill that one.`;
+      return { values: {}, errors: [{ key: foreign.key, label: foreign.label, message }] };
+    }
+  }
   const values = {};
   const errors = [];
-  for (const [name, rawValue] of Object.entries(raw ?? {})) {
+  for (const [name, rawValue] of Object.entries(source)) {
     const field = byName.get(name);
     if (!field) continue;
     const result = normalise(field, rawValue);
     if (result.bad) errors.push({ key: field.key, label: field.label, message: rule(field, season) });
     else if (result.value !== undefined) values[field.key] = result.value;
   }
-  errors.push(...checkShaded(values, { householdSize, season }));
+  errors.push(...checkShaded(values, { taxYear, householdSize, season }));
   return { values, errors };
 }
 
@@ -356,9 +439,9 @@ export function uploadRefusal({ values, preview } = {}) {
   return NO_VALUES_MESSAGE + (preview ? PREVIEW_SAVED_NOTE : "");
 }
 
-// The values as the review lists them, in the table's order.
-export function reviewRows(values) {
-  return SHADED_FIELDS.filter((f) => Object.hasOwn(values ?? {}, f.key)).map((f) => ({
+// The values as the review lists them, in the tax year's table order.
+export function reviewRows(values, taxYear) {
+  return shadedFieldsFor(taxYear).filter((f) => Object.hasOwn(values ?? {}, f.key)).map((f) => ({
     key: f.key,
     label: f.label,
     value: f.kind === "box" ? "ticked" : shadedPrint(f.key, values[f.key]),

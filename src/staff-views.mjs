@@ -16,6 +16,7 @@ import {
   findSubstep,
   substepTitleOf,
   withTaxYear,
+  offeredAnswers,
 } from "./intake-catalogue.mjs";
 import { defaultTaxYear } from "./tax-year.mjs";
 import { canLabelCase, canManageLabels, labelNameTaken, LABEL_COLORS } from "./case-labels.mjs";
@@ -56,7 +57,7 @@ import {
   CLOSING_REASON_NAMES,
 } from "./domain.mjs";
 import { CONTACT_OUTCOMES } from "./case-actions.mjs";
-import { shadedLabel, reviewRows, PREVIEW_WARNING, visibleShaded } from "./shaded-fields.mjs";
+import { shadedFieldsFor, shadedLabel, reviewRows, PREVIEW_WARNING, visibleShaded } from "./shaded-fields.mjs";
 import { SHADED_EDITOR, SHADED_UPLOAD } from "./contracts.mjs";
 import {
   CONFIRMED_BY,
@@ -1105,7 +1106,8 @@ function answerRows(question, value, options) {
  * editable. "Not sure" is flagged with the words and an icon, and counted.
  */
 export function answersPanelV2(record, { showContact = false } = {}) {
-  const answers = serverAnswersV2(record);
+  // A choice the tax year doesn't offer reads as unanswered (offeredAnswers).
+  const answers = offeredAnswers(serverAnswersV2(record));
   const variant = variantOf(answers);
   const options = { variant, lang: "en", answers };
   const substeps = substepsFor(2).filter((substep) => substep.kind === "questions");
@@ -1269,7 +1271,10 @@ export function shadedPanel(record, rights, ui = {}) {
       )}</div></div></div>`
     : "";
   const row = (record?.preparerShadedFields ?? [])[0] ?? null;
-  const filled = Object.keys(visibleShaded(row?.fields ?? {}, record?.answers ?? {}, { version: record?.intakeVersion ?? 2 })).length;
+  // The case's tax year's fields only: a stored key of another year stays stored, uncounted.
+  const taxYear = ui?.taxYear;
+  const yearKeys = new Set(shadedFieldsFor(taxYear).map((field) => field.key));
+  const filled = Object.keys(visibleShaded(row?.fields ?? {}, record?.answers ?? {}, { version: record?.intakeVersion ?? 2 })).filter((key) => yearKeys.has(key)).length;
   const summary = row ? `${filled} ${filled === 1 ? "field" : "fields"} filled` : "Nothing saved yet";
   const notice = error
     ? `<div class="notice error" role="alert" id="shaded-upload-error">${icon("help")}<div><h3>${
@@ -1286,7 +1291,7 @@ export function shadedPanel(record, rights, ui = {}) {
   const busy = ui?.busy ? "disabled" : "";
   const held = ui?.shadedReview;
   const reviewing = decision.allowed && held != null && held.caseId === record?.id;
-  const rows = reviewing ? reviewRows(held.values) : [];
+  const rows = reviewing ? reviewRows(held.values, taxYear) : [];
   const reviewBox = reviewing
     ? `<div class="shaded-review" role="region" aria-labelledby="shaded-review-title"><h3 id="shaded-review-title" tabindex="-1">Check what was read from this copy</h3><p>${rows.length} filled ${
         rows.length === 1 ? "field" : "fields"
@@ -2295,7 +2300,7 @@ function assignWords(detail) {
   return `assigned ${detail.personName ?? UNKNOWN_PERSON} as ${detail.slot}${previous}`;
 }
 
-export function historySentence(entry) {
+export function historySentence(entry, taxYear) {
   const code = String(entry?.action ?? "");
   // `??` and `||` cannot be mixed without parentheses.
   const seasonEnd = code === "CLOSE_CASE" && entry?.detail?.seasonEnd === true;
@@ -2319,7 +2324,7 @@ export function historySentence(entry) {
   // A shaded save names the fields it changed, by label, never their values.
   const changed =
     code === "SAVE_PREPARER_FIELDS" && Array.isArray(entry?.detail?.changed)
-      ? ` · ${entry.detail.changed.length ? entry.detail.changed.map(shadedLabel).join(", ") : "no fields changed"}`
+      ? ` · ${entry.detail.changed.length ? entry.detail.changed.map((key) => shadedLabel(key, taxYear)).join(", ") : "no fields changed"}`
       : "";
   const sentence = `${entry?.actorName ? `${entry.actorName} ${words}` : words}${changed}`;
   // A close or a hold carries staff context: the reason's name and the note, as typed.
@@ -2340,7 +2345,8 @@ export function historySentence(entry) {
   return `${sentence.charAt(0).toUpperCase()}${sentence.slice(1)}.${assigned}${reason}${note}`;
 }
 
-export function historyPanel(record, staffShaped) {
+// `taxYear` is the case's: it words the shaded fields a save changed.
+export function historyPanel(record, staffShaped, taxYear) {
   const internal = [...(record.internalHistory ?? [])].reverse();
   const client = [...(record.history ?? [])].reverse();
   return `<section class="panel history-panel" aria-labelledby="history-title"><div class="section-head"><h2 id="history-title">History</h2></div>${when(
@@ -2350,7 +2356,7 @@ export function historyPanel(record, staffShaped) {
         ? `<div class="timeline" data-role="internal-history">${internal
             .map(
               (entry) =>
-                `<div class="timeline-item"><span class="timeline-dot"></span><div><p>${esc(historySentence(entry))}</p><small>${esc(formatTime(entry?.createdAt))}</small></div></div>`,
+                `<div class="timeline-item"><span class="timeline-dot"></span><div><p>${esc(historySentence(entry, taxYear))}</p><small>${esc(formatTime(entry?.createdAt))}</small></div></div>`,
             )
             .join("")}</div>`
         : emptyLine("Nothing has been recorded on this case yet.")
@@ -2407,7 +2413,7 @@ export function renderStaffCase(caseRecord, person, ui = {}) {
     ],
     ["followup", "Follow-up", staffShaped ? followupPanel(record) : elsewhere],
     ["contacts", "Contacts", staffShaped ? contactsPanel(record, person, view) : elsewhere],
-    ["history", "History", historyPanel(record, staffShaped)],
+    ["history", "History", historyPanel(record, staffShaped, view.taxYear)],
   ];
   return [
     problemNotice(view),

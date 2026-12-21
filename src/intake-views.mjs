@@ -41,6 +41,7 @@ import {
   isAnswered,
   spouseShown,
   visibleAnswers,
+  offeredAnswers,
 } from "./intake-catalogue.mjs";
 import { cardsFor } from "./document-cards.mjs";
 import { uploadControls } from "./document-upload.mjs";
@@ -542,8 +543,10 @@ function summarySection(stepId, title, inner, { panels = [], lang = "en", extraC
 // Every visible answer, grouped by step and sub-step, through formatAnswer.
 // With `change`, each sub-step is listed with its Change link even when
 // nothing in it is answered yet; without, only what has answers. `off` is
-// `offWhileBusy` for the Change links.
-function answerSteps(answers, variant, { change, off = "", lang = "en", panels = [] }) {
+// `offWhileBusy` for the Change links. A choice the tax year doesn't offer
+// counts as unanswered (offeredAnswers), so its raw value never prints.
+function answerSteps(stored, variant, { change, off = "", lang = "en", panels = [] }) {
+  const answers = offeredAnswers(stored);
   const visible = new Set(visibleSubsteps(answers, []));
   const options = { variant, lang, answers };
   const [stepClass, subClass] = change ? ["summary-step", "summary-sub"] : ["answer-step", "answer-sub"];

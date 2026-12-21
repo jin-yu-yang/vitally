@@ -13,10 +13,10 @@ test("caseTaxYear is the case's season minus one, else the workspace's", () => {
 });
 
 test("screenTaxYear falls back to the default tax year", () => {
-  assert.deepEqual([...FORM_TAX_YEARS], [2025]);
-  assert.equal(defaultTaxYear, 2025);
-  assert.equal(screenTaxYear({}), 2025);
-  assert.equal(screenTaxYear(undefined), 2025);
+  assert.deepEqual([...FORM_TAX_YEARS], [2025, 2026]);
+  assert.equal(defaultTaxYear, 2026);
+  assert.equal(screenTaxYear({}), 2026);
+  assert.equal(screenTaxYear(undefined), 2026);
   assert.equal(screenTaxYear({ workspace: { currentSeason: 2027 } }), 2026);
   assert.equal(screenTaxYear({ savedCase: { season: 2026 }, workspace: { currentSeason: 2027 } }), 2025);
 });

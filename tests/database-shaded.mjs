@@ -2,7 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 import { createDatabaseFixture, applyArgs, rejected } from "./support/database-fixture.mjs";
-import { SHADED_FIELDS, householdRows } from "../src/shaded-fields.mjs";
+import { SHADED_FIELDS, householdRows, shadedFieldsFor } from "../src/shaded-fields.mjs";
 
 const MIGRATION = new URL("../supabase/migrations/039_preparer_shaded_fields.sql", import.meta.url);
 const ASTRAL = "\u{1F600}"; // one character, two UTF-16 units
@@ -451,6 +451,79 @@ test("an identical replay returns the receipt and saves once", async () => {
     assert.equal(first.error, null);
     assert.deepEqual(second.data, first.data);
     assert.equal(Number((await stored(f, caseId)).version), 1);
+  } finally {
+    await f.close();
+  }
+});
+
+// ---------------------------------------------------------------------------
+// Change add-13614c-rev-10-2026 (#42, design D6), migration 070: the shaded
+// keys follow the case's tax year. Rev. 10-2026 drops six keys and adds three.
+// The database must give exactly what the browser's shadedFieldsFor gives.
+
+const shadedKeys = async (f, taxYear) =>
+  (await f.sql("select vitally_private.shaded_keys($1::int) as keys", [taxYear])).rows[0].keys;
+
+test("shaded_keys gives each tax year's keys, and the table accepts both years' (#42)", async () => {
+  const f = await createDatabaseFixture();
+  try {
+    const keysOf = (year) => shadedFieldsFor(year).map((x) => x.key).sort();
+    assert.equal(keysOf(2025).length, 106);
+    assert.equal(keysOf(2026).length, 103);
+    // An earlier year has 2025's keys, a later one 2026's: shadedFieldsFor says so too.
+    for (const year of [2024, 2025, 2026, 2027]) assert.deepEqual((await shadedKeys(f, year)).sort(), keysOf(year), String(year));
+    // check_preparer_fields (the table's shape check) takes every key of either
+    // year with its own rule, so no stored row becomes invalid.
+    const kinds = Object.fromEntries([...shadedFieldsFor(2025), ...shadedFieldsFor(2026)].map((x) => [x.key, x.kind]));
+    const sample = { cell: "yes", box: true, count: 3, amount: "12.50", vin: "AB12", year: "2020", reason: "Fictional", note: "Fictional" };
+    const shape = async (fields) =>
+      (await f.sql("select vitally_private.check_preparer_fields($1::jsonb) as ok", [JSON.stringify(fields)])).rows[0].ok;
+    for (const [key, kind] of Object.entries(kinds)) assert.equal(await shape({ [key]: sample[kind] }), true, key);
+    assert.equal(await shape({ incomeQualifiedOvertimeCount: 120 }), false);
+    assert.equal(await shape({ incomeQualifiedOvertimeCount: "3" }), false);
+    assert.equal(await shape({ incomeQualifiedOvertime: false }), false);
+    assert.equal(await shape({ info1098Vli: "AB12" }), false);
+  } finally {
+    await f.close();
+  }
+});
+
+test("a save takes only the keys of the case's tax year (#42)", async () => {
+  const f = await createDatabaseFixture();
+  try {
+    // Season 2026, tax year 2025: the 1099-MISC count, not the overtime count.
+    const older = await preparingCase(f);
+    await assert.rejects(() => save(f, older, { incomeQualifiedOvertimeCount: 3 }, 0), rejected("VALIDATION"));
+    await assert.rejects(() => save(f, older, { incomeW2s: true, info1098Vli: true }, 0), rejected("VALIDATION"));
+    assert.equal(await stored(f, older), undefined);
+    await save(f, older, { income1099MiscCount: 2 }, 0);
+    assert.deepEqual((await stored(f, older)).fields, { income1099MiscCount: 2 });
+    // This file's workspace moves to season 2027 (tax year 2026). Clearance is
+    // per season (045), so the staff are cleared again, as above.
+    await f.sql("update public.workspaces set current_season=2027 where id=$1", [f.workspaceId]);
+    for (const [role, { personId }] of Object.entries(f.roleAccounts)) {
+      const { capabilities } = (
+        await f.sql("select capabilities from public.people where workspace_id=$1 and id=$2", [f.workspaceId, personId])
+      ).rows[0];
+      // The site coordinator screens the case, which needs SC for the new season too.
+      await f.clearStaff(personId, capabilities, f.workspaceId, { siteCoordinator: role === "siteCoordinator" });
+    }
+    const caseId = await preparingCase(f);
+    assert.equal(
+      (await f.sql("select vitally_private.case_tax_year(c) as y from public.cases c where c.id=$1 and c.workspace_id=$2", [caseId, f.workspaceId]))
+        .rows[0].y,
+      2026,
+    );
+    for (const key of ["income1099MiscCount", "infoVin", "infoVehicleCredit"])
+      await assert.rejects(
+        () => save(f, caseId, { [key]: key === "infoVin" ? "AB12" : key.endsWith("Count") ? 2 : true }, 0),
+        rejected("VALIDATION"),
+        key,
+      );
+    assert.equal(await stored(f, caseId), undefined);
+    const fields = { incomeQualifiedOvertime: true, incomeQualifiedOvertimeCount: 3, info1098Vli: true };
+    await save(f, caseId, fields, 0);
+    assert.deepEqual((await stored(f, caseId)).fields, fields);
   } finally {
     await f.close();
   }

@@ -374,18 +374,19 @@ The shaded part of Form 13614-C ("To be completed by certified volunteer") is fi
 preparer, either on the form in the browser or in a PDF program. Four modules carry it; the
 database side is in [Database](database.md#the-shaded-section-of-the-13614-c).
 
-**[`src/shaded-fields.mjs`](../../src/shaded-fields.mjs)** is the explicit table of the 106 fields
-(`SHADED_FIELDS`): each has a stable `key`, its PDF field name in the English form (`en`) and in
-the two Chinese forms (`zh`, shared by 简体 and 繁體; the energy-improvement field is the one name
-that differs), a `kind` (`box`, `count`, `amount`, `cell`, `vin`, `year`, `reason`, `note`), a
+**[`src/shaded-fields.mjs`](../../src/shaded-fields.mjs)** is the explicit table of the fields of each
+tax year's form (`shadedFieldsFor(taxYear)`: 106 for 2025, 103 for 2026; `SHADED_FIELDS` is the 2025
+table): each has a stable `key`, its PDF field name in the English form (`en`) and in the two
+Chinese forms (`zh-s` and `zh-t`; for 2025 they are the same name, except the energy-improvement
+field), a `kind` (`box`, `count`, `amount`, `cell`, `vin`, `year`, `reason`, `note`), a
 `label` and a `block`. It is pure (no DOM, no PDF library) and has no wording in it.
 
-- `checkShaded(values, { householdSize, season })` applies the rules and returns
+- `checkShaded(values, { taxYear, householdSize, season })` applies the rules and returns
   `[{ key, label, message }]`: a count is 0–99, an amount has at most six digits and two decimals,
   a year is four digits from 2000 to before the season, a reason is at most 120 characters and a
   note at most 500, the Yes/No box pairs (`SHADED_PAIRS`) cannot both be ticked, and a household
   row past the visible count must be blank.
-- `readShaded(raw, { form, householdSize, season })` maps `{ pdfFieldName: value }` to
+- `readShaded(raw, { form, taxYear, householdSize, season })` maps `{ pdfFieldName: value }` to
   `{ values, errors }`: a blank is absent, a checkbox is `true`, a household cell is
   `yes`, `no` or `na`. The same table serves the draft fill, the editing copy, the upload and the
   editor. The database repeats the keys and the shape rules; the browser checks first and names
@@ -409,16 +410,97 @@ print the saved section (the 14446 has none and ignores it). `buildDraftPdf` in
 Additional Comments; what does not fit goes ahead of the comments under "Continued from page
 <n>, <block> notes:" and then onto continued pages like any comment.
 
-**The form for a tax year.** The forms are keyed by tax year: `FORM_FILES`, `FORM_SHA256` and
-`FIELD_MAPS` in [`src/draft-form.mjs`](../../src/draft-form.mjs) each have a `2025` entry, and
-`hasForm(taxYear)` says whether a year has one. For a year with no form, `draftFields` throws an
-error with `.code` `NO_FORM`, and `viewDraft` and the editing copy refuse with the client text
-`draft.no_form`. **To add a tax year (#42):** put the new form files under the new key in
-`FORM_FILES`, their hashes in `FORM_SHA256` and the field map in `FIELD_MAPS`; add the year to
-`FORM_TAX_YEARS` in [`src/tax-year.mjs`](../../src/tax-year.mjs); and add the files to the
-allowlist in `server.mjs`. Screen text that names the year (`frame.title`, `footer.note`,
-`print.return`, `signin.footnote`, `ref.tax_year`) takes `{taxYear}`, and `fill` in the client text
-accepts `{name±N}`.
+**The form for a tax year.** Everything that names a box of the 13614-C is keyed by tax year, and
+each year has three forms: English, 简体 (`zh-s`) and 繁體 (`zh-t`).
+
+| What | Where | Tax year 2025 (Rev. 10-2025) | Tax year 2026 (Rev. 10-2026) |
+|---|---|---|---|
+| Files | `FORM_FILES[year][form]` in [`src/draft-form.mjs`](../../src/draft-form.mjs) | `src/forms/f13614c-2025.pdf`, `f13614cn-2025.pdf`, `f13614ct-2025.pdf` | the same names with `-2026` |
+| Pins | `FORM_SHA256[year][form]` | checked by `tests/draft-form.test.mjs` against the committed files | the same |
+| Field map | `FIELD_MAPS[year].forms[form]` | marital and rental boxes, the two-states pair, the payment boxes, the GIG pair, `comments`, `commentLines`, `consent` | the same keys; the names differ per form |
+| Shaded keys | `shadedFieldsFor(year)` in [`src/shaded-fields.mjs`](../../src/shaded-fields.mjs) | 106 | 103 |
+| Intake text | `catalogueFor(year)` in [`src/intake-catalogue.mjs`](../../src/intake-catalogue.mjs) | `tests/fixtures/intake-catalogue-ty2025.json` is its exact text | its own ranges |
+
+`hasForm(taxYear)` says whether a year has a form; `FORM_TAX_YEARS` in
+[`src/tax-year.mjs`](../../src/tax-year.mjs) lists the same years. `draftFields(answers, { form,
+taxYear, … })` and `draftFieldNames(form, taxYear)` need the tax year (a year with no form throws
+`NO_FORM`; `viewDraft` and the editing copy refuse with `draft.no_form`). The map is per form
+because the 2026 简体 and 繁體 forms no longer share field names. Besides the boxes, a form's map has:
+
+- `commentsField`, the Additional Comments field, and `commentLines`, the baselines of that box's
+  ruled lines read from page 5. The draft writes one comment line on each rule, because the 2026
+  Chinese boxes' rules are unevenly spaced (a fixed pitch would drift off them). Without the list,
+  `draft-pdf.mjs` falls back to the 2025 rules.
+- `consentFields`, the four Form 15080 fields (they are on page 6 in 2025, and elsewhere in 2026:
+  `page1[1].` in English, `page7[0].` in 简体, `page6[0].` in 繁體). The page stays blank unless
+  `consentPage`.
+- A field's page comes from the PDF, never from its name: `fieldPage(pdfDoc, field)` in
+  [`src/draft-pdf.mjs`](../../src/draft-pdf.mjs) takes the widget's page reference, else the page whose
+  annotations hold it. Shaded notes take their page the same way.
+
+**Shaded keys by year.** `shadedFieldsFor(taxYear)` is the 2025 table before 2026 and the 2026 table
+from 2026 on. `SHADED_FIELDS` is the 2025 table (the database tests know it by that name). A key
+never changes meaning between years. 2026 retires `income1099Misc`, `income1099MiscCount`,
+`incomeReportedElsewhere`, `infoEnergyImprovement`, `infoVehicleCredit` and `infoVin`, and adds
+`incomeQualifiedOvertime`, `incomeQualifiedOvertimeCount` and `info1098Vli` (a new key, not a
+relabelled `infoVehicleCredit`, because a stored value must never change meaning). Every user of the
+table takes the case's tax year: the draft fill, the editing copy, `checkShaded`, `readShaded`, the
+editor, `reviewRows` and the case page's counts. `vitally_private.shaded_keys(p_tax_year)` repeats it in
+the database ([Database](database.md#the-shaded-section-of-the-13614-c)). An editing copy of another
+tax year is refused whole on upload, naming its first foreign field: for example "1099-MISC is not on
+the tax year 2026 form. This copy is for another tax year: download the copy from this case and fill
+that one."
+
+**Tax-year ranges in the intake questions.** A question, an option, a tip, a wording or a line of
+page text can be limited to tax years in `docs/intake-questions/` (the syntax is in each draft's
+Design Conventions: `**Tax years** from YYYY` on a question, `[tax years to YYYY]` right after
+`- ` or `> `). The builder (`tools/build-intake-catalogue.mjs`) turns a range into `{ from?, to? }`;
+`resolveCatalogue(raw, year)` resolves every year's copy (`catalogueFor(year)` keeps it), turning
+`{taxYear}` and offsets into numbers, and a ranged block of page text resolves with `tidyLines`
+([`src/page-text.mjs`](../../src/page-text.mjs)) to the same `{ en, zh }` its unranged form would
+give. A stored answer whose option the year doesn't offer counts as unanswered for that case and is
+never changed: `offeredAnswers(answers)` drops it, and `visibleAnswers` also drops questions the
+year doesn't ask. **Only top-level questions and their options can carry ranges**: the fields of
+a group are not handled by `offeredAnswers` or `visibleAnswers`. The database does the same
+(migration 070's `intake_offered` and the `taxYear` show-if clause). A loaded line never writes a fixed
+year; `FIXED_YEAR_EXCEPTIONS` in the builder lists the few that may (`inc_tips`, 2025: the year the
+tips deduction began). `makeSampleAnswers({ taxYear })` in
+[`src/sample-data.mjs`](../../src/sample-data.mjs) gives answers the year's catalogue accepts
+(without the argument, the default year's).
+
+**Adding the next 13614-C revision.** For example Rev. 10-2027 for tax year 2027 (YYYY stands for a
+four-digit year; the build refuses a real year in this text).
+
+1. **Download and pin.** Download the three forms (English, 简体, 繁體) from the IRS and commit them
+   as downloaded (the XFA is kept, like the others) as `src/forms/f13614c-YYYY.pdf`,
+   `f13614cn-YYYY.pdf` and `f13614ct-YYYY.pdf`. Add them to `FORM_FILES[YYYY]`, their SHA-256 to
+   `FORM_SHA256[YYYY]`, the year to `FORM_TAX_YEARS`, and the year to the allowlist pattern in
+   `server.mjs` (`f13614c[nt]?-(…|YYYY)`).
+2. **Map from the printed labels, not the tooltips.** For each form, find every box the draft fills
+   by the label printed beside its widget (a tooltip can be wrong, and several 2026 ones were).
+   Write `FIELD_MAPS[YYYY].forms[form]` with only what differs, and let tests pin the traps by widget
+   rectangle against the committed PDFs. Every name `draftFieldNames(form, YYYY)` gives must exist in
+   its PDF, with the right type: add the year to that test (`every 2026 name exists with its type` in
+   `tests/draft-form.test.mjs`).
+3. **Comment lines.** Re-read the ruled lines of the Additional Comments box (page 5) in each form
+   and write `commentLines`; do not assume the pitch of the year before.
+4. **Shaded keys.** Add the year's table to `TABLES` in `src/shaded-fields.mjs`. A key keeps its
+   meaning forever: if a box's meaning changed, add a new key and retire the old one, and never
+   relabel. Update `shadedFieldsFor`'s year switch, and `shaded_keys` and `check_preparer_fields` in
+   a new migration.
+5. **Intake text.** Put what changed in the year's catalogue as tax-year ranges in
+   `docs/intake-questions/`, in both drafts, with `{taxYear}` and not a fixed year (add to
+   `FIXED_YEAR_EXCEPTIONS` only for a year that is not the return's, in the tips of one question).
+   Close the last open range of the year before. Run `npm run build:intake`: it writes the
+   generated catalogue migration (`NNN_intake_catalogue_<hash8>.sql`) when the catalogue changed. Check
+   that `tests/fixtures/intake-catalogue-ty2025.json` still matches 2025, and add a fixture for any
+   year you must keep unchanged.
+6. **Migration.** If a SQL function changes (a new kind of range, `shaded_keys`), write a
+   hand-written migration numbered *before* the generated one, copying each replaced function from its
+   latest migration and marking the changed lines. Never edit an applied migration.
+7. **Client text and checks.** Screen text that names the year takes `{taxYear}`. After a 简体
+   change run `npm run build:hant`. Then `npm test`, the database and browser suites that cover it,
+   and the story for the new year (`npm run test:browser:ty2026` is the model).
 
 **The editing copy.** `buildEditingCopy({ PDFLib, fontkit, formBytes, fontFiles, fields, shaded,
 reference, version })` is the same build with `editing` set:
@@ -1245,6 +1327,7 @@ the keyboard stays on the pressed one.
 | --- | --- | --- |
 | Unit | `npm test` | Controller against doubles, renderers as strings, payload builders, eligibility, store mapping, auth, focus logic. No browser, no network |
 | Sign-in gate | `npm run test:auth-browser` | Real sign-in through the real form in Chrome and Firefox against the local stack |
+| Tax year 2026 | `npm run test:browser:ty2026` | A workspace in its 2027 season (tax year 2026): a client fills the 2026 intake through the real form, and the Site Coordinator downloads the draft 13614-C (Rev. 10-2026) in English, 简体 and 繁體, read back with pdf-lib. Chrome only. CI runs it in the `sign-in` job, as the step "Tax year 2026 intake and drafts" |
 | Story | `npm run test:browser` | The full demonstration in two browsers at once, both engine orders, plus regressions (conflicts, offline retry, privacy, keyboard). The main story signs in as the role-named staff accounts (Site Coordinator, Preparer, Reviewer), each once in a window of its own, and takes its cases from the seed module (`tools/admin/seed-cases.mjs`); one step checks that a former presenter address sees "This account has no access". The story's workspace is on version 2, and one phase works in Chinese in its own `zh-CN` context (every other context is pinned to `en-US`). `loginTestUserById` in `tests/support/browser-fixture.mjs` signs in without English locators. On a busy machine a Firefox-staff wait can time out ([setup](../setup.md#5-tests)); run it again |
 
 Run the browser suites with the `PATH` prefix from [`docs/setup.md`](../setup.md#5-tests). The

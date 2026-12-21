@@ -1,6 +1,6 @@
 # Tax Help Intake Form: Question Design (for Online Form)
 
-> Source: IRS Form 13614-C (Rev. 10-2025) + Form 15080 (Rev. 10-2025)
+> Source: IRS Form 13614-C (Rev. 10-2025, tax year 2025; Rev. 10-2026, tax year 2026 on) + Form 15080 (the same revisions)
 > Tax year: `{taxYear}` (the case's season − 1)
 > Every question includes: plain-English wording, Chinese wording, field ID, input type, and display conditions.
 
@@ -17,6 +17,13 @@
   - `none` (No one / 都没有), which clears the other two when selected
 - **Every Yes/No question** has an extra option: `not_sure` (I'm not sure / 我不确定). The volunteer will confirm it in person.
 - **Show if** = the question appears only when the condition is met.
+- **Tax years** (a question or a line that only some tax years use; a range is `from YYYY`, `to YYYY` or `YYYY to YYYY`, inclusive (YYYY stands for a four-digit year; the build refuses a real year in this text); write the year itself as `{taxYear}` in the text, never a fixed year):
+  - a question: a line `**Tax years** from YYYY` under its id line;
+  - an option: the tag right after `- `, for example `- [tax years to YYYY] \`check\` Mail me a paper check`;
+  - a tip or a line of page text: the tag right after `> `, for example `> [tax years from YYYY] Tip: …`;
+  - a wording that differs by year: `> [tax years from YYYY] Wording: …`, beside the question's other wording (the ranges must not overlap);
+  - in page text, a plain line that starts `- [tax years …]` is refused, because the builder would read it as an option's tag.
+  Only top-level questions and their options carry ranges, not the fields of a group.
 - **Upload**: The Tip names the document and says "You will upload it in the Documents step" ("them" when it lists more than one document) / "您将在「上传文件」步骤上传". All uploads happen in one place.
 - Fields on the paper form marked "To be completed by certified volunteer" **do not appear on the public-facing form** (see the appendix).
 
@@ -212,7 +219,9 @@ To report unethical behavior by a volunteer: ts.voltax@irs.gov / 如果志愿者
 
 **Q5.1** In {taxYear}, did you live or work in 2 or more states? / {taxYear} 年，您有没有在两个或更多的州住过或工作过？
 `multi_state` · Yes / No / Not sure · Required
-> Tip: For example, you live in Pennsylvania but work in New Jersey. / 比如：您住在宾州，但在新泽西州上班。
+> [tax years from 2026] Wording: In {taxYear}, did you live in 2 or more states? / {taxYear} 年，您有没有在两个或更多的州住过？
+> [tax years to 2025] Tip: For example, you live in Pennsylvania but work in New Jersey. / 比如：您住在宾州，但在新泽西州上班。
+> [tax years from 2026] Tip: For example, you moved from one state to another during the year. / 比如：这一年里，您从一个州搬到了另一个州。
 
 **Q5.2** Can someone else (like a parent or grown child) list you or your spouse as a dependent on their tax return? / 有没有别人（比如您的父母或成年子女）报税时，会把您或您爱人写进他们的税表里，算作由他们养活的人？
 `claimed_by_other` · Yes / No / Not sure · Required
@@ -342,7 +351,7 @@ To report unethical behavior by a volunteer: ts.voltax@irs.gov / 如果志愿者
 **Q7.1** If you get money back (a refund), how do you want to get it? / 如果报完税，国税局要退钱给您，您想怎么收到这笔钱？
 `refund_method` · Single choice · Required
 - `direct_deposit` Put it straight into my bank account / 直接存进我的银行账户（最快）
-- `check` Mail me a paper check / 寄一张支票给我
+- [tax years to 2025] `check` Mail me a paper check / 寄一张支票给我
 - `split` Split it into more than one bank account / 分开存进几个银行账户
 - `other` Other / 其他方法
 
@@ -355,9 +364,15 @@ To report unethical behavior by a volunteer: ts.voltax@irs.gov / 如果志愿者
 **Q7.2** If you owe money, how do you want to pay? / 如果报完税发现您还要补交钱，您想怎么付？
 `payment_method` · Single choice · Required
 - `bank_account` Take it from my bank account / 直接从我的银行账户扣
-- `direct_pay` I will pay online at IRS.gov (Direct Pay) / 我自己上国税局网站（IRS.gov）付
-- `installment` Pay a little each month (payment plan) / 每个月付一点，分期付完
-- `mail` Mail a payment to the IRS / 寄支票给国税局
+- [tax years to 2025] `direct_pay` I will pay online at IRS.gov (Direct Pay) / 我自己上国税局网站（IRS.gov）付
+- [tax years to 2025] `installment` Pay a little each month (payment plan) / 每个月付一点，分期付完
+- [tax years to 2025] `mail` Mail a payment to the IRS / 寄支票给国税局
+- [tax years from 2026] `other` Other / 其他方法
+
+**Q7.2a** Please tell us more / 请告诉我们您想用什么方法付款
+`payment_method_other` · Text · Optional
+**Tax years** from 2026
+**Show if** `payment_method = other`
 
 ---
 
@@ -393,7 +408,7 @@ To report unethical behavior by a volunteer: ts.voltax@irs.gov / 如果志愿者
 
 **Q9.2** Tips (extra money from customers) / 小费（客人额外给的钱）
 `inc_tips` · Yes / No / Not sure · Required
-> Tip: All tips count as income, including cash tips. Some tips may lower your tax starting in {taxYear}. You will upload your tip records (your tip log, or the tip page of your app's tax summary) in the Documents step. / 所有小费都要报，包括现金小费。从 {taxYear} 年起，部分小费可能可以减税。您将在「上传文件」步骤上传小费记录（自己记的小费账，或平台年度报税摘要中的小费页）。
+> Tip: All tips count as income, including cash tips. Some tips may lower your tax starting in 2025. You will upload your tip records (your tip log, or the tip page of your app's tax summary) in the Documents step. / 所有小费都要报，包括现金小费。从 2025 年起，部分小费可能可以减税。您将在「上传文件」步骤上传小费记录（自己记的小费账，或平台年度报税摘要中的小费页）。
 
 **Q9.3** Money from a retirement account, pension, or annuity / 从退休账户、养老金或年金拿到的钱
 `inc_retirement` · Yes / No / Not sure · Required
@@ -450,11 +465,18 @@ To report unethical behavior by a volunteer: ts.voltax@irs.gov / 如果志愿者
 
 **Q9.14** Money from contract work or your own business (self-employed) / 打零工、合同工或自己做生意的收入
 `inc_self_employed` · Yes / No / Not sure · Required
-> Tip: For example: delivery or rideshare apps, cleaning houses, selling things. You may get a **1099-NEC**, **1099-MISC**, or **1099-K** form. If you drive or deliver with an app, also upload the app's yearly tax summary. / 比如：送外卖、开 Uber/Lyft、帮人打扫、卖东西。可能会收到 **1099-NEC**、**1099-MISC** 或 **1099-K** 表。如果您开网约车或送外卖，也请上传平台的年度报税摘要。
+> [tax years to 2025] Tip: For example: delivery or rideshare apps, cleaning houses, selling things. You may get a **1099-NEC**, **1099-MISC**, or **1099-K** form. If you drive or deliver with an app, also upload the app's yearly tax summary. / 比如：送外卖、开 Uber/Lyft、帮人打扫、卖东西。可能会收到 **1099-NEC**、**1099-MISC** 或 **1099-K** 表。如果您开网约车或送外卖，也请上传平台的年度报税摘要。
+> [tax years from 2026] Tip: For example: delivery or rideshare apps, cleaning houses, selling things. You may get a **1099-NEC**, **1099-MISC**, or **1099-K** form. / 比如：送外卖、开 Uber/Lyft、帮人打扫、卖东西。可能会收到 **1099-NEC**、**1099-MISC** 或 **1099-K** 表。
 
 **Q9.14a** Did last year's tax return show a loss from this work? / 去年的报税表上，这份工作有没有亏钱的记录？
 `inc_self_employed_prior_loss` · Yes / No / Not sure · Required
 **Show if** `inc_self_employed = yes`
+
+**Q9.14b** Did you make money through an app, like driving people or delivering food or groceries? / 您有没有通过手机平台赚钱，比如开网约车、送外卖或送菜？
+`inc_gig` · Yes / No / Not sure · Required
+**Tax years** from 2026
+**Show if** `inc_self_employed = yes`
+> Tip: Please also upload the app's yearly tax summary. You will upload it in the Documents step. / 也请上传平台的年度报税摘要。您将在「上传文件」步骤上传。
 
 **Q9.15** Any other money? (Cash payments, jury duty, prizes, digital money, royalties, union strike pay, etc.) / 还有其他收入吗？（比如：现金收入、做陪审员的钱、中奖或比赛奖金、数字货币、版税、工会罢工补助）
 `inc_other` · Yes / No / Not sure · Required
@@ -535,10 +557,12 @@ To report unethical behavior by a volunteer: ts.voltax@irs.gov / 如果志愿者
 
 **Q11.5** You bought and installed energy-saving items for your home (windows, furnace, insulation, etc.) / 您买了并安装了节能的家居设备（窗户、暖气炉、隔热材料等）
 `evt_energy` · Yes / No / Not sure · Required
+**Tax years** to 2025
 > Tip: Receipts or invoices showing each item, its cost, the labor cost (if listed separately), and the install date; the Qualified Manufacturer ID (QMID) for each item; any rebate or subsidy letter; the home energy audit report, if you had one. You will upload them in the Documents step. / 每项设备的收据或发票（含金额、单列的安装人工费、安装日期）；每项设备的制造商识别号（QMID）；任何返利或补贴证明；如做过家庭能源审计，请上传审计报告。您将在「上传文件」步骤上传。
 
 **Q11.6** Other (for example: bought a new car) / 其他事情（比如买了新车）
 `evt_other` · Yes / No / Not sure · Required
+> [tax years from 2026] Wording: You bought a new car / 您买了新车
 
 **Q11.6a** Please tell us what happened / 请说明发生了什么
 `evt_other_desc` · Text · Optional
@@ -655,8 +679,10 @@ To report unethical behavior by a volunteer: ts.voltax@irs.gov / 如果志愿者
 > Information that will be shared: your name, address, birthday, phone, Social Security number, filing status, job, employer, income, deductions, credits, and your dependents' names, SSNs, birthdays, and relationship to you.
 > 会共享的资料：您的姓名、地址、生日、电话、社安号码、报税身份、工作、工作单位、收入、减税和补助项目，以及您家属的姓名、社安号码、生日和与您的关系。
 >
-> This permission lasts until **November 30, {taxYear+2}**.
-> 这个同意有效期到 **{taxYear+2} 年 11 月 30 日**。
+> [tax years to 2025] This permission lasts until **November 30, {taxYear+2}**.
+> [tax years to 2025] 这个同意有效期到 **{taxYear+2} 年 11 月 30 日**。
+> [tax years from 2026] This permission lasts until **October 30, {taxYear+2}**.
+> [tax years from 2026] 这个同意有效期到 **{taxYear+2} 年 10 月 30 日**。
 >
 > **Important:** Once shared, federal law may not protect this information from further use.
 > **注意：**资料共享出去以后，联邦法律可能无法保护它不被再次使用。
@@ -768,25 +794,27 @@ To report unethical behavior by a volunteer: ts.voltax@irs.gov / 如果志愿者
 
 ## Appendix A: Volunteer-Only Fields (NOT shown on public form)
 
-These are on the right side of the paper form, "To be completed by certified volunteer". Put them in the **volunteer back office**, not the taxpayer form.
+These are on the right side of the paper form, "To be completed by certified volunteer" (Rev. 10-2025) or "Must be completed by certified volunteer" (Rev. 10-2026). Put them in the **volunteer back office**, not the taxpayer form. Tax year 2025 uses Rev. 10-2025; tax year 2026 on uses Rev. 10-2026. Where the two revisions differ, the row says so.
 
 | Paper form area | Volunteer fields |
 |---|---|
-| Page 1 household table | Qualifying child/relative of any other person; person provided >50% of own support; person had <$5,200 income; taxpayer provided >50% of support; taxpayer paid >half the cost of maintaining a home |
-| Page 2 income | Counts of W-2, 1099-R, SSA-1099, 1099-G, 1099-INT, 1099-DIV, 1099-B, W-2G, 1099-MISC/NEC/K; QCD amount; state refund amount; itemized last year; capital loss carryover; alimony amount & excluded; rental expense; Schedule C expenses; other income; notes |
+| Page 1 household table | Qualifying child/relative of any other person; person provided >50% of own support; person had less than $5,200 of income (Rev. 10-2025) or less than $5,300 (Rev. 10-2026); taxpayer provided >50% of support; taxpayer paid >half the cost of maintaining a home |
+| Page 2 income | Counts of W-2, 1099-R, SSA-1099, 1099-G, 1099-INT, 1099-DIV, 1099-B, W-2G, 1099-NEC/K; QCD amount; state refund amount; itemized last year; capital loss carryover; alimony amount & excluded; rental expense; Schedule C expenses; other income; notes. Rev. 10-2025 only: 1099-MISC count; other income reported elsewhere. Rev. 10-2026 only: qualified overtime and its count; "Other income" names 1099-MISC |
 | Page 3 deductions | 1098 count; standard vs. itemized; 1098-E; child care credit; IRA; educator expense amount; alimony paid with spouse SSN; adjustment to income; notes |
-| Page 3 events | Taxable scholarship; 1098-T; education credit; 1099-S; HSA contributions/distributions; 1095-A; Form 5695 Part II; VIN; 1099-C; 1099-A; disaster relief; credit disallowed year & reason; LITC referral; estimated payments; prior-year refund applied; prior-year return available; notes |
+| Page 3 events | Taxable scholarship; 1098-T; education credit; 1099-S; HSA contributions/distributions; 1095-A; 1099-C; 1099-A; disaster relief; credit disallowed year & reason; LITC referral; estimated payments; prior-year refund applied; prior-year return available; notes. Rev. 10-2025 only: Form 5695 Part II; vehicle and VIN. Rev. 10-2026 only: 1098-VLI |
 
 ## Appendix B: Field ID Mapping to Paper Form
 
+Tax year 2025 prints on Rev. 10-2025, tax year 2026 on Rev. 10-2026. Where the two revisions differ, the row says so.
+
 | Section | Paper form location |
 |---|---|
-| 1–4 | Form 13614-C p.1, top (personal info, address, marital status) |
-| 5 | p.1, "Check if you or your spouse were in 2025" + two-states + claimed by others |
+| 1–4 | Form 13614-C p.1, top (personal info, address, marital status). Rev. 10-2026 labels the phones "Best contact number" (same boxes) |
+| 5 | p.1, "Check if you or your spouse were in 2025" (Rev. 10-2025) or "Were you or your spouse in 2026" (Rev. 10-2026) + two-states + claimed by others. Rev. 10-2025 asks "live or work in two or more states" at the top right; Rev. 10-2026 asks "live in two or more states", one row lower |
 | 6 | p.1, household member table (taxpayer-answered columns only) |
-| 7–8 | p.1, refund/payment, language, Presidential Election Campaign Fund |
-| 9 | p.2, left side (Income) |
-| 10–11 | p.3, left side (Expenses and Tax Related Events) |
+| 7–8 | p.1, refund/payment, language, Presidential Election Campaign Fund. Rev. 10-2025: refund Direct deposit / Check by mail / Split / Other; balance due Bank account / IRS.gov Direct Pay / Installment agreement / Mail payment. Rev. 10-2026: refund Direct deposit / Split / Other; balance due Bank account / Other + its "specify" box (`payment_method_other`) |
+| 9 | p.2, left side (Income). Rev. 10-2026 adds the GIG income follow-up under self-employment (`inc_gig`) |
+| 10–11 | p.3, left side (Expenses and Tax Related Events). Rev. 10-2025: energy-efficient home items (`evt_energy`) and "Other (example: purchased a new vehicle)" (`evt_other`). Rev. 10-2026: no energy row; "Purchased a new vehicle" (`evt_other`) |
 | 12 | p.4 (Optional Information) |
 | 13 | p.5 (Additional Notes) |
-| 14 | Form 15080 (Global Carry Forward consent) |
+| 14 | Form 15080 (Global Carry Forward consent): valid through November 30 (Rev. 10-2025) or October 30 (Rev. 10-2026), two years after the tax year |

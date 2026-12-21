@@ -6,7 +6,7 @@ import {
   canSeeContact, substepsFor, findSubstep, substepOfQuestion, substepQuestions, visibleAnswers, isMemberId,
   memberNameParts, spouseShown, spouseOnReturn, substepTitleOf, leadOf, introOf,
   LANGUAGE_LETTERS, clientLanguages, languageLetters, languageNames, speaksLanguage, languageFilterLabels, languageSummary, languageOptions,
-  resolveCatalogue, catalogueFor, useTaxYear, withTaxYear, activeTaxYear, CATALOGUE_SOURCE,
+  resolveCatalogue, catalogueFor, useTaxYear, withTaxYear, activeTaxYear, CATALOGUE_SOURCE, offeredAnswers, isQuestionId,
 } from "../src/intake-catalogue.mjs";
 import { defaultTaxYear } from "../src/tax-year.mjs";
 import { fill, sourceText } from "../src/language.mjs";
@@ -14,6 +14,7 @@ import { makeSampleAnswers } from "../src/sample-data.mjs";
 import { INTAKE_VALUE_CASES, VALUE_CASES_TAX_YEAR } from "./support/intake-value-cases.mjs";
 import { setHantMap } from "../src/hant.mjs";
 import HANT_MAP from "../src/zh-hant.mjs";
+import { withholdInvalid } from "../src/intake-form.mjs";
 
 const q = (id) => findQuestion(2, id);
 
@@ -243,13 +244,22 @@ const SUBSTEP_IDS = [
   "review.check", "review.summary", "review.submit",
 ];
 
-test("every step has a sub-step, and every top-level question is in exactly one", () => {
-  for (const step of stepsFor(2)) assert.ok(step.substeps.length > 0, step.id);
-  const all = stepsFor(2).flatMap((s) => s.sections.flatMap((x) => x.questions)).map((x) => x.id);
-  const listed = stepsFor(2).flatMap((s) => s.substeps.flatMap((x) => x.questions));
-  assert.deepEqual([...listed].sort(), [...all].sort());
-  assert.equal(new Set(listed).size, listed.length);
-  for (const id of listed) assert.ok(q(id), id);
+test("every step has a sub-step, and every top-level question of the year is in exactly one", () => {
+  // A question out of the year's range leaves its sub-step too (inc_gig, evt_energy).
+  for (const year of [2025, 2026])
+    withTaxYear(year, () => {
+      for (const step of stepsFor(2)) assert.ok(step.substeps.length > 0, step.id);
+      const all = stepsFor(2).flatMap((s) => s.sections.flatMap((x) => x.questions)).map((x) => x.id);
+      const listed = stepsFor(2).flatMap((s) => s.substeps.flatMap((x) => x.questions));
+      assert.deepEqual([...listed].sort(), [...all].sort(), `tax year ${year}`);
+      assert.equal(new Set(listed).size, listed.length);
+      for (const id of listed) assert.ok(q(id), id);
+    });
+  assert.deepEqual(withTaxYear(2025, () => findSubstep("income.business").questions), ["inc_self_employed", "inc_self_employed_prior_loss"]);
+  assert.deepEqual(withTaxYear(2026, () => findSubstep("income.business").questions), ["inc_self_employed", "inc_self_employed_prior_loss", "inc_gig"]);
+  assert.deepEqual(withTaxYear(2026, () => findSubstep("refund.payment").questions), ["refund_method", "refund_method_other", "payment_method", "payment_method_other"]);
+  assert.ok(!withTaxYear(2026, () => findSubstep("expenses.events").questions).includes("evt_energy"));
+  assert.ok(withTaxYear(2025, () => findSubstep("expenses.events").questions).includes("evt_energy"));
 });
 
 test("substepsFor lists the sub-steps in order, each with its step", () => {
@@ -371,7 +381,7 @@ test("spouseShown: married, or widowed in the tax year; anything else, or unansw
   assert.equal(spouseShown(null), false);
 });
 
-test("wording, leadOf and introOf pick the not-married text from the application's answers", () => {
+test("wording, leadOf and introOf pick the not-married text from the application's answers", () => withTaxYear(2025, () => {
   const single = { marital_status: "never_married" };
   const married = { marital_status: "married" };
   const jobs = q("inc_wages_job_count");
@@ -395,7 +405,7 @@ test("wording, leadOf and introOf pick the not-married text from the application
   assert.match(introOf(section6, { answers: married }), /\(except your spouse\)/);
   assert.doesNotMatch(introOf(section6, { answers: single }), /spouse/);
   assert.equal(introOf(CATALOGUE.steps.flatMap((s) => s.sections).find((x) => x.n === 1), { answers: single }), "");
-});
+}));
 
 test("before.language asks the preferred language, then the others", () => {
   assert.deepEqual(
@@ -501,7 +511,7 @@ test("checkValue: a year with a range (add-widowed-spouse-rules)", () => {
   assert.equal(checkValue({ id: "y", type: "year" }, "2205"), null, "without a range, any four digits");
 });
 
-test("spouseOnReturn (S) and spouseShown (J) by the year of death (add-widowed-spouse-rules)", () => {
+test("spouseOnReturn (S) and spouseShown (J) by the year of death (add-widowed-spouse-rules)", () => withTaxYear(2025, () => {
   const widowed = (year) => ({ marital_status: "widowed", ...(year === undefined ? {} : { spouse_death_year: year }) });
   for (const [year, s, j] of [
     [undefined, false, false],
@@ -532,7 +542,7 @@ test("spouseOnReturn (S) and spouseShown (J) by the year of death (add-widowed-s
     [true, true, true, false],
   );
   assert.equal(shown("sp_first_name", widowed("2015")), false);
-});
+}));
 
 test("substepTitleOf: a widowed client's spouse sub-step reads Your late spouse (add-widowed-spouse-rules)", () => {
   const spouse = findSubstep("about.spouse");
@@ -544,7 +554,7 @@ test("substepTitleOf: a widowed client's spouse sub-step reads Your late spouse 
   assert.equal(substepTitleOf(findSubstep("about.you"), { answers: { marital_status: "widowed" } }), "About you");
 });
 
-test("missingToSubmit: a recently widowed client's spouse, and no spouse signature (add-widowed-spouse-rules)", () => {
+test("missingToSubmit: a recently widowed client's spouse, and no spouse signature (add-widowed-spouse-rules)", () => withTaxYear(2025, () => {
   const base = { ...makeSampleAnswers(), marital_status: "widowed", gcf_consent: "yes", gcf_tp_signature: "Mei Chen" };
   const died2025 = missingToSubmit(2, { ...base, spouse_death_year: "2025", sp_first_name: "Wei", sp_dob: "1960-02-03" });
   assert.ok(died2025.includes("sp_last_name"));
@@ -555,9 +565,9 @@ test("missingToSubmit: a recently widowed client's spouse, and no spouse signatu
   assert.ok(died2024.includes("sp_last_name"));
   assert.ok(!died2024.includes("sp_job_title"));
   assert.ok(!missingToSubmit(2, { ...base, spouse_death_year: "2015" }).some((id) => id.startsWith("sp_")));
-});
+}));
 
-test("Form 14446: who sees which signing question, and what is missing (add-form-14446-consent)", () => {
+test("Form 14446: who sees which signing question, and what is missing (add-form-14446-consent)", () => withTaxYear(2025, () => {
   const shown = (id, answers) => isVisible(findQuestion(2, id), answers);
   const married = { marital_status: "married" };
   const died = (year) => ({ marital_status: "widowed", spouse_death_year: year });
@@ -570,7 +580,7 @@ test("Form 14446: who sees which signing question, and what is missing (add-form
   const missing = missingToSubmit(2, unsigned);
   for (const id of ["vc_agree", "vc_review", "vc_tp_signature"]) assert.ok(missing.includes(id), id);
   assert.deepEqual(missingToSubmit(2, makeSampleAnswers()).filter((id) => id.startsWith("vc_")), []);
-});
+}));
 
 // ---------------------------------------------------------------------------
 // The active tax year (make-tax-year-follow-season, design D4).
@@ -629,7 +639,7 @@ test("resolveCatalogue returns plain numbers and strings unchanged, deep-frozen"
 test("catalogueFor is memoised per year; the default year is today's catalogue", () => {
   assert.equal(catalogueFor(2026), catalogueFor(2026));
   assert.notEqual(catalogueFor(2026), catalogueFor(2025));
-  assert.equal(defaultTaxYear, 2025);
+  assert.equal(defaultTaxYear, 2026);
   assert.deepEqual(catalogueFor(defaultTaxYear), resolveCatalogue(CATALOGUE_SOURCE, defaultTaxYear));
   assert.notDeepEqual(catalogueFor(defaultTaxYear), { ...CATALOGUE_SOURCE }, "the source holds placeholders");
 });
@@ -650,7 +660,7 @@ test("useTaxYear(null) gives the default year", () => {
   useTaxYear(2027);
   assert.equal(activeTaxYear(), 2026 + 1);
   useTaxYear(null);
-  assert.equal(activeTaxYear(), 2025);
+  assert.equal(activeTaxYear(), 2026);
   assert.equal(activeTaxYear(), defaultTaxYear);
   assert.equal(CATALOGUE, catalogueFor(defaultTaxYear));
 });
@@ -670,7 +680,7 @@ test("tax year 2026: the death year runs from 1900 to 2026", () => {
     assert.equal(checkValue(q("spouse_death_year"), "2026"), null);
     assert.equal(checkValue(q("spouse_death_year"), "2027"), "Enter a year from 1900 to 2026.");
   });
-  assert.equal(checkValue(q("spouse_death_year"), "2026"), "Enter a year from 1900 to 2025.", "tax year 2025 is unchanged");
+  withTaxYear(2025, () => assert.equal(checkValue(q("spouse_death_year"), "2026"), "Enter a year from 1900 to 2025.", "tax year 2025 is unchanged"));
 });
 
 test("tax year 2026: the spouse rules move with it", () => {
@@ -684,17 +694,309 @@ test("tax year 2026: the spouse rules move with it", () => {
     assert.ok(!missingToSubmit(2, died2023).includes("sp_last_name"));
     assert.equal(spouseShown({ marital_status: "widowed", spouse_death_year: "2026" }), true);
   });
-  assert.equal(spouseOnReturn({ marital_status: "widowed", spouse_death_year: "2023" }), true, "tax year 2025 is unchanged");
+  withTaxYear(2025, () => assert.equal(spouseOnReturn({ marital_status: "widowed", spouse_death_year: "2023" }), true, "tax year 2025 is unchanged"));
 });
 
-test("tax year 2026: the Form 15080 consent runs to November 30, 2028", () => {
+// Form 15080 Rev. 10-2026 moves the consent's end from November 30 to October 30.
+const section14 = () => stepsFor(2).flatMap((s) => s.sections).find((x) => x.n === 14);
+
+test("tax year 2026: the Form 15080 consent runs to October 30, 2028", () => {
   withTaxYear(2026, () => {
-    const section = stepsFor(2).flatMap((s) => s.sections).find((x) => /November 30/.test(x.intro?.general?.en ?? ""));
-    assert.ok(section, "the 15080 section");
     for (const variant of ["general", "senior"]) {
-      assert.match(introOf(section, { variant }), /November 30, 2028/);
-      assert.doesNotMatch(introOf(section, { variant }), /2027/);
-      assert.match(introOf(section, { variant, lang: "zh-Hans" }), /2028 年 11 月 30 日/);
+      assert.match(introOf(section14(), { variant }), /October 30, 2028/);
+      assert.doesNotMatch(introOf(section14(), { variant }), /November|2027/);
+      assert.match(introOf(section14(), { variant, lang: "zh-Hans" }), /2028 年 10 月 30 日/);
     }
+  });
+});
+
+test("tax year 2025: the Form 15080 consent still runs to November 30, 2027", () => {
+  withTaxYear(2025, () => {
+    for (const variant of ["general", "senior"]) {
+      assert.match(introOf(section14(), { variant }), /November 30, 2027/);
+      assert.doesNotMatch(introOf(section14(), { variant }), /October/);
+      assert.match(introOf(section14(), { variant, lang: "zh-Hans" }), /2027 年 11 月 30 日/);
+    }
+  });
+});
+
+// Form 13614-C Rev. 10-2026 (add-13614c-rev-10-2026, design D3).
+const tipTexts = (question, variant = "general") =>
+  (question.tips?.[variant] ?? []).flatMap((tip) => [tip.en, sourceText(tip, "zh-Hans")]).join("\n");
+const optionValues = (id) => q(id).options.map((option) => option.value);
+
+test("tax year 2026: the questions follow Form 13614-C Rev. 10-2026", () => {
+  withTaxYear(2026, () => {
+    assert.equal(wording(q("multi_state")), "Did you live in two or more states in 2026?");
+    assert.equal(wording(q("multi_state"), { lang: "zh-Hans" }), "2026 年，您是否在两个或以上的州居住过？");
+    for (const variant of ["general", "senior"]) {
+      assert.doesNotMatch(tipTexts(q("multi_state"), variant), /work|工作|上班/i);
+      assert.doesNotMatch(wording(q("multi_state"), { variant }), /work/i);
+    }
+    assert.match(tipTexts(q("multi_state")), /For example, you moved from one state to another during the year\./);
+    assert.deepEqual(optionValues("payment_method"), ["bank_account", "other"]);
+    assert.deepEqual(optionValues("refund_method"), ["direct_deposit", "split", "other"]);
+    assert.equal(isVisible(q("payment_method_other"), { payment_method: "other" }), true);
+    assert.equal(isVisible(q("payment_method_other"), { payment_method: "bank_account" }), false);
+    assert.equal(q("payment_method_other").type, "text");
+    assert.equal(q("payment_method_other").required, false);
+    assert.equal(wording(q("evt_other")), "Purchased a new vehicle");
+    assert.equal(wording(q("evt_other"), { lang: "zh-Hans" }), "购买了新车");
+    assert.equal(q("evt_energy"), null, "evt_energy is not asked");
+    assert.ok(!missingToSubmit(2, {}).includes("evt_energy"));
+    assert.equal(isVisible(q("inc_gig"), { inc_self_employed: "yes" }), true);
+    assert.equal(isVisible(q("inc_gig"), { inc_self_employed: "not_sure" }), false);
+    assert.ok(missingToSubmit(2, { inc_self_employed: "yes" }).includes("inc_gig"));
+    assert.equal(q("inc_gig").required, true);
+    assert.deepEqual(optionValues("inc_gig"), ["yes", "no", "not_sure"]);
+    assert.equal(wording(q("inc_gig")), "Did you have gig income (rideshare, food or grocery delivery, etc.)?");
+    assert.match(tipTexts(q("inc_gig")), /Also upload the app's yearly tax summary\. You will upload it in the Documents step\./);
+    assert.match(introOf(section14()), /October 30, 2028/);
+    for (const variant of ["general", "senior"]) {
+      assert.match(tipTexts(q("inc_tips"), variant), /starting in 2025/);
+      assert.match(tipTexts(q("inc_tips"), variant), /(自|从) 2025 年起/);
+      assert.doesNotMatch(tipTexts(q("inc_self_employed"), variant), /yearly tax summary|年度报税摘要/);
+    }
+  });
+});
+
+test("tax year 2025: the Rev. 10-2026 changes don't reach it", () => {
+  withTaxYear(2025, () => {
+    assert.match(introOf(section14()), /November 30, 2027/);
+    assert.equal(q("inc_gig"), null);
+    assert.ok(!missingToSubmit(2, { inc_self_employed: "yes" }).includes("inc_gig"));
+    assert.equal(q("payment_method_other"), null);
+    assert.deepEqual(optionValues("payment_method"), ["bank_account", "direct_pay", "installment", "mail"]);
+    assert.deepEqual(optionValues("refund_method"), ["direct_deposit", "check", "split", "other"]);
+    assert.equal(wording(q("multi_state")), "Did you live or work in two or more states in 2025?");
+    assert.ok(q("evt_energy"));
+    assert.match(tipTexts(q("inc_tips")), /starting in 2025/);
+    assert.match(tipTexts(q("inc_self_employed")), /yearly tax summary/);
+  });
+});
+
+// ---------------------------------------------------------------------------
+// Tax-year ranges in the browser (add-13614c-rev-10-2026, design D1 and D2).
+// Nothing in the real catalogue is ranged until Task 4, so these build their
+// own raw catalogue in the builder's shapes.
+// ---------------------------------------------------------------------------
+
+const label = (en, zh) => ({ general: { en, zh }, senior: { en: `${en}!`, zh } });
+const RANGED = {
+  steps: [
+    {
+      n: 7,
+      substeps: [],
+      sections: [
+        {
+          n: 7,
+          intro: {
+            general: [
+              { text: { en: "Refund or balance due.", zh: "退税或补税。" } },
+              { text: { en: "", zh: "" } },
+              { text: { en: "Checks by mail end after {taxYear-1}." }, taxYears: { to: 2025 } },
+              { text: { zh: "{taxYear} 年起不寄支票。" }, taxYears: { from: 2026 } },
+              { text: { en: "", zh: "" }, taxYears: { from: 2027 } },
+              { text: { en: "Last line.", zh: "最后一行。" } },
+            ],
+            senior: { en: "Your refund.", zh: "您的退税。" },
+          },
+          questions: [
+            {
+              id: "refund_method",
+              type: "choice",
+              required: true,
+              options: [
+                { value: "direct_deposit", label: label("Direct deposit", "直接存入") },
+                { value: "check", label: label("Check by mail", "邮寄支票"), taxYears: { to: 2025 } },
+                { value: "other", label: label("Other", "其他") },
+              ],
+              tips: {
+                general: [
+                  { en: "Mail takes weeks.", zh: "邮寄要几周。", taxYears: { to: 2025 } },
+                  { en: "Deposit is fastest in {taxYear}.", zh: "{taxYear} 年直接存入最快。" },
+                ],
+                senior: [{ en: "Deposit is fastest.", zh: "直接存入最快。" }],
+              },
+              wording: label("How do you want your refund?", "您想怎样收到退税？"),
+            },
+            {
+              id: "evt_other",
+              type: "yesno",
+              required: false,
+              options: [{ value: "yes" }, { value: "no" }],
+              wording: label("Other (for example: purchased a new vehicle)", "其他（例如：购买新车）"),
+              wordingByYear: [{ from: 2026, wording: label("Purchased a new vehicle", "购买新车") }],
+            },
+            {
+              id: "inc_gig",
+              type: "yesno",
+              required: true,
+              options: [{ value: "yes" }, { value: "no" }],
+              showIf: [{ field: "inc_self_employed", op: "eq", value: "yes" }, { op: "taxYear", from: 2026 }],
+              wording: label("Gig income in {taxYear}?", "{taxYear} 年零工收入？"),
+            },
+            {
+              id: "pay_how",
+              type: "multi",
+              required: false,
+              options: [{ value: "bank" }, { value: "mail", taxYears: { from: 2024, to: 2025 } }],
+              wording: label("How will you pay?", "怎样付款？"),
+            },
+          ],
+        },
+      ],
+    },
+  ],
+};
+const rangedQuestion = (catalogue, id) =>
+  catalogue.steps.flatMap((s) => s.sections.flatMap((x) => x.questions)).find((x) => x.id === id);
+
+test("an option to 2025 is gone in 2026", () => {
+  const values = (year) => rangedQuestion(resolveCatalogue(RANGED, year), "refund_method").options.map((o) => o.value);
+  assert.deepEqual(values(2025), ["direct_deposit", "check", "other"]);
+  assert.deepEqual(values(2026), ["direct_deposit", "other"]);
+  assert.deepEqual(rangedQuestion(resolveCatalogue(RANGED, 2025), "pay_how").options.map((o) => o.value), ["bank", "mail"]);
+  assert.deepEqual(rangedQuestion(resolveCatalogue(RANGED, 2023), "pay_how").options.map((o) => o.value), ["bank"]);
+  // The range is attribute data: a kept option carries none, so 2025 reads as before.
+  assert.deepEqual(rangedQuestion(resolveCatalogue(RANGED, 2025), "refund_method").options[1], {
+    value: "check",
+    label: label("Check by mail", "邮寄支票"),
+  });
+  // A resolved question's option check refuses what its year doesn't offer.
+  assert.equal(checkValue(rangedQuestion(resolveCatalogue(RANGED, 2025), "refund_method"), "check"), null);
+  assert.equal(checkValue(rangedQuestion(resolveCatalogue(RANGED, 2026), "refund_method"), "check"), "Not one of the choices.");
+  assert.equal(checkValue(rangedQuestion(resolveCatalogue(RANGED, 2026), "pay_how"), ["bank", "mail"]), "Not one of the choices.");
+});
+
+test("a tip out of range is gone; one in range keeps no range", () => {
+  const tips = (year) => rangedQuestion(resolveCatalogue(RANGED, year), "refund_method").tips;
+  assert.deepEqual(tips(2025).general.map((tip) => tip.en), ["Mail takes weeks.", "Deposit is fastest in 2025."]);
+  assert.deepEqual(tips(2026).general.map((tip) => tip.en), ["Deposit is fastest in 2026."]);
+  assert.deepEqual(tips(2026).general[0], {
+    en: "Deposit is fastest in 2026.",
+    zh: { template: "{taxYear} 年直接存入最快。", params: { taxYear: 2026 } },
+  });
+  assert.deepEqual(tips(2026).senior, [{ en: "Deposit is fastest.", zh: "直接存入最快。" }]);
+});
+
+test("page text keeps the lines in range, joined as the unranged form would be", () => {
+  const intro = (year) => resolveCatalogue(RANGED, year).steps[0].sections[0].intro;
+  // 2025: the zh-only 2026 line is gone; the English line stays.
+  assert.deepEqual(intro(2025).general, {
+    en: "Refund or balance due.\n\nChecks by mail end after 2024.\nLast line.",
+    zh: "退税或补税。\n\n最后一行。",
+  });
+  // 2026: the English-only line is gone, the zh line fills its year.
+  const y2026 = intro(2026).general;
+  assert.equal(y2026.en, "Refund or balance due.\n\nLast line.");
+  assert.equal(sourceText(y2026, "zh-Hans"), "退税或补税。\n\n2026 年起不寄支票。\n最后一行。");
+  // 2027: a second break right after the zh line; never two blank lines in a row.
+  assert.equal(sourceText(intro(2027).general, "zh-Hans"), "退税或补税。\n\n2027 年起不寄支票。\n\n最后一行。");
+  assert.equal(intro(2027).general.en, "Refund or balance due.\n\nLast line.");
+  // The other variant keeps its own { en, zh } shape.
+  assert.deepEqual(intro(2026).senior, { en: "Your refund.", zh: "您的退税。" });
+  withTaxYear(2026, () =>
+    assert.equal(introOf(resolveCatalogue(RANGED, 2026).steps[0].sections[0]), "Refund or balance due.\n\nLast line."),
+  );
+});
+
+test("a taxYear show-if holds by the active year", () => {
+  // resolveCatalogue removes these conditions (below); the evaluator still
+  // reads one against the active year, as a safety net.
+  const gig = { showIf: [{ field: "inc_self_employed", op: "eq", value: "yes" }, { op: "taxYear", from: 2026 }] };
+  const answers = { inc_self_employed: "yes" };
+  assert.equal(withTaxYear(2026, () => isVisible(gig, answers)), true);
+  assert.equal(withTaxYear(2027, () => isVisible(gig, answers)), true);
+  assert.equal(withTaxYear(2025, () => isVisible(gig, answers)), false);
+  assert.equal(withTaxYear(2026, () => isVisible(gig, { inc_self_employed: "no" })), false, "AND with the rest");
+  const bounded = { showIf: [{ op: "taxYear", from: 2024, to: 2025 }] };
+  assert.deepEqual([2023, 2024, 2025, 2026].map((year) => withTaxYear(year, () => isVisible(bounded, {}))), [false, true, true, false]);
+  assert.equal(withTaxYear(2030, () => isVisible({ showIf: [{ op: "taxYear", to: 2025 }] }, {})), false);
+  assert.equal(withTaxYear(1990, () => isVisible({ showIf: [{ op: "taxYear", to: 2025 }] }, {})), true);
+});
+
+test("a question out of the year's range is dropped; in range it keeps only its other show-if", () => {
+  const raw = {
+    steps: [{ sections: [{ questions: [
+      { id: "always", type: "text" },
+      { id: "inc_gig", type: "yesno", showIf: [{ field: "inc_self_employed", op: "eq", value: "yes" }, { op: "taxYear", from: 2026 }] },
+      { id: "evt_energy", type: "yesno", showIf: [{ op: "taxYear", to: 2025 }] },
+      { id: "hh", type: "group", fields: [{ id: "first", type: "text" }, { id: "gig_member", type: "text", showIf: [{ op: "taxYear", from: 2026 }] }] },
+    ] }] }],
+  };
+  const ids = (year) => resolveCatalogue(raw, year).steps[0].sections[0].questions.map((x) => x.id);
+  const one = (year, id) => resolveCatalogue(raw, year).steps[0].sections[0].questions.find((x) => x.id === id);
+  assert.deepEqual(ids(2025), ["always", "evt_energy", "hh"]);
+  assert.deepEqual(ids(2026), ["always", "inc_gig", "hh"]);
+  assert.deepEqual(one(2026, "inc_gig"), { id: "inc_gig", type: "yesno", showIf: [{ field: "inc_self_employed", op: "eq", value: "yes" }] });
+  assert.deepEqual(one(2025, "evt_energy"), { id: "evt_energy", type: "yesno" }, "an emptied show-if goes");
+  assert.deepEqual(one(2025, "hh").fields.map((f) => f.id), ["first"]);
+  assert.deepEqual(one(2026, "hh").fields[1], { id: "gig_member", type: "text" });
+  assert.deepEqual(one(2025, "always"), { id: "always", type: "text" });
+});
+
+test("isQuestionId: a top-level id of any tax year, whatever the active year", () => {
+  for (const year of [2025, 2026])
+    withTaxYear(year, () => {
+      assert.equal(isQuestionId("refund_method"), true);
+      assert.equal(isQuestionId("hh"), true);
+      assert.equal(isQuestionId("owner_id"), false);
+      assert.equal(isQuestionId("first_name"), false, "a group field is not top-level");
+    });
+});
+
+test("an in-range wording replaces the question's", () => {
+  const evt = (year) => rangedQuestion(resolveCatalogue(RANGED, year), "evt_other");
+  assert.equal(wording(evt(2025)), "Other (for example: purchased a new vehicle)");
+  assert.equal(wording(evt(2026)), "Purchased a new vehicle");
+  assert.equal(wording(evt(2027), { variant: "senior" }), "Purchased a new vehicle!");
+  assert.equal(wording(evt(2026), { lang: "zh-Hans" }), "购买新车");
+  assert.equal(Object.hasOwn(evt(2025), "wordingByYear"), false, "the alternatives are resolved away");
+  assert.equal(Object.hasOwn(evt(2026), "wordingByYear"), false);
+});
+
+test("offeredAnswers drops a choice, or a multi-choice element, the year doesn't offer", () => {
+  const answers = { refund_method: "check", pay_how: ["bank", "mail"], inc_gig: "yes", tp_phone: "2125550100" };
+  assert.deepEqual(offeredAnswers(answers, { raw: RANGED, year: 2026 }), {
+    pay_how: ["bank"],
+    inc_gig: "yes",
+    tp_phone: "2125550100",
+  });
+  assert.deepEqual(offeredAnswers(answers, { raw: RANGED, year: 2025 }), answers);
+  assert.deepEqual(offeredAnswers({ pay_how: ["mail"] }, { raw: RANGED, year: 2026 }), { pay_how: [] });
+  // Only what a year doesn't offer: a value no year offers is checkValue's business.
+  assert.deepEqual(offeredAnswers({ refund_method: "bogus" }, { raw: RANGED, year: 2026 }), { refund_method: "bogus" });
+  assert.equal(answers.refund_method, "check", "the stored answers are never changed");
+  // The real catalogue: tax year 2025 offers "check", tax year 2026 doesn't (design D3).
+  const stored = { refund_method: "check", language: "English" };
+  assert.deepEqual(withTaxYear(2025, () => offeredAnswers(stored)), stored);
+  assert.deepEqual(withTaxYear(2026, () => offeredAnswers(stored)), { language: "English" });
+});
+
+test("an answer to a question the year doesn't ask is not visible; another year's is kept (evt_energy)", () => {
+  withTaxYear(2026, () => {
+    const visible = visibleAnswers(2, { evt_energy: "yes", evt_hsa: "yes", form_version: "senior" });
+    assert.equal(Object.hasOwn(visible, "evt_energy"), false);
+    assert.equal(visible.evt_hsa, "yes");
+    assert.equal(visible.form_version, "senior", "a key that is no question of any year stays");
+  });
+  withTaxYear(2025, () => {
+    assert.equal(visibleAnswers(2, { evt_energy: "yes" }).evt_energy, "yes");
+    assert.equal(Object.hasOwn(visibleAnswers(2, { inc_gig: "yes", inc_self_employed: "yes" }), "inc_gig"), false);
+  });
+});
+
+test("a stale option is unanswered", () => {
+  withTaxYear(2026, () => {
+    assert.equal(Object.hasOwn(visibleAnswers(2, { refund_method: "check" }), "refund_method"), false);
+    assert.ok(missingToSubmit(2, { refund_method: "check" }).includes("refund_method"));
+    const sent = withholdInvalid({ refund_method: "check", tp_phone: "2125550100" }, 2);
+    assert.equal(sent.tp_phone, "2125550100");
+    assert.equal(Object.hasOwn(sent, "refund_method"), false);
+  });
+  withTaxYear(2025, () => {
+    assert.equal(visibleAnswers(2, { refund_method: "check" }).refund_method, "check");
+    assert.ok(!missingToSubmit(2, { refund_method: "check" }).includes("refund_method"));
   });
 });

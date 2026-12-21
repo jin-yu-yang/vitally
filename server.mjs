@@ -37,7 +37,7 @@ const VENDOR = /^\/src\/vendor\/[a-z-]+\.mjs$/;
 // The module rule above admits no digits, and nothing else under
 // `src/forms/` is served.
 const FORMS =
-  /^\/src\/forms\/(?:f13614c[nt]?-2025|f14446-pcdc-(?:en|zh-t)|exit-form-pcdc)\.pdf$/;
+  /^\/src\/forms\/(?:f13614c[nt]?-(?:2025|2026)|f14446-pcdc-(?:en|zh-t)|exit-form-pcdc)\.pdf$/;
 const CONFIG = "/public-config.json";
 
 const TYPES = {

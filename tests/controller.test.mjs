@@ -2187,6 +2187,7 @@ function v2Store({
   intakeVisited = [],
   documentCards = [],
   others = [],
+  season = undefined,
   ...shared
 } = {}) {
   const store = fakeStore({
@@ -2198,6 +2199,7 @@ function v2Store({
         stage,
         revision,
         intakeVersion: 2,
+        ...(season === undefined ? {} : { season }),
         // Consented and signed unless a test says otherwise (add-form-14446-consent).
         answers: { ...CONSENT_14446, ...answers },
         contact,
@@ -2381,6 +2383,7 @@ test("a death year with spaces counts as the whole year the save sends (add-wido
 test("retyping the death year keeps the spouse (add-widowed-spouse-rules)", async () => {
   const { controller } = await openV2({
     answers: { marital_status: "widowed", spouse_death_year: "2025", us_citizen: ["me", "spouse"] },
+    season: 2026, // tax year 2025
   });
   for (const typed of ["", "2", "20", "202", "2025"]) {
     controller.editAnswers({ spouse_death_year: typed });

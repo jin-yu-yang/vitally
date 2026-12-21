@@ -563,6 +563,8 @@ export function staffScreen(state) {
         shadedStatus: state.shadedStatus,
         // What was read from an uploaded copy, held until Save these values.
         shadedReview: state.shadedReview,
+        // The case's tax year: the shaded section's fields and labels follow it.
+        taxYear: screenTaxYear(state),
         draftAnswers: state.draftAnswers,
         dirty: state.dirty,
         openPanels: state.openPanels,

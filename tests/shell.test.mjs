@@ -1001,6 +1001,9 @@ test("app/index.html keeps lang=\"en\" and today's title, which frame.title repe
   assert.match(html, /<meta name="robots" content="noindex">/);
   const title = html.match(/<title>([^<]*)<\/title>/)[1];
   assert.equal(t("frame.title", { taxYear: defaultTaxYear }), title);
+  // The meta description names the same tax year as the title.
+  const description = html.match(/name="description"\s+content="([^"]*)"/)[1];
+  assert.deepEqual(description.match(/\b20\d\d\b/g), [String(defaultTaxYear)]);
 });
 
 test("src/ fetches site files through siteUrl, never page-relative", () => {
@@ -2053,7 +2056,7 @@ test("the footer names the tax year of the workspace's season, and 2026 keeps to
   const frame = (workspace) => page({ principal: { access: "applicant" }, connection: "online", screen: "access", workspace }, "<main></main>");
   assert.match(frame({ currentSeason: 2027 }), /<span>Course prototype · Tax year 2026 · No real taxpayer data<\/span>/);
   assert.match(frame({ currentSeason: 2026 }), /<span>Course prototype · Tax year 2025 · No real taxpayer data<\/span>/);
-  assert.match(frame(undefined), /Tax year 2025 · No real/);
+  assert.match(frame(undefined), /Tax year 2026 · No real/);
 });
 
 test("the draft view and the editing copy refuse a tax year without a form before fetching", () => {

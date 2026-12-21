@@ -41,7 +41,7 @@ import {
 } from "../src/staff-views.mjs";
 import { contactSummary, contactEntryFromForm, nowInput } from "../src/contact-log.mjs";
 import { makeSampleAnswers } from "../src/sample-data.mjs";
-import { CONTACT_FIELDS, MATERIALS_ITEMS } from "../src/intake-catalogue.mjs";
+import { CONTACT_FIELDS, MATERIALS_ITEMS, withTaxYear } from "../src/intake-catalogue.mjs";
 import { LABEL_COLORS } from "../src/case-labels.mjs";
 import { describeStage } from "../src/domain.mjs";
 import { CASE_ACTIONS, SHADED_EDITOR, SHADED_UPLOAD } from "../src/contracts.mjs";
@@ -1937,7 +1937,7 @@ test("the staff answers panel titles a widowed client's spouse Your late spouse 
   assert.doesNotMatch(html, /<h4>Your spouse<\/h4>/);
 });
 
-test('"Not sure" is highlighted with the words and an icon, and counted', () => {
+test('"Not sure" is highlighted with the words and an icon, and counted', () => withTaxYear(2025, () => {
   const one = v2Panel(v2Case({ answers: { inc_tips: "not_sure" } }));
   assert.match(one, /<div class="detail-row is-not-sure"><span>Tips<\/span><strong>[^<]*<span class="not-sure-flag"><svg[^>]*>.*?<\/svg> Not sure<\/span><\/strong><\/div>/);
   assert.match(one, /<p class="not-sure-count"><svg[^>]*>.*?<\/svg> 1 answer is "Not sure"\. Ask about them at the interview\.<\/p>/);
@@ -1957,7 +1957,7 @@ test('"Not sure" is highlighted with the words and an icon, and counted', () => 
   assert.match(two, /2 answers are "Not sure"\./);
   const none = v2Panel(v2Case());
   assert.doesNotMatch(none, /not-sure-count|is-not-sure|not-sure-flag/);
-});
+}));
 
 test("a viewer who may not see contact details gets the phones locked in the answers, and no best time or note", () => {
   const html = v2Panel(v2Case({ married: true }), null);
@@ -2355,13 +2355,13 @@ test("the draft 13614-C buttons show to staff who work on a version-2 case", () 
   assert.doesNotMatch(tools(checklistCase({ preparerId: "someone-else" }), ALEX), /view-draft|draft-ready/);
 });
 
-test("staff see an unmarried client's who answers as Yes/No, with the wording the client saw", () => {
+test("staff see an unmarried client's who answers as Yes/No, with the wording the client saw", () => withTaxYear(2025, () => {
   const panel = v2Panel(v2Case({ answers: { on_visa: ["none"] } }));
   assert.match(panel, /<span>Were you in the U\.S\. on a visa in 2025\?<\/span><strong>No<\/strong>/);
   assert.doesNotMatch(panel, /Who was in the U\.S\. on a visa/);
   const docs = checklist(v2Case({ answers: { on_visa: ["me"] } }));
   assert.match(docs, /Asked by: Were you in the U\.S\. on a visa in 2025\?/);
-});
+}));
 
 test("the work board while its cases load, and when they couldn't", () => {
   const loading = renderStaffBoard([], PEOPLE, { person: ALEX, list: "loading" });
@@ -3287,6 +3287,23 @@ test("only hidden cells: 0 fields filled", () => {
   assert.match(shadedFor({}, record), /0 fields filled/);
 });
 
+test("a tax year 2026 case counts, reviews and words its own year's fields (#42)", () => {
+  const record = staffCase({
+    stage: "preparing",
+    preparerShadedFields: [{ caseId: staffCase().id, version: 1, fields: { incomeW2s: true, incomeQualifiedOvertimeCount: 3, infoVin: "AB12" } }],
+  });
+  // infoVin is a 2025 key: stored as it is, not counted on a 2026 case.
+  assert.match(shadedFor({ taxYear: 2026 }, record), /2 fields filled/);
+  assert.match(shadedFor({ taxYear: 2025 }, record), /2 fields filled/);
+  const html = shadedFor({ taxYear: 2026, ...review({ incomeQualifiedOvertimeCount: 3, household1LowIncome: "no" }) });
+  const labels = [...html.matchAll(/shaded-review-label">([^<]*)</g)].map((m) => m[1]);
+  assert.deepEqual(labels, ["Row 1: Income under $5,300:", "Qualified overtime #:"]);
+  assert.equal(
+    historySentence({ action: "SAVE_PREPARER_FIELDS", actorName: "Alex", detail: { changed: ["household1LowIncome", "info1098Vli"] } }, 2026),
+    "Alex saved the shaded section · Row 1: Income under $5,300, 1098-VLI.",
+  );
+});
+
 test("the review box", () => {
   const html = shadedFor(review({ infoNotes: "n", infoLastReturnAvailable: true, household1OwnSupport: "yes" }));
   assert.match(html, /<div class="shaded-review" role="region" aria-labelledby="shaded-review-title">/);
@@ -3512,4 +3529,20 @@ test("issue 147: the lifecycle's phone line names the current step and where it 
   assert.match(open, /aria-expanded="true"/);
   // The full list is always in the page; the stylesheet hides it on a phone until opened.
   assert.match(shut, /<ol id="case-lifecycle" class="lifecycle"/);
+});
+
+// A choice the tax year doesn't offer counts as unanswered (add-13614c-rev-10-2026,
+// design D2): the staff answers read it as Not answered, never its raw value.
+test("the staff answers panel never prints a choice the tax year doesn't offer (#42)", () => {
+  const stale = v2Case({ answers: { refund_method: "check", payment_method: "direct_pay" } });
+  const html = withTaxYear(2026, () => v2Panel(stale));
+  const strongs = [...html.matchAll(/<strong>([\s\S]*?)<\/strong>/g)].map((m) => m[1]);
+  for (const raw of ["check", "direct_pay", "installment", "mail"]) assert.ok(!strongs.includes(raw), raw);
+  const rowOf = (ask) => new RegExp(`<div class="detail-row[^"]*"><span>${ask.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}</span><strong>([^<]*)</strong>`).exec(html)?.[1];
+  assert.equal(rowOf("If you are due a refund, how would you like to receive it?"), "Not answered");
+  assert.equal(rowOf("If you have a balance due, how would you like to pay?"), "Not answered");
+  // 2025 still offers them: their labels show.
+  const old = withTaxYear(2025, () => v2Panel(stale));
+  assert.doesNotMatch(old, /<strong>(check|direct_pay)<\/strong>/);
+  assert.doesNotMatch(old, /Not answered/);
 });

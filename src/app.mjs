@@ -1839,8 +1839,9 @@ if (!config) {
     controller.noteLocalFailure({ code, message, place: SHADED_UPLOAD });
 
   // The English editing copy: the client's answers drawn as in the draft, and
-  // only the 106 shaded fields left fillable, holding the saved values. Its
-  // Keywords carry the case and the section version the upload checks. The
+  // only the case tax year's shaded fields left fillable (106 for 2025, 103 for
+  // 2026), holding the saved values. Its Keywords carry the case and the
+  // section version the upload checks. The
   // download and the editor (design D7) open the same copy.
   // A case whose tax year has no form gets no copy: say so beside the upload control.
   function refuseNoForm(state) {
@@ -1870,7 +1871,7 @@ if (!config) {
     ]);
     const bytes = await buildEditingCopy({
       PDFLib, fontkit: PDFLib.fontkit, formBytes, fontFiles, fields,
-      shaded: visibleShaded(row?.fields ?? {}, answers, { version: caseVersion }), reference, version,
+      shaded: visibleShaded(row?.fields ?? {}, answers, { version: caseVersion }), reference, version, taxYear,
     });
     return { bytes, reference, version };
   }

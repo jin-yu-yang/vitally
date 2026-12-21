@@ -16,6 +16,7 @@ import {
   isVisible,
   missingToSubmit,
   substepsFor,
+  withTaxYear,
 } from "../src/intake-catalogue.mjs";
 
 // Part 4a, Task 3 (docs/superpowers/specs/2026-09-29-intake-catalogue-design.md §3):
@@ -414,6 +415,11 @@ test("version-2 intake: versions, answers, submit and contacts", async (t) => {
       // A bound is a number, or {taxYear: n} stored as its offset.
       const fixed = (bound) => (typeof bound === "number" ? bound : null);
       const offset = (bound) => bound?.taxYear ?? null;
+      // Option ranges (070): value → {from, to}, null when no option has one.
+      const ranges = (options) => {
+        const limited = (options ?? []).filter((o) => o.taxYears);
+        return limited.length ? Object.fromEntries(limited.map((o) => [o.value, o.taxYears])) : null;
+      };
       for (const question of topOf(CATALOGUE_SOURCE)) {
         expected.push({
           field_id: question.id,
@@ -427,6 +433,7 @@ test("version-2 intake: versions, answers, submit and contacts", async (t) => {
           max_value: fixed(question.max),
           min_tax_year_offset: offset(question.min),
           max_tax_year_offset: offset(question.max),
+          option_tax_years: ranges(question.options),
           sensitive: question.type === "phone",
         });
         for (const field of question.fields ?? [])
@@ -442,17 +449,21 @@ test("version-2 intake: versions, answers, submit and contacts", async (t) => {
             max_value: fixed(field.max),
             min_tax_year_offset: offset(field.min),
             max_tax_year_offset: offset(field.max),
+            option_tax_years: ranges(field.options),
             sensitive: field.type === "phone",
           });
       }
       const actual = (
         await f.sql(
-          `select field_id,type,options,required_to_submit,show_if,step,group_id,min_value,max_value,min_tax_year_offset,max_tax_year_offset,sensitive
+          `select field_id,type,options,required_to_submit,show_if,step,group_id,min_value,max_value,min_tax_year_offset,max_tax_year_offset,option_tax_years,sensitive
              from vitally_private.intake_fields where version=2 order by field_id`,
         )
       ).rows;
       const sort = (list) => list.toSorted((a, b) => (a.field_id < b.field_id ? -1 : 1));
       assert.deepEqual(sort(actual), sort(expected));
+      // The catalogue limits some options and questions to tax years (#42).
+      assert.deepEqual(actual.find((row) => row.field_id === "refund_method").option_tax_years, { check: { to: 2025 } });
+      assert.ok(actual.find((row) => row.field_id === "inc_gig").show_if.some((c) => c.op === "taxYear" && c.from === 2026));
       const sensitive = actual.filter((row) => row.sensitive).map((row) => row.field_id);
       assert.deepEqual(sensitive.toSorted(), ["sp_phone", "tp_phone"]);
       // The loader stores each question's own options; the browser checks
@@ -545,7 +556,7 @@ test("version-2 intake: versions, answers, submit and contacts", async (t) => {
         ).rows[0].missing;
         assert.deepEqual(
           server.toSorted(),
-          missingToSubmit(2, answers, contact).toSorted(),
+          withTaxYear(VALUE_CASES_TAX_YEAR, () => missingToSubmit(2, answers, contact)).toSorted(),
           JSON.stringify(answers).slice(0, 80),
         );
       }
@@ -667,6 +678,210 @@ test("version-2 intake: versions, answers, submit and contacts", async (t) => {
         await assert.rejects(put(showIf), rejected("VALIDATION"), JSON.stringify(showIf));
       const stray = await f.sql("select count(*)::int as n from vitally_private.intake_fields where version = 9");
       assert.equal(stray.rows[0].n, 0);
+    });
+
+    // Change add-13614c-rev-10-2026 (#42, design D1, D2), migration 070: the
+    // tax-year ranges of the catalogue. Each test moves this file's own
+    // workspace and puts its season back.
+    const setSeason = (season) =>
+      f.sql("update public.workspaces set current_season=$2 where id=$1", [f.workspaceId, season]);
+    const startSeason = Number(
+      (await f.sql("select current_season from public.workspaces where id=$1", [f.workspaceId])).rows[0].current_season,
+    );
+    const missingOf = async (caseId) =>
+      (
+        await f.sql(
+          `select vitally_private.intake_missing(c.intake_version, c.answers, coalesce((select jsonb_strip_nulls(jsonb_build_object(
+              'tp_phone', k.phone, 'sp_phone', k.spouse_phone, 'best_contact_time', to_jsonb(k.best_contact_time),
+              'best_contact_note', k.best_contact_note)) from public.case_contacts k where k.case_id=c.id), '{}'::jsonb),
+              vitally_private.case_tax_year(c)) as missing
+             from public.cases c where c.id=$1 and c.workspace_id=$2`,
+          [caseId, f.workspaceId],
+        )
+      ).rows[0].missing;
+
+    await t.test("an option until tax year 2025: a season-2027 draft refuses Check by mail, season 2026 accepts it (#42)", async () => {
+      try {
+        await setSeason(2027);
+        const { caseId } = await v2Case(f);
+        await assert.rejects(save(f, caseId, { refund_method: "check" }), rejected("VALIDATION"));
+        assert.equal((await caseRow(f, caseId)).answers.refund_method, undefined, "the refused save stored nothing");
+        await save(f, caseId, { refund_method: "direct_deposit" });
+        // An option offered from tax year 2026 only.
+        await save(f, caseId, { payment_method: "other" });
+        await assert.rejects(save(f, caseId, { payment_method: "mail" }), rejected("VALIDATION"));
+        await setSeason(2026);
+        const { caseId: older } = await v2Case(f);
+        await save(f, older, { refund_method: "check", payment_method: "mail" });
+        assert.equal((await caseRow(f, older)).answers.refund_method, "check");
+        await assert.rejects(save(f, older, { payment_method: "other" }), rejected("VALIDATION"));
+      } finally {
+        await setSeason(startSeason);
+      }
+    });
+
+    await t.test("a question from tax year 2026: gig income is required in season 2027, not in 2026 (#42)", async () => {
+      try {
+        await setSeason(2027);
+        const { inc_gig: _gig, ...noGig } = completeAnswers({ inc_self_employed: "yes" }, { taxYear: 2026 });
+        assert.equal(_gig, "no", "the browser asks gig income in tax year 2026");
+        const { caseId } = await v2Case(f);
+        await save(f, caseId, noGig);
+        assert.deepEqual(await missingOf(caseId), ["inc_gig"]);
+        await assert.rejects(f.act(f.applicantA, caseId, "SUBMIT", { confirmed: true }), rejected("VALIDATION"));
+        await save(f, caseId, { inc_gig: "no" });
+        assert.deepEqual(await missingOf(caseId), []);
+        await f.act(f.applicantA, caseId, "SUBMIT", { confirmed: true });
+        await setSeason(2026);
+        const answers = completeAnswers({ inc_self_employed: "yes" });
+        assert.equal("inc_gig" in answers, false, "the browser doesn't ask it in tax year 2025");
+        const { caseId: older } = await v2Case(f);
+        await save(f, older, answers);
+        assert.deepEqual(await missingOf(older), []);
+        await f.act(f.applicantA, older, "SUBMIT", { confirmed: true });
+      } finally {
+        await setSeason(startSeason);
+      }
+    });
+
+    await t.test("a draft holding Check by mail, carried into season 2027: missing at submit, other saves accepted (#42)", async () => {
+      try {
+        await setSeason(2026);
+        const answers = completeAnswers({ inc_self_employed: "no", refund_method: "check" });
+        assert.equal(answers.evt_energy, "no", "tax year 2025 asks the energy question");
+        const { caseId } = await v2Case(f);
+        await save(f, caseId, answers);
+        assert.deepEqual(await missingOf(caseId), []);
+        await setSeason(2027);
+        assert.deepEqual(await missingOf(caseId), ["refund_method"]);
+        assert.deepEqual(
+          withTaxYear(2026, () => missingToSubmit(2, answers, {})),
+          ["refund_method"],
+          "the browser names the same question",
+        );
+        await assert.rejects(f.act(f.applicantA, caseId, "SUBMIT", { confirmed: true }), rejected("VALIDATION"));
+        // The browser still sends answers the year doesn't ask (evt_energy), and
+        // the phone alone: both are accepted, and nothing stored is rewritten.
+        await save(f, caseId, { tp_phone: "2155550101" });
+        await save(f, caseId, { evt_energy: "no" });
+        assert.equal((await caseRow(f, caseId)).answers.refund_method, "check");
+        await save(f, caseId, { refund_method: "direct_deposit" });
+        const next = completeAnswers({ ...(await caseRow(f, caseId)).answers }, { taxYear: 2026 });
+        await save(f, caseId, next);
+        assert.deepEqual(await missingOf(caseId), []);
+        await f.act(f.applicantA, caseId, "SUBMIT", { confirmed: true });
+      } finally {
+        await setSeason(startSeason);
+      }
+    });
+
+    await t.test("the server's missing list mirrors the browser's in tax year 2026 (#42)", async () => {
+      const sets = [
+        completeAnswers({}, { taxYear: 2026 }),
+        (({ inc_gig: _g, ...rest }) => rest)(completeAnswers({ inc_self_employed: "yes" }, { taxYear: 2026 })),
+        { ...completeAnswers({}, { taxYear: 2026 }), refund_method: "check" },
+        { ...completeAnswers({}, { taxYear: 2026 }), payment_method: "mail" },
+        { ...completeAnswers({}, { taxYear: 2026 }), payment_method: "other" },
+        { ...completeAnswers({}, { taxYear: 2026 }), evt_energy: "yes" },
+        completeAnswers({ inc_self_employed: "no", refund_method: "check", payment_method: "mail" }),
+      ];
+      for (const answers of sets)
+        for (const year of [2025, 2026]) {
+          const server = (
+            await f.sql("select vitally_private.intake_missing(2::smallint, $1::jsonb, '{}'::jsonb, $2::int) as missing", [
+              JSON.stringify(answers),
+              year,
+            ])
+          ).rows[0].missing;
+          assert.deepEqual(
+            server.toSorted(),
+            withTaxYear(year, () => missingToSubmit(2, answers, {})).toSorted(),
+            `${year} ${JSON.stringify(answers).slice(0, 80)}`,
+          );
+        }
+    });
+
+    await t.test("intake_holds and check_intake_value read tax-year ranges (#42)", async () => {
+      const holds = async (showIf, taxYear) =>
+        (
+          await f.sql("select vitally_private.intake_holds($1::jsonb, '{}'::jsonb, $2::int) as held", [
+            JSON.stringify(showIf),
+            taxYear,
+          ])
+        ).rows[0].held;
+      const from2026 = [{ op: "taxYear", from: 2026 }];
+      const to2025 = [{ op: "taxYear", to: 2025 }];
+      const only2026 = [{ op: "taxYear", from: 2026, to: 2026 }];
+      assert.equal(await holds(from2026, 2026), true);
+      assert.equal(await holds(from2026, 2027), true);
+      assert.equal(await holds(from2026, 2025), false);
+      assert.equal(await holds(to2025, 2025), true);
+      assert.equal(await holds(to2025, 2026), false);
+      assert.equal(await holds(only2026, 2026), true);
+      assert.equal(await holds(only2026, 2027), false);
+      assert.equal(await holds(from2026, null), false, "no tax year never holds a range");
+      assert.equal(await holds([{ op: "any", groups: [to2025, [{ field: "m", op: "filled" }]] }], 2025), true);
+      // A multi value with one option out of range is refused; in range accepted.
+      const check = async (field, value, taxYear) =>
+        (
+          await f.sql(
+            "select vitally_private.check_intake_value(jsonb_populate_record(null::vitally_private.intake_fields, $1::jsonb), $2::jsonb, $3::int) as ok",
+            [JSON.stringify(field), JSON.stringify(value), taxYear],
+          )
+        ).rows[0].ok;
+      const multi = { version: 2, field_id: "m", type: "multi", step: 1, options: ["a", "b"], option_tax_years: { b: { from: 2026 } } };
+      assert.equal(await check(multi, ["a", "b"], 2026), true);
+      assert.equal(await check(multi, ["a", "b"], 2025), false);
+      assert.equal(await check(multi, ["a"], 2025), true);
+      assert.equal(await check(multi, ["b"], null), false);
+      const choice = { ...multi, type: "choice" };
+      assert.equal(await check(choice, "b", 2026), true);
+      assert.equal(await check(choice, "b", 2025), false);
+      assert.equal(await check(choice, "c", 2026), false, "a value no option has");
+    });
+
+    await t.test("the loader refuses a malformed tax-year range, and stores a good one (#42)", async () => {
+      const put = (question) =>
+        f.sql("select vitally_private.put_intake_field(9::smallint, $1::jsonb, 1::smallint, null)", [
+          JSON.stringify({ id: "x", type: "choice", options: [{ value: "a" }], ...question }),
+        ]);
+      for (const bad of [{}, { from: "2026" }, { from: 2026.5 }, { to: 25 }, { from: 2027, to: 2026 }, { from: 2026, extra: 1 }, { from: null }]) {
+        await assert.rejects(put({ showIf: [{ op: "taxYear", ...bad }] }), rejected("VALIDATION"), `showIf ${JSON.stringify(bad)}`);
+        await assert.rejects(put({ options: [{ value: "a", taxYears: bad }] }), rejected("VALIDATION"), `option ${JSON.stringify(bad)}`);
+      }
+      await assert.rejects(put({ showIf: [{ op: "taxYear", from: 2026, field: "y" }] }), rejected("VALIDATION"), "a field");
+      for (const bad of [null, 2026, [2026], "2026"])
+        await assert.rejects(put({ options: [{ value: "a", taxYears: bad }] }), rejected("VALIDATION"), `option ${JSON.stringify(bad)}`);
+      const stray = await f.sql("select count(*)::int as n from vitally_private.intake_fields where version = 9");
+      assert.equal(stray.rows[0].n, 0);
+      // A good range is stored in version 2 (the table holds only version 2),
+      // inside a transaction that is rolled back.
+      const put2 = (question) =>
+        f.sql("select vitally_private.put_intake_field(2::smallint, $1::jsonb, 1::smallint, null)", [
+          JSON.stringify({ type: "choice", options: [{ value: "a" }], ...question }),
+        ]);
+      await f.sql("begin");
+      try {
+        await put2({
+          id: "range_probe",
+          options: [{ value: "a", taxYears: { to: 2025 } }, { value: "b" }, { value: "c", taxYears: { from: 2026, to: 2027 } }],
+          showIf: [{ op: "taxYear", from: 2024 }],
+        });
+        await put2({ id: "plain_probe" });
+        const { rows } = await f.sql(
+          "select field_id, option_tax_years, show_if from vitally_private.intake_fields where version=2 and field_id in ('plain_probe','range_probe') order by field_id",
+        );
+        assert.deepEqual(rows, [
+          { field_id: "plain_probe", option_tax_years: null, show_if: [] },
+          {
+            field_id: "range_probe",
+            option_tax_years: { a: { to: 2025 }, c: { from: 2026, to: 2027 } },
+            show_if: [{ op: "taxYear", from: 2024 }],
+          },
+        ]);
+      } finally {
+        await f.sql("rollback");
+      }
     });
 
     await t.test("the loader refuses a catalogue without steps", async () => {

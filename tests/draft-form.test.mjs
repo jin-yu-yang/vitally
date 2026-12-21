@@ -1,11 +1,14 @@
 import test from "node:test";
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+import { createHash } from "node:crypto";
+import { PDFDocument } from "pdf-lib";
 import {
-  FORM_FILES, FORM_SHA256, FIELD_MAPS, hasForm, draftFields, draftFieldNames, draftStamp,
+  FORM_FILES, FORM_SHA256, FIELD_MAPS, hasForm, draftFields, draftFieldNames, draftStamp, commentsField, consentFields,
 } from "../src/draft-form.mjs";
 import { FORM_TAX_YEARS } from "../src/tax-year.mjs";
 import { shadedName } from "../src/shaded-fields.mjs";
-import { findQuestion, wording } from "../src/intake-catalogue.mjs";
+import { findQuestion, wording, withTaxYear } from "../src/intake-catalogue.mjs";
 import { setHantMap } from "../src/hant.mjs";
 import * as OpenCC from "opencc-js";
 import HANT_MAP from "../src/zh-hant.mjs";
@@ -120,8 +123,8 @@ const MARRIED = Object.freeze({
   additional_notes: "My 1099-INT has not arrived yet.",
 });
 
-const OPTIONS = { form: "en", reference: "VT-ABCD-EFGH", today: "2026-10-04" };
-const draft = (answers = MARRIED, options = OPTIONS) => draftFields(answers, options);
+const OPTIONS = { form: "en", taxYear: 2025, reference: "VT-ABCD-EFGH", today: "2026-10-04" };
+const draft = (answers = MARRIED, options = OPTIONS) => withTaxYear(options.taxYear, () => draftFields(answers, options));
 
 test("the three forms are named and pinned, by tax year", () => {
   assert.deepEqual(FORM_FILES, {
@@ -130,6 +133,11 @@ test("the three forms are named and pinned, by tax year", () => {
       "zh-s": "src/forms/f13614cn-2025.pdf",
       "zh-t": "src/forms/f13614ct-2025.pdf",
     },
+    2026: {
+      en: "src/forms/f13614c-2026.pdf",
+      "zh-s": "src/forms/f13614cn-2026.pdf",
+      "zh-t": "src/forms/f13614ct-2026.pdf",
+    },
   });
   assert.deepEqual(FORM_SHA256, {
     2025: {
@@ -137,7 +145,20 @@ test("the three forms are named and pinned, by tax year", () => {
       "zh-s": "a8c4909bf41a947cd7bcffdca4c106b8e5640fc4f24cc9bb4f29f018f121f5c2",
       "zh-t": "f3eef75ca2683ab106281198b33c7ea0485f06dcadd9f16decfe4d790ac33487",
     },
+    2026: {
+      en: "0cc9ebf282b7bc9e13ad21b7e9ea169d9a85b5e72e859d697720d7a7547b7fd4",
+      "zh-s": "59c241587192122ee9219e52ea101aaa46f4cbf9ac0a0a273134016db2beaf3d",
+      "zh-t": "7f9ec52f56899a9d8dd64ff5558a24449289fc1a6668f48a03991b6a9d2f6fa7",
+    },
   });
+});
+
+test("every committed form file matches its pin", () => {
+  for (const [year, pins] of Object.entries(FORM_SHA256))
+    for (const [form, pin] of Object.entries(pins)) {
+      const bytes = readFileSync(new URL(`../${FORM_FILES[year][form]}`, import.meta.url));
+      assert.equal(createHash("sha256").update(bytes).digest("hex"), pin, `${year} ${form}`);
+    }
 });
 
 test("the form tables are keyed by exactly the tax years that have a form", () => {
@@ -145,13 +166,23 @@ test("the form tables are keyed by exactly the tax years that have a form", () =
   assert.deepEqual(Object.keys(FORM_SHA256).map(Number), FORM_TAX_YEARS);
   assert.deepEqual(Object.keys(FIELD_MAPS).map(Number), FORM_TAX_YEARS);
   assert.equal(hasForm(2025), true);
-  assert.equal(hasForm(2026), false);
+  assert.equal(hasForm(2026), true);
+  assert.equal(hasForm(2024), false);
   assert.equal(hasForm(null), false);
 });
 
 test("a tax year without a form is refused with NO_FORM", () => {
-  assert.throws(() => draftFields(MARRIED, { ...OPTIONS, taxYear: 2026 }), (e) => e instanceof Error && e.code === "NO_FORM");
-  assert.throws(() => draftFieldNames("en", 2026), (e) => e.code === "NO_FORM");
+  assert.throws(() => draftFields(MARRIED, { ...OPTIONS, taxYear: 2024 }), (e) => e instanceof Error && e.code === "NO_FORM");
+  assert.throws(() => draftFieldNames("en", 2024), (e) => e.code === "NO_FORM");
+});
+
+test("the tax year is required: no default year picks a form", () => {
+  const { taxYear: _omitted, ...withoutYear } = OPTIONS;
+  assert.throws(() => draftFields(MARRIED, withoutYear), (e) => e.code === "NO_FORM");
+  assert.throws(() => draftFieldNames("en"), (e) => e.code === "NO_FORM");
+  assert.throws(() => commentsField("en"), (e) => e.code === "NO_FORM");
+  assert.throws(() => consentFields("en"), (e) => e.code === "NO_FORM");
+  assert.throws(() => draftFieldNames("fr", 2026), /Unknown draft form: fr/);
 });
 
 test("naming the tax year 2025 changes nothing", () => {
@@ -216,7 +247,7 @@ test("yes/no pairs, choices and the marital boxes", () => {
   assert.ok(!checks.some((n) => n.includes("liveWorkYes")));
   assert.equal(new Set(checks).size, checks.length, "no box twice");
   // Every produced name is one the map knows.
-  const known = new Set(draftFieldNames("en"));
+  const known = new Set(draftFieldNames("en", 2025));
   for (const name of [...checks, ...Object.keys(text)]) assert.ok(known.has(name), name);
 });
 
@@ -381,7 +412,7 @@ test("the Chinese forms use their own marital and rental names", () => {
     assert.ok(checks.includes(F("page1[0].maritalStatus[0].liveWithSpouse[0].liveWithNo[0]")), form);
     assert.ok(checks.includes(F("page2[0].receivedMoneyFrom[0].incomeRentingHouse[0].incomeRentingHouse[0]")), form);
     assert.ok(!checks.some((n) => n.includes("lastDay") || n.includes("liveApart")), form);
-    const known = new Set(draftFieldNames(form));
+    const known = new Set(draftFieldNames(form, 2025));
     for (const name of checks) assert.ok(known.has(name), `${form} ${name}`);
     assert.ok(!known.has(F("page2[0].receivedMoneyFrom[0].incomeRentingHouse[0]")), form);
   }
@@ -431,7 +462,7 @@ test("the stamp and the file name", () => {
 
 test("draftFieldNames covers all four household rows and the 15080 fields", () => {
   for (const form of ["en", "zh-s", "zh-t"]) {
-    const names = draftFieldNames(form);
+    const names = draftFieldNames(form, 2025);
     assert.equal(new Set(names).size, names.length, form);
     for (let k = 1; k <= 4; k++)
       for (const column of ["nameFirstLast", "dateOfBirth", "relationshipToYou", "monthsLivedHome", "singleMarried", "usCitizen", "residentUSCandaMexico", "fullTimeStudent", "totallyPermanentlyDisabled", "issuedIPPIN"])
@@ -485,7 +516,7 @@ test("the relationship box follows the form's language; the English form keeps E
   assert.equal(row(traditional, 2), HANT_MAP["继子女"]);
 });
 
-test("the 简体 form: Not sure in Chinese with the catalogue's wording, joined with 、", () => {
+test("the 简体 form: Not sure in Chinese with the catalogue's wording, joined with 、", () => withTaxYear(2025, () => {
   const { comments } = draft(MARRIED, { ...OPTIONS, form: "zh-s" });
   const notSure = [
     zhWording("claimed_by_other"),
@@ -505,9 +536,9 @@ test("the 简体 form: Not sure in Chinese with the catalogue's wording, joined 
     ].join("\n\n"),
   );
   assert.ok(comments.includes("不确定：是否有其他人（如父母或成年子女）可以在其报税表上将您或配偶列为受抚养人？、成员 1："));
-});
+}));
 
-test("the 繁體 form: the same lines through the Traditional map; the client's text as typed", () => {
+test("the 繁體 form: the same lines through the Traditional map; the client's text as typed", () => withTaxYear(2025, () => {
   const answers = { ...MARRIED, additional_notes: "我的 1099 表还没收到。", inc_other_desc: "陪审员报酬" };
   const { comments } = withHant(() => draft(answers, { ...OPTIONS, form: "zh-t" }));
   const hant = (simplified) => {
@@ -534,7 +565,7 @@ test("the 繁體 form: the same lines through the Traditional map; the client's 
   assert.ok(comments.startsWith("我的 1099 表还没收到。\n\n不確定：是否有其他人（如父母或成年子女）可以在其報稅表上將您或配偶列為受撫養人？、成員 1：是否持有身份保護碼（IP PIN）？、小費、"));
   // Without the map the form would print Simplified: the test above sees the difference.
   assert.notEqual(draft(answers, { ...OPTIONS, form: "zh-t" }).comments, comments);
-});
+}));
 
 test("the 繁體 form with the map loaded: no generated character is left in Simplified", () => {
   // Not sure answers, six people (two past the form's rows) and client text
@@ -648,3 +679,102 @@ test("stamp wording follows the preparer entries", () => {
   assert.equal(draft(MARRIED, { ...OPTIONS, shaded: null }).preparerEntries, false);
   assert.equal(draftStamp("VT-ABCD-EFGH", "2026-10-04", { preparerEntries: true }), "DRAFT – online answers and preparer entries, 10/04/2026, VT-ABCD-EFGH");
 });
+
+// ---------------------------------------------------------------------------
+// Tax year 2026: the Rev. 10-2026 forms (design D5)
+// ---------------------------------------------------------------------------
+
+const OPTIONS_2026 = { ...OPTIONS, taxYear: 2026 };
+const pdf2026 = async (form) => {
+  const warn = console.warn;
+  console.warn = () => {}; // pdf-lib's note that it drops the XFA layer
+  try {
+    return await PDFDocument.load(readFileSync(new URL(`../${FORM_FILES[2026][form]}`, import.meta.url)));
+  } finally {
+    console.warn = warn;
+  }
+};
+
+test("every 2026 name exists with its type", async () => {
+  for (const form of ["en", "zh-s", "zh-t"]) {
+    const map = FIELD_MAPS[2026].forms[form];
+    const texts = new Set([
+      ...Object.values(map.text).map(([box]) => F(box)),
+      ...consentFields(form, 2026),
+      commentsField(form, 2026),
+    ]);
+    const pdf = (await pdf2026(form)).getForm();
+    const names = draftFieldNames(form, 2026);
+    assert.equal(new Set(names).size, names.length, form);
+    for (const name of names) {
+      if (texts.has(name) || /\.namesOf\[0\]\.Row[1-4]\[0\]\./.test(name)) assert.doesNotThrow(() => pdf.getTextField(name), `${form}: ${name}`);
+      else assert.doesNotThrow(() => pdf.getCheckBox(name), `${form}: ${name}`);
+    }
+  }
+});
+
+test("the 2026 map's per-form names (design D5)", () => {
+  const consent = (stem) => ["primaryTaxpayer", "primaryDateSigned", "secondaryTaxpayer", "secondaryDateSigned"].map((n) => F(`${stem}${n}[0]`));
+  assert.deepEqual(consentFields("en", 2026), consent("page1[1]."));
+  assert.deepEqual(consentFields("zh-s", 2026), consent("page7[0]."));
+  assert.deepEqual(consentFields("zh-t", 2026), consent("page6[0]."));
+  for (const form of ["en", "zh-s", "zh-t"]) assert.deepEqual(consentFields(form, 2025), consent("page6[0]."), form);
+  assert.equal(commentsField("zh-s", 2026), F("page5[0].AdditionalNotesComments[0]"));
+  for (const form of ["en", "zh-t"]) assert.equal(commentsField(form, 2026), F("page5[0].AdditionalComments[0].AdditionalNotesComments[0]"), form);
+  for (const form of ["en", "zh-s", "zh-t"]) {
+    const names = draftFieldNames(form, 2026).join("\n");
+    // Gone from Rev. 10-2026: Check by mail, Direct Pay, installment, mail, energy items.
+    assert.doesNotMatch(names, /refundCheckMail|blanceInstallmentAgreement|energyEfficientItems/, form);
+    assert.deepEqual(Object.keys(FIELD_MAPS[2026].forms[form].choice.refund_method), ["direct_deposit", "split", "other"], form);
+    assert.deepEqual(Object.keys(FIELD_MAPS[2026].forms[form].choice.payment_method), ["bank_account", "other"], form);
+  }
+});
+
+test("EN 2026 gig No is reportLossNo[1]", () => withTaxYear(2026, () => {
+  const loss = "page2[0].receivedMoneyFrom[0].lossLastReturn[0].";
+  const yes = draft({ inc_self_employed: "yes", inc_self_employed_prior_loss: "no", inc_gig: "yes" }, OPTIONS_2026);
+  assert.ok(yes.checks.includes(F(`${loss}reportLossNo[0]`)));
+  assert.ok(yes.checks.includes(F(`${loss}gigIncomeYes[0]`)));
+  assert.ok(!yes.checks.includes(F(`${loss}reportLossNo[1]`)));
+  const no = draft({ inc_self_employed: "yes", inc_self_employed_prior_loss: "yes", inc_gig: "no" }, OPTIONS_2026);
+  assert.ok(no.checks.includes(F(`${loss}reportLossYes[0]`)));
+  assert.ok(no.checks.includes(F(`${loss}reportLossNo[1]`)));
+  assert.ok(!no.checks.includes(F(`${loss}reportLossNo[0]`)));
+  assert.ok(!no.checks.includes(F(`${loss}gigIncomeYes[0]`)));
+  for (const form of ["zh-s", "zh-t"]) {
+    const zh = draft({ inc_self_employed: "yes", inc_gig: "no" }, { ...OPTIONS_2026, form });
+    assert.ok(zh.checks.includes(F("page2[0].receivedMoneyFrom[0].gigIncome[0].gigIncomeNo[0]")), form);
+  }
+}));
+
+test("zh-t 2026 balance due Other", () => withTaxYear(2026, () => {
+  const { checks, text } = draft({ payment_method: "other", payment_method_other: "現場付款" }, { ...OPTIONS_2026, form: "zh-t" });
+  assert.ok(checks.includes(F("page1[0].haveBlanceDue[0].otherOption[0]")));
+  assert.equal(text[F("page1[0].haveBlanceDue[0].otherSpecify[0]")], "現場付款");
+  // The English and Simplified forms: their own Other box, the specify box TextField1.
+  for (const [form, other] of [["en", "blanceMailPayment[0]"], ["zh-s", "blanceDirectPay[0]"]]) {
+    const result = draft({ payment_method: "other", payment_method_other: "At the site" }, { ...OPTIONS_2026, form });
+    assert.deepEqual(result.checks, [F(`page1[0].haveBlanceDue[0].${other}`)], form);
+    assert.equal(result.text[F("page1[0].haveBlanceDue[0].TextField1[0]")], "At the site", form);
+  }
+}));
+
+test("zh-s 2026 two states", () => withTaxYear(2026, () => {
+  const { checks } = draft({ multi_state: "yes" }, { ...OPTIONS_2026, form: "zh-s" });
+  assert.ok(checks.includes(F("page1[0].anyoneElseClaim[0].didYouLive[0].liveYes[0]")));
+  assert.ok(!checks.includes(F("page1[0].anyoneElseClaim[0].otherClaimYes[0]")));
+  assert.deepEqual(draft({ multi_state: "no" }, OPTIONS_2026).checks, [F("page1[0].liveTwoStates[0].twoStatesNo[0]")]);
+  assert.deepEqual(draft({ multi_state: "yes" }, { ...OPTIONS_2026, form: "zh-t" }).checks, [F("page1[0].liveWorkStates[0].liveWorkYes[0]")]);
+}));
+
+test("a married client's 2026 draft: every produced name is in the 2026 map; 2025-only answers tick nothing", () => withTaxYear(2026, () => {
+  for (const form of ["en", "zh-s", "zh-t"]) {
+    const result = draft({ ...MARRIED, refund_method: "check", payment_method: "installment" }, { ...OPTIONS_2026, form });
+    const known = new Set(draftFieldNames(form, 2026));
+    for (const name of [...result.checks, ...Object.keys(result.text)]) assert.ok(known.has(name), `${form} ${name}`);
+    assert.ok(!result.checks.some((n) => /dueARefund|haveBlanceDue/.test(n)), form);
+    assert.equal(result.commentsField, commentsField(form, 2026), form);
+    assert.deepEqual(result.consentFields, consentFields(form, 2026), form);
+    for (const name of consentFields(form, 2026)) assert.ok(Object.hasOwn(result.text, name), `${form} ${name}`);
+  }
+}));

@@ -2,6 +2,7 @@
 import CATALOGUE_DATA from "./intake-catalogue-data.mjs";
 import { fill, sourceText } from "./language.mjs";
 import { defaultTaxYear } from "./tax-year.mjs";
+import { tidyLines } from "./page-text.mjs";
 
 // ---------------------------------------------------------------------------
 // The active tax year (make-tax-year-follow-season, design D4). The raw data
@@ -17,16 +18,88 @@ const isPlainObject = (value) => value !== null && typeof value === "object" && 
 const isYearOffset = (value) =>
   isPlainObject(value) && Object.keys(value).length === 1 && Number.isInteger(value.taxYear);
 
+/** Whether `year` is in an inclusive tax-year range `{ from?, to? }`. */
+const inRange = (range, year) => (range.from ?? -Infinity) <= year && year <= (range.to ?? Infinity);
+
+// Page text limited by line (tools/build-intake-catalogue.mjs, textBlock): a
+// list of `{ text: { en?, zh? }, taxYears? }` lines. The lines in range, each
+// language's joined by tidyLines (the builder's own join), give the `{ en, zh }`
+// the unranged form has; null when both are empty.
+const PAGE_TEXT = new Set(["intro", "introUnmarried", "footer"]);
+function pageTextFor(lines, year) {
+  const kept = lines.filter((line) => !line.taxYears || inRange(line.taxYears, year));
+  const out = {
+    en: tidyLines(kept.flatMap((line) => line.text.en ?? [])),
+    zh: tidyLines(kept.flatMap((line) => line.text.zh ?? [])),
+  };
+  return out.en || out.zh ? out : null;
+}
+
+// An item's own range: `taxYears` on an option, tip or page-text line, or a
+// question's `{ op: "taxYear" }` show-if conditions (the builder appends
+// them). Out of range, the item is dropped; in range, the range is removed,
+// so a year resolves to the shape it had before ranges (an emptied show-if
+// goes too).
+const isTaxYearCondition = (condition) => condition?.op === "taxYear";
+const itemInRange = (item, year) =>
+  !isPlainObject(item) ||
+  ((!item.taxYears || inRange(item.taxYears, year)) &&
+    (!Array.isArray(item.showIf) || item.showIf.filter(isTaxYearCondition).every((c) => inRange(c, year))));
+function withoutRange(item) {
+  if (!isPlainObject(item)) return item;
+  const ranged = Array.isArray(item.showIf) && item.showIf.some(isTaxYearCondition);
+  if (!item.taxYears && !ranged) return item;
+  const { taxYears, showIf, ...rest } = item;
+  if (showIf !== undefined) {
+    const kept = ranged ? showIf.filter((c) => !isTaxYearCondition(c)) : showIf;
+    if (kept.length) rest.showIf = kept;
+  }
+  return rest;
+}
+
+// The items `raw` limits to tax years (add-13614c-rev-10-2026, design D1),
+// resolved for `year`: a question (or group field), option, tip or page-text
+// line out of range is dropped and one in range loses its range; a
+// question's wording in range from `wordingByYear` replaces its `wording`.
+// So catalogueFor(2025) stays what it was before ranges. `holds` still reads
+// a `{ op: "taxYear" }` condition against the active year, should one reach
+// it unresolved.
+function rangesFor(value, key, year) {
+  if (Array.isArray(value)) return value.filter((item) => itemInRange(item, year)).map(withoutRange);
+  if (!isPlainObject(value)) return value;
+  if (PAGE_TEXT.has(key))
+    return Object.fromEntries(
+      Object.entries(value).map(([variant, text]) => [variant, Array.isArray(text) ? pageTextFor(text, year) : text]),
+    );
+  if (Array.isArray(value.wordingByYear)) {
+    const { wordingByYear, ...rest } = value;
+    const alternative = wordingByYear.find((entry) => inRange(entry, year));
+    return alternative ? { ...rest, wording: alternative.wording } : rest;
+  }
+  return value;
+}
+
 /**
- * A deep-frozen copy of `raw` for one tax year: every `en` string filled with
- * the year, every `zh` string holding a placeholder turned into
- * `{ template, params: { taxYear } }` (sourceText converts the template to
- * 繁體, then fills it), and every `{ taxYear: n }` turned into year + n.
- * Anything else is copied as it is.
+ * A deep-frozen copy of `raw` for one tax year: its tax-year ranges resolved
+ * (rangesFor), every `en` string filled with the year, every `zh` string
+ * holding a placeholder turned into `{ template, params: { taxYear } }`
+ * (sourceText converts the template to 繁體, then fills it), and every
+ * `{ taxYear: n }` turned into year + n. A sub-step's list of question ids
+ * loses the questions the year drops. Anything else is copied as it is.
  */
 export function resolveCatalogue(raw, year) {
   const params = { taxYear: year };
-  const walk = (value, key) => {
+  const dropped = new Set(
+    (raw?.steps ?? []).flatMap((step) =>
+      (step.sections ?? []).flatMap((section) =>
+        (section.questions ?? []).filter((question) => !itemInRange(question, year)).map((question) => question.id),
+      ),
+    ),
+  );
+  const walk = (original, key) => {
+    let value = rangesFor(original, key, year);
+    if (key === "questions" && Array.isArray(value) && value.every((id) => typeof id === "string"))
+      value = value.filter((id) => !dropped.has(id));
     if (typeof value === "string") {
       if (key === "en") return fill(value, params);
       if (key === "zh" && HOLDS_TAX_YEAR.test(value)) return Object.freeze({ template: value, params: Object.freeze({ ...params }) });
@@ -41,10 +114,13 @@ export function resolveCatalogue(raw, year) {
   return walk(raw, null);
 }
 
+// The raw catalogue every year resolves from: the generated data, except
+// inside withCatalogueSource (tests).
+let source = CATALOGUE_DATA;
 const resolved = new Map();
 /** The catalogue for one tax year, resolved once and kept. */
 export function catalogueFor(year) {
-  if (!resolved.has(year)) resolved.set(year, resolveCatalogue(CATALOGUE_DATA, year));
+  if (!resolved.has(year)) resolved.set(year, resolveCatalogue(source, year));
   return resolved.get(year);
 }
 
@@ -61,6 +137,28 @@ export function useTaxYear(year) {
 /** The window's active tax year. */
 export const activeTaxYear = () => taxYear;
 
+/**
+ * Tests only: runs `fn` with `raw` as the catalogue every year resolves from
+ * (catalogueFor, the active CATALOGUE, offeredAnswers), and puts the real one
+ * back afterwards, also when `fn` throws. Lists other modules read once at
+ * load keep the real catalogue.
+ */
+export function withCatalogueSource(raw, fn) {
+  const swap = (next) => {
+    source = next;
+    resolved.clear();
+    notOfferedCache.clear();
+    CATALOGUE = catalogueFor(taxYear);
+  };
+  const previous = source;
+  swap(raw);
+  try {
+    return fn();
+  } finally {
+    swap(previous);
+  }
+}
+
 /** Runs `fn` under `year` and puts the previous year back, also when it throws. */
 export function withTaxYear(year, fn) {
   const previous = taxYear;
@@ -74,6 +172,14 @@ export function withTaxYear(year, fn) {
 
 // Year-free (ids only), so read once.
 export const MATERIALS_ITEMS = CATALOGUE_DATA.materials;
+
+// Every top-level question id of any tax year: the raw catalogue keeps a
+// question limited to tax years that a year's resolved copy drops.
+const ANY_YEAR_IDS = new Set(
+  (CATALOGUE_DATA.steps ?? []).flatMap((step) => step.sections.flatMap((section) => section.questions.map((q) => q.id))),
+);
+/** Whether `id` is a top-level question of some tax year (the save whitelist). */
+export const isQuestionId = (id) => ANY_YEAR_IDS.has(id);
 
 // `version` is kept for the callers' sake; every caller passes 2, the only one.
 export const stepsFor = (version) => CATALOGUE.steps;
@@ -149,6 +255,7 @@ const wholeNumber = (value) =>
   typeof value === "string" && /^(0|[1-9][0-9]*)$/.test(value.trim()) ? Number(value.trim()) : null;
 
 const holds = (condition, answers) => {
+  if (condition.op === "taxYear") return inRange(condition, taxYear);
   if (condition.op === "any")
     return (condition.groups ?? []).some((group) => group.every((inner) => holds(inner, answers)));
   const value = answers?.[condition.field];
@@ -188,14 +295,55 @@ export const leadOf = (substep, { variant = "general", lang = "en", answers } = 
 export const introOf = (section, { variant = "general", lang = "en", answers } = {}) =>
   section?.intro ? inVariant(forClient(section.intro, section.introUnmarried, answers), variant, lang) : "";
 
-/** A copy of `answers` without the keys of hidden top-level questions. Other keys stay. */
+// The option values each top-level question of `raw` doesn't offer in
+// `year` (design D2): id -> Set. Kept per year for the active source.
+const notOfferedCache = new Map();
+function notOffered(raw, year) {
+  if (raw === source && notOfferedCache.has(year)) return notOfferedCache.get(year);
+  const out = new Map();
+  for (const step of raw?.steps ?? [])
+    for (const section of step.sections ?? [])
+      for (const question of section.questions ?? []) {
+        const values = (question.options ?? [])
+          .filter((option) => option.taxYears && !inRange(option.taxYears, year))
+          .map((option) => option.value);
+        if (values.length) out.set(question.id, new Set(values));
+      }
+  if (raw === source) notOfferedCache.set(year, out);
+  return out;
+}
+
+/**
+ * A copy of `answers` without a stored choice, or an element of a stored
+ * multi-choice, whose option the tax year doesn't offer (design D2): it counts
+ * as unanswered for the case, and the stored answers are never changed. A
+ * value no year offers is left as it is (checkValue refuses it).
+ * `raw` and `year` default to the catalogue's source and the active year.
+ */
+export function offeredAnswers(answers = {}, { raw = source, year = taxYear } = {}) {
+  const gone = notOffered(raw, year);
+  const out = {};
+  for (const [key, value] of Object.entries(answers ?? {})) {
+    const values = gone.get(key);
+    if (!values) out[key] = value;
+    else if (Array.isArray(value)) out[key] = value.filter((item) => !values.has(item));
+    else if (!values.has(value)) out[key] = value;
+  }
+  return out;
+}
+
+/** A copy of `answers` without the keys of hidden top-level questions, of
+ * questions some tax year asks but the active one doesn't (evt_energy from
+ * 2026), and without what the tax year doesn't offer (offeredAnswers). Other
+ * keys stay. The stored answers are never changed. */
 export function visibleAnswers(version, answers = {}) {
-  const hidden = new Set(
-    allQuestions(version)
-      .filter((question) => !isVisible(question, answers))
-      .map((question) => question.id),
+  const offered = offeredAnswers(answers);
+  const questions = allQuestions(version);
+  const asked = new Set(questions.map((question) => question.id));
+  const hidden = new Set(questions.filter((question) => !isVisible(question, offered)).map((question) => question.id));
+  return Object.fromEntries(
+    Object.entries(offered).filter(([key]) => !hidden.has(key) && (asked.has(key) || !isQuestionId(key))),
   );
-  return Object.fromEntries(Object.entries(answers ?? {}).filter(([key]) => !hidden.has(key)));
 }
 
 // ---------------------------------------------------------------------------
@@ -329,9 +477,10 @@ export function canSeeContact(record, person) {
   return Boolean(person.id) && (person.id === record?.preparerId || person.id === record?.reviewerId);
 }
 
-/** IDs of required, visible, unanswered questions. Contact fields come from `contact`. */
+/** IDs of required, visible, unanswered questions. Contact fields come from `contact`.
+ * An answer the tax year doesn't offer counts as unanswered (offeredAnswers). */
 export function missingToSubmit(version, answers = {}, contact = {}) {
-  const merged = { ...answers };
+  const merged = offeredAnswers(answers);
   for (const [id, key] of Object.entries(CONTACT_FIELDS)) {
     const value = contact?.[key] !== undefined ? contact[key] : contact?.[id];
     if (value !== undefined) merged[id] = value;

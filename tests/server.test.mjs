@@ -308,6 +308,9 @@ test("the five form PDFs are served and nothing else under forms", async () => {
       "/src/forms/f13614c-2025.pdf",
       "/src/forms/f13614cn-2025.pdf",
       "/src/forms/f13614ct-2025.pdf",
+      "/src/forms/f13614c-2026.pdf",
+      "/src/forms/f13614cn-2026.pdf",
+      "/src/forms/f13614ct-2026.pdf",
       "/src/forms/f14446-pcdc-en.pdf",
       "/src/forms/f14446-pcdc-zh-t.pdf",
       "/src/forms/exit-form-pcdc.pdf",
@@ -321,7 +324,7 @@ test("the five form PDFs are served and nothing else under forms", async () => {
     for (const path of [
       "/src/forms/other.pdf",
       "/src/forms/../server.mjs",
-      "/src/forms/f13614c-2026.pdf",
+      "/src/forms/f13614c-2027.pdf",
       "/src/forms/f13614cx-2025.pdf",
       "/src/forms/%2e%2e/server.mjs",
       "/src/forms/",

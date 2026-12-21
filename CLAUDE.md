@@ -179,13 +179,13 @@ Working notes from apply are scratch:
   - **Always:** `npm test` (unit).
   - **Migrations, SQL functions or other database behaviour:** `npm run db:migrate:test`, then `npm run test:database`.
   - **Sign-in:** `npm run test:auth-browser`.
-  - **Anything a browser shows or does** (views, `app.mjs`, the controller, CSS, the story): `npm run test:browser` (Playwright, about 20–25 minutes locally).
+  - **Anything a browser shows or does** (views, `app.mjs`, the controller, CSS, the story): `npm run test:browser` (Playwright, about 20–25 minutes locally). For the tax-year-2026 intake or the 2026 draft 13614-C, also `npm run test:browser:ty2026` (a workspace in its 2027 season; the draft in English, 简体 and 繁體; Chrome).
   - **Client text in Chinese:** `npm run build:hant -- --check`.
   - **Server-only changes** (for example `server.mjs` or `tools/`): their unit tests, plus any suite whose behaviour they reach.
   - Say which checks you ran and why the others weren't needed.
   - **CI** (`.github/workflows/ci.yml`) runs on every pull request, every push to `main`, and on demand:
     - `checks`: `npm test`, `npm run build:hant -- --check`, a check that `npm run build:intake` leaves nothing to commit, and `npx openspec validate --all`. It is the only job `main` requires.
-    - `database`, `sign-in` and `story` (two legs, one per browser order): each starts a fresh local Supabase stack, applies the migrations, and runs `npm run test:database`, `npm run test:auth-browser` or the story, in New York time.
+    - `database`, `sign-in` and `story` (two legs, one per browser order): each starts a fresh local Supabase stack, applies the migrations, and runs `npm run test:database`, `npm run test:auth-browser` or the story, in New York time. The `sign-in` job also runs `npm run test:browser:ty2026`, as its step "Tax year 2026 intake and drafts".
   - **A passing CI run can stand in for the local database, sign-in and story runs** when all of these hold:
     - it ran on the commit you are verifying: the pull request's run, or `gh workflow run ci.yml --ref <branch>` on a pushed branch;
     - every job that covers the change passed. A skipped or cancelled job doesn't count. A job that passes on a re-run counts, but say that it failed first;

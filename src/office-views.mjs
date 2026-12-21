@@ -13,6 +13,7 @@ import {
   isVisible,
   missingToSubmit,
   MATERIALS_ITEMS,
+  offeredAnswers,
 } from "./intake-catalogue.mjs";
 import { renderQuestion, formatAnswer, invalidAnswers, visibleSubsteps } from "./intake-form.mjs";
 import { defaultTaxYear } from "./tax-year.mjs";
@@ -790,7 +791,9 @@ function accordion(id, title, { open, needs, summary = "", body = "" }) {
 }
 
 // A closed part: the answers it holds, on one line.
-function partSummary(id, answers, variant) {
+// A choice the tax year doesn't offer counts as unanswered (offeredAnswers).
+function partSummary(id, stored, variant) {
+  const answers = offeredAnswers(stored);
   const text = substepQuestions(id)
     .filter((question) => isVisible(question, answers))
     .map((question) => formatAnswer(question, answers[question.id], { variant, lang: "en", answers }))

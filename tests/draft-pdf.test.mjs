@@ -9,12 +9,13 @@ import {
 } from "pdf-lib";
 import fontkit from "@pdf-lib/fontkit";
 import * as bundled from "../src/vendor/pdf-lib.mjs";
-import { FORM_FILES, FORM_SHA256, draftFields, draftFieldNames } from "../src/draft-form.mjs";
+import { FORM_FILES, FORM_SHA256, draftFields, draftFieldNames, commentsField, consentFields } from "../src/draft-form.mjs";
+import { withTaxYear } from "../src/intake-catalogue.mjs";
 import { shadedName, shadedNames, readShaded } from "../src/shaded-fields.mjs";
 import HANT_MAP from "../src/zh-hant.mjs";
 import { describeFocus, focusSelectors } from "../src/ui.mjs";
 import {
-  CJK_DRAW, DRAFT_FONTS, DRAFT_FONT_FIXTURES, WIN_ANSI_CODE_POINTS, buildDraftPdf, buildEditingCopy, readFilledCopy, createDraftOffer, draftFontFiles,
+  CJK_DRAW, DRAFT_FONTS, DRAFT_FONT_FIXTURES, WIN_ANSI_CODE_POINTS, buildDraftPdf, fieldPage, buildEditingCopy, readFilledCopy, createDraftOffer, draftFontFiles,
   draftFontsFor, draftLink, fieldsNeedFont, needsEmbeddedFont, patchSubsetPadding, printable,
 } from "../src/draft-pdf.mjs";
 
@@ -50,7 +51,7 @@ const BASE = Object.freeze({
   gcf_consent: "no",
   additional_notes: "My 1099-INT has not arrived yet.",
 });
-const OPTIONS = { reference: "VT-ABCD-EFGH", today: "2026-10-04" };
+const OPTIONS = { taxYear: 2025, reference: "VT-ABCD-EFGH", today: "2026-10-04" };
 
 /** A fontFiles stand-in that records whether the builder touched it. */
 function watchedFiles(files = []) {
@@ -195,8 +196,8 @@ test("every name the map can produce exists in its form, with the right type", a
   for (const form of Object.keys(FORM_FILES[2025])) {
     const pdf = await PDFDocument.load(await formBytes(form));
     const fields = pdf.getForm();
-    for (const name of draftFieldNames(form)) assert.ok(fields.getField(name), `${form}: ${name}`);
-    const rows = draftFieldNames(form).filter((name) => /namesOf\[0\]\.Row[1-4]\[0\]/.test(name));
+    for (const name of draftFieldNames(form, 2025)) assert.ok(fields.getField(name), `${form}: ${name}`);
+    const rows = draftFieldNames(form, 2025).filter((name) => /namesOf\[0\]\.Row[1-4]\[0\]/.test(name));
     assert.equal(rows.length, 40, `${form}: four rows of ten columns`);
     // The two kinds land on the right kind of box.
     const produced = draftFields({ ...BASE, gcf_consent: "yes", gcf_tp_signature: "Mei Lin", gcf_tp_date: "2026-02-01" }, { ...OPTIONS, form });
@@ -478,7 +479,7 @@ test("a 简体 form with six household members and long notes overflows in Chine
 test("the Chinese continued heading fits the page on both Chinese forms", async () => {
   const doc = await PDFDocument.load(await formBytes("zh-s"));
   const page = doc.getPage(4);
-  const box = doc.getForm().getTextField(draftFieldNames("zh-s").find((name) => /AdditionalNotesComments/.test(name)))
+  const box = doc.getForm().getTextField(draftFieldNames("zh-s", 2025).find((name) => /AdditionalNotesComments/.test(name)))
     .acroField.getWidgets()[0].getRectangle();
   const room = page.getWidth() - 2 * box.x;
   for (const form of ["zh-s", "zh-t"]) {
@@ -784,7 +785,7 @@ test("a short note stays in its box and a case with no section is unchanged", as
 // The editing copy and the reader for a filled copy
 // ---------------------------------------------------------------------------
 
-const EDIT_OPTIONS = { reference: "VT-ABCD-EFGH", today: "2026-10-24" };
+const EDIT_OPTIONS = { taxYear: 2025, reference: "VT-ABCD-EFGH", today: "2026-10-24" };
 async function editingCopy(answers, { shaded = {}, version = 3, reference = EDIT_OPTIONS.reference, lib = PDFLib } = {}) {
   const fields = draftFields(answers, { ...EDIT_OPTIONS, form: "en" });
   return buildEditingCopy({
@@ -899,4 +900,213 @@ test("stored values come back through the reader, a two-line note included", asy
   const shaded = { household1QualifyingChild: "na", incomeNotes: "line one\nline two", incomeRefundAmount: "412.00", itemizedLastYearYes: true };
   const { raw } = await readFilledCopy({ PDFLib, bytes: await editingCopy(BASE, { shaded }), reference: "VT-ABCD-EFGH" });
   assert.deepEqual(readShaded(raw, { form: "en" }).values, shaded);
+});
+
+// ---------------------------------------------------------------------------
+// Tax year 2026: the Rev. 10-2026 forms (design D5)
+// ---------------------------------------------------------------------------
+
+const formBytes2026 = (form) => readFile(new URL(`../${FORM_FILES[2026][form]}`, import.meta.url));
+const OPTIONS_2026 = { ...OPTIONS, taxYear: 2026 };
+const fields2026 = (answers, form, extra = {}) => withTaxYear(2026, () => draftFields(answers, { ...OPTIONS_2026, form, ...extra }));
+async function build2026(answers, { form = "en", fontFiles = [], flatten = true, fields = fields2026(answers, form) } = {}) {
+  const bytes = await buildDraftPdf({
+    PDFLib, fontkit, formBytes: await formBytes2026(form), fontFiles, fields,
+    stamp: fields.stamp, fileName: fields.fileName, flatten,
+  });
+  return { bytes, fields, doc: await PDFDocument.load(bytes) };
+}
+const rect2026 = (pdf, name) => pdf.getForm().getField(F(name)).acroField.getWidgets()[0].getRectangle();
+const near = (got, want, what) => assert.ok(Math.abs(got - want) <= 0.5, `${what}: ${got}, expected ${want}`);
+
+test("2026 rectangles pin the traps: the two-states row, the balance-due Other box, the EN gig row", async () => {
+  const pdfs = Object.fromEntries(await Promise.all(["en", "zh-s", "zh-t"].map(async (form) => [form, await PDFDocument.load(await formBytes2026(form))])));
+  // "Did you live in two or more states" moved down a row, to y = 366.8, in every language.
+  near(rect2026(pdfs.en, "page1[0].liveTwoStates[0].twoStatesYes[0]").y, 366.8, "en two states");
+  near(rect2026(pdfs["zh-s"], "page1[0].anyoneElseClaim[0].didYouLive[0].liveYes[0]").y, 366.8, "zh-s two states");
+  near(rect2026(pdfs["zh-t"], "page1[0].liveWorkStates[0].liveWorkYes[0]").y, 366.8, "zh-t two states");
+  // The "Can anyone else claim you" row is the one above it: not the two-states row.
+  for (const pdf of Object.values(pdfs)) assert.ok(rect2026(pdf, "page1[0].anyoneElseClaim[0].otherClaimYes[0]").y > 370);
+  // The balance-due Other box, whatever each form calls it.
+  near(rect2026(pdfs.en, "page1[0].haveBlanceDue[0].blanceMailPayment[0]").x, 586.8, "en Other");
+  near(rect2026(pdfs["zh-s"], "page1[0].haveBlanceDue[0].blanceDirectPay[0]").x, 586.8, "zh-s Other");
+  near(rect2026(pdfs["zh-t"], "page1[0].haveBlanceDue[0].otherOption[0]").x, 586.8, "zh-t Other");
+  // EN GIG income: Yes and No on one row; No is reportLossNo[1], below the loss question's own No.
+  const loss = "page2[0].receivedMoneyFrom[0].lossLastReturn[0].";
+  const gigYes = rect2026(pdfs.en, `${loss}gigIncomeYes[0]`);
+  const gigNo = rect2026(pdfs.en, `${loss}reportLossNo[1]`);
+  near(gigYes.x, 237.6, "en gig Yes");
+  near(gigNo.x, 284.4, "en gig No");
+  near(gigNo.y, gigYes.y, "en gig No on the gig row");
+  assert.ok(rect2026(pdfs.en, `${loss}reportLossNo[0]`).y > gigYes.y + 10, "the loss question's No is the row above");
+});
+
+test("fieldPage reads the page from the PDF, with or without the widget's /P", async () => {
+  const doc = await PDFDocument.load(await formBytes2026("en"));
+  const pages = doc.getPages();
+  assert.equal(pages.indexOf(fieldPage(doc, F("page1[1].primaryTaxpayer[0]"))), 5, "page1[1] is the sixth page");
+  assert.equal(pages.indexOf(fieldPage(doc, F("page5[0].AdditionalComments[0].AdditionalNotesComments[0]"))), 4);
+  const zhs = await PDFDocument.load(await formBytes2026("zh-s"));
+  assert.equal(zhs.getPages().indexOf(fieldPage(zhs, F("page7[0].primaryTaxpayer[0]"))), 5, "page7[0] is the sixth page");
+  // Without /P: the page whose /Annots holds the widget.
+  const field = doc.getForm().getField(F("page1[1].primaryDateSigned[0]"));
+  field.acroField.getWidgets()[0].dict.delete(PDFName.of("P"));
+  assert.equal(pages.indexOf(fieldPage(doc, field)), 5);
+});
+
+test("EN 2026 consent stays blank without consent", async () => {
+  const signed = { ...BASE, gcf_tp_signature: "Mei Lin", gcf_tp_date: "2026-02-01" };
+  const without = await build2026({ ...signed, gcf_consent: "no" }, { flatten: false });
+  for (const name of consentFields("en", 2026)) assert.equal(without.doc.getForm().getTextField(name).getText(), undefined, name);
+  // A fields object that carries the 15080 text is still held back without consentPage.
+  const carried = fields2026({ ...signed, gcf_consent: "yes" }, "en");
+  assert.equal(carried.text[F("page1[1].primaryTaxpayer[0]")], "Mei Lin");
+  const forced = await build2026(signed, { flatten: false, fields: { ...carried, consentPage: false } });
+  for (const name of consentFields("en", 2026)) assert.equal(forced.doc.getForm().getTextField(name).getText(), undefined, name);
+  // Nor is it drawn: a signature in Chinese is drawn on the page, not set in the field.
+  const fontFiles = await fontFilesFor("en");
+  const chinese = { ...BASE, gcf_tp_signature: "林美", gcf_tp_date: "2026-02-01" };
+  const held = await build2026(chinese, { fontFiles, fields: { ...fields2026({ ...chinese, gcf_consent: "yes" }, "en"), consentPage: false } });
+  for (const page of held.doc.getPages()) assert.ok(!drawnText(page).some((line) => line.text.includes("林美")));
+});
+
+test("zh-s and zh-t 2026 consent stay blank without consent: no box is filled and nothing is drawn on Form 15080", async () => {
+  for (const form of ["zh-s", "zh-t"]) {
+    const signed = { ...BASE, gcf_tp_signature: "Mei Lin", gcf_tp_date: "2026-02-01", gcf_sp_signature: "Wei Lin", gcf_sp_date: "2026-02-01" };
+    const names = consentFields(form, 2026);
+    assert.ok(names.length > 0, form);
+    const without = await build2026({ ...signed, gcf_consent: "no" }, { form, flatten: false });
+    for (const name of names) assert.equal(without.doc.getForm().getTextField(name).getText(), undefined, `${form} ${name}`);
+    // A Chinese signature would be drawn on the page: without consent, the Form 15080 page has nothing drawn.
+    const fontFiles = await fontFilesFor(form);
+    const chinese = { ...BASE, gcf_tp_signature: "林美", gcf_tp_date: "2026-02-01", gcf_sp_signature: "林伟", gcf_sp_date: "2026-02-01", gcf_consent: "no" };
+    const { doc } = await build2026(chinese, { form, fontFiles });
+    const template = await PDFDocument.load(await formBytes2026(form));
+    const page = template.getPages().indexOf(fieldPage(template, template.getForm().getField(names[0])));
+    assert.ok(page >= 0, `${form}: the Form 15080 page`);
+    assert.deepEqual(drawnText(doc.getPage(page)), [], `${form}: nothing drawn on page ${page + 1}`);
+    for (const p of doc.getPages()) assert.ok(!drawnText(p).some((line) => /林美|林伟/.test(line.text)), `${form}: no signature anywhere`);
+  }
+});
+
+test("EN 2026 consent: the signature is drawn on the Form 15080 page (page 6), not page 1", async () => {
+  const latin = await build2026({ ...BASE, gcf_consent: "yes", gcf_tp_signature: "Mei Lin", gcf_tp_date: "2026-02-01" }, { flatten: false });
+  const box = latin.doc.getForm().getTextField(F("page1[1].primaryTaxpayer[0]"));
+  assert.equal(box.getText(), "Mei Lin");
+  assert.equal(latin.doc.getForm().getTextField(F("page1[1].primaryDateSigned[0]")).getText(), "02/01/2026");
+  const fontFiles = await fontFilesFor("en");
+  const { doc } = await build2026({ ...BASE, gcf_consent: "yes", gcf_tp_signature: "林美", gcf_tp_date: "2026-02-01" }, { fontFiles });
+  assert.equal(doc.getPageCount(), 6);
+  assert.ok(drawnText(doc.getPage(5)).some((line) => line.text === "林美"), "on page 6");
+  assert.ok(!drawnText(doc.getPage(0)).some((line) => line.text.includes("林美")), "not on page 1");
+});
+
+test("zh-s 2026 long notes continue", async () => {
+  const words = [];
+  while (words.join(" ").length < 3000) words.push(`word${words.length}`);
+  const long = words.join(" ").slice(0, 3000).replace(/\s+\S*$/, "");
+  const answers = { ...BASE, additional_notes: long };
+  const fields = fields2026(answers, "zh-s");
+  assert.equal(fields.commentsField, F("page5[0].AdditionalNotesComments[0]"));
+  assert.equal(fieldsNeedFont(fields), false);
+  const { doc } = await build2026(answers, { form: "zh-s", fields });
+  assert.equal(doc.getPageCount(), 7);
+  const box = drawnText(doc.getPage(4));
+  // The Rev. 10-2026 box has 20 ruled lines, about 20 pt apart; each line sits on its rule.
+  assert.equal(box.length, 20);
+  assert.deepEqual(box.map((line) => line.y), fields.commentLines);
+  const rect = (await PDFDocument.load(await formBytes2026("zh-s"))).getForm().getField(fields.commentsField).acroField.getWidgets()[0].getRectangle();
+  for (const { y } of box) assert.ok(y > rect.y && y < rect.y + rect.height, `${y} in the box`);
+  assert.equal(box[0].text, long.slice(0, box[0].text.length), "the notes start in the box");
+  assert.equal(box.at(-1).text, "(continued on page 7)");
+  const seventh = drawnLines(doc.getPage(6));
+  assert.equal(seventh[0], "Additional comments (continued)");
+  const printed = [...box.slice(0, -1).map((line) => line.text), ...seventh.slice(1)].join(" ").split(/\s+/);
+  assert.deepEqual(printed, long.split(" "));
+});
+
+test("the 2026 English and Traditional comment lines sit on their own rules", async () => {
+  for (const form of ["en", "zh-t"]) {
+    const answers = { ...BASE, additional_notes: Array.from({ length: 40 }, (_, i) => `Line ${i + 1}`).join("\n") };
+    const fields = fields2026(answers, form);
+    assert.equal(fields.commentLines.length, 20, form);
+    const { doc } = await build2026(answers, { form, fields });
+    assert.equal(doc.getPageCount(), 7, form);
+    assert.deepEqual(drawnText(doc.getPage(4)).map((line) => line.y), fields.commentLines, form);
+  }
+});
+
+// ---------------------------------------------------------------------------
+// Tax year 2026: the shaded section (design D6)
+// ---------------------------------------------------------------------------
+
+async function editingCopy2026(answers, { shaded = {}, version = 3, reference = EDIT_OPTIONS.reference } = {}) {
+  const fields = withTaxYear(2026, () => draftFields(answers, { ...EDIT_OPTIONS, taxYear: 2026, form: "en" }));
+  return buildEditingCopy({
+    PDFLib, fontkit, formBytes: await formBytes2026("en"), fontFiles: await fontFilesFor("en"),
+    fields, shaded, reference, version, taxYear: 2026,
+  });
+}
+
+test("the 2026 editing copy keeps exactly its 103 shaded fields, holding the saved values", async () => {
+  const shaded = { incomeQualifiedOvertime: true, incomeQualifiedOvertimeCount: 3, info1098Vli: true, household1LowIncome: "no" };
+  const doc = await PDFDocument.load(await editingCopy2026(BASE, { shaded }));
+  const form = doc.getForm();
+  const names = form.getFields().map((f) => f.getName());
+  assert.equal(names.length, 103);
+  assert.deepEqual([...names].sort(), [...shadedNames("en", 2026)].sort());
+  assert.ok(form.getCheckBox(shadedName("incomeQualifiedOvertime", "en", 2026)).isChecked());
+  assert.equal(form.getTextField(shadedName("incomeQualifiedOvertimeCount", "en", 2026)).getText(), "3");
+  assert.ok(form.getCheckBox(shadedName("info1098Vli", "en", 2026)).isChecked());
+});
+
+test("a filled 2026 copy reads overtime, its count and 1098-VLI", async () => {
+  const doc = await PDFDocument.load(await editingCopy2026(BASE, { version: 2 }));
+  const form = doc.getForm();
+  form.getCheckBox(shadedName("incomeQualifiedOvertime", "en", 2026)).check();
+  form.getTextField(shadedName("incomeQualifiedOvertimeCount", "en", 2026)).setText("3");
+  form.getCheckBox(shadedName("info1098Vli", "en", 2026)).check();
+  const { raw, version } = await readFilledCopy({ PDFLib, bytes: await doc.save(), reference: "VT-ABCD-EFGH" });
+  assert.equal(version, 2);
+  assert.deepEqual(readShaded(raw, { form: "en", taxYear: 2026 }), {
+    values: { incomeQualifiedOvertime: true, incomeQualifiedOvertimeCount: 3, info1098Vli: true }, errors: [],
+  });
+});
+
+test("a copy of the other tax year is refused, naming a field (Review Focus 4)", async () => {
+  // A 2025 copy with the vehicle credit ticked: on a 2026 case that box would read as 1098-VLI.
+  const old = await PDFDocument.load(await editingCopy(BASE));
+  old.getForm().getCheckBox(shadedName("infoVehicleCredit", "en", 2025)).check();
+  const read2025 = await readFilledCopy({ PDFLib, bytes: await old.save(), reference: "VT-ABCD-EFGH" });
+  const refused = readShaded(read2025.raw, { form: "en", taxYear: 2026 });
+  assert.ok(refused.errors.length > 0);
+  assert.match(refused.errors[0].message, /^1099-MISC is not on the tax year 2026 form\./);
+  // The reverse: a 2026 copy on a 2025 case.
+  const read2026 = await readFilledCopy({ PDFLib, bytes: await editingCopy2026(BASE), reference: "VT-ABCD-EFGH" });
+  const back = readShaded(read2026.raw, { form: "en", taxYear: 2025 });
+  assert.match(back.errors[0].message, /^Qualified overtime is not on the tax year 2025 form\./);
+  // Each copy on its own year's case is fine.
+  assert.deepEqual(readShaded(read2025.raw, { form: "en", taxYear: 2025 }).errors, []);
+  assert.deepEqual(readShaded(read2026.raw, { form: "en", taxYear: 2026 }).errors, []);
+});
+
+test("a 2026 draft prints saved shaded values under the 2026 names, notes on their own pages", async () => {
+  const shaded = { incomeW2sCount: 2, incomeQualifiedOvertime: true, incomeQualifiedOvertimeCount: 3, info1098Vli: true, incomeNotes: "Two jobs.", infoNotes: "Fictional note.", infoVin: "1HGCM82633A004352" };
+  for (const form of ["en", "zh-s", "zh-t"]) {
+    const fields = fields2026(BASE, form, { shaded });
+    assert.equal(fields.text[shadedName("incomeW2sCount", form, 2026)], "2", form);
+    assert.equal(fields.text[shadedName("incomeQualifiedOvertimeCount", form, 2026)], "3", form);
+    assert.ok(fields.checks.includes(shadedName("incomeQualifiedOvertime", form, 2026)), form);
+    assert.ok(fields.checks.includes(shadedName("info1098Vli", form, 2026)), form);
+    // A stored key of the other year stays stored, and prints nowhere.
+    assert.ok(!Object.values(fields.text).includes("1HGCM82633A004352"), form);
+    const doc = await PDFDocument.load(await formBytes2026(form));
+    for (const note of fields.notes) assert.equal(note.page, doc.getPages().indexOf(fieldPage(doc, note.name)) + 1, `${form} ${note.block}`);
+    assert.deepEqual(fields.notes.map((n) => n.page), [2, 3], form);
+  }
+  const zhs = fields2026(BASE, "zh-s", { shaded });
+  assert.equal(zhs.text[F("page2[0].incomeIncluded[0].formW2sNumber[1]")], "2", "zh-s W-2 count");
+  assert.equal(zhs.text[F("page2[0].incomeIncluded[0].formW2sNumber[0]")], "3", "zh-s overtime count");
+  const { doc } = await build2026(BASE, { form: "zh-s", flatten: false, fields: zhs });
+  assert.equal(doc.getForm().getTextField(F("page2[0].incomeIncluded[0].formW2sNumber[1]")).getText(), "2");
 });

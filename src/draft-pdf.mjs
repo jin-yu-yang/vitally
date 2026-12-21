@@ -3,8 +3,7 @@
 // passed in, never imported, so this module loads with the page while the
 // libraries (src/vendor/pdf-lib.mjs) and the fonts load only when the draft is
 // asked for. The PDF never leaves the browser.
-import { COMMENTS_FIELD } from "./draft-form.mjs";
-import { SHADED_FIELDS, shadedName, shadedNames, shadedPrint } from "./shaded-fields.mjs";
+import { allShadedNames, shadedFieldsFor, shadedName, shadedNames, shadedPrint } from "./shaded-fields.mjs";
 
 // ---------------------------------------------------------------------------
 // Fonts (Task 1's decision: docs/superpowers/notes/2026-10-04-draft-font-spike.md)
@@ -101,11 +100,14 @@ export function needsEmbeddedFont(text) {
   return false;
 }
 
-const page6 = (name) => name.includes(".page6[0].");
-/** The values that will be printed (page 6 only with consent). */
+// Form 15080's boxes (draftFields' `consentFields`): blank unless `consentPage`.
+// Taken from the map, never from a name: the 2026 forms call them page1[1].…,
+// page7[0].… or page6[0].….
+const consentHeld = (fields, name) => !fields?.consentPage && (fields?.consentFields ?? []).includes(name);
+/** The values that will be printed (Form 15080 only with consent). */
 const printedValues = (fields) => [
   ...Object.entries(fields?.text ?? {})
-    .filter(([name]) => fields?.consentPage || !page6(name))
+    .filter(([name]) => !consentHeld(fields, name))
     .map(([, value]) => value),
   fields?.comments ?? "",
   ...(fields?.notes ?? []).map((note) => note.text),
@@ -167,9 +169,10 @@ export function printable(text, font) {
   return out;
 }
 
-// The ruled lines of page 5 (Additional Notes/Comments), the same on the
-// three pinned forms: rules every 18 pt from y = 558 down to y = 36. Each line
-// of comments sits 2 pt above its rule.
+// The ruled lines of page 5 (Additional Notes/Comments) when `fields` doesn't
+// list them (`commentLines`, per form and tax year in draft-form.mjs): the
+// Rev. 10-2025 rules, every 18 pt from y = 558 down. Each line of comments
+// sits 2 pt above its rule.
 const RULED = { firstBaseline: 560, pitch: 18 };
 // The PDF's own lines when `fields.words` has none (draft-form.mjs gives them in the form's language).
 const ENGLISH_WORDS = Object.freeze({
@@ -268,6 +271,28 @@ function wrap(paragraph, widthOf, max) {
   return lines;
 }
 
+/**
+ * The page a field is on, from the PDF itself: its first widget's /P, else the
+ * page whose /Annots holds the widget. Never from the field's name (2026's
+ * `page1[1].` and `page7[0].` sit on the sixth page). `field` is a field or
+ * its full name.
+ */
+export function fieldPage(pdfDoc, field) {
+  const found = typeof field === "string" ? pdfDoc.getForm().getField(field) : field;
+  const widget = found.acroField.getWidgets()[0];
+  const pages = pdfDoc.getPages();
+  const ref = widget.P();
+  const byRef = ref && pages.find((page) => page.ref === ref);
+  if (byRef) return byRef;
+  const ownRef = pdfDoc.context.getObjectRef(widget.dict);
+  const byAnnots = pages.find((page) => {
+    const annots = page.node.Annots();
+    return annots?.asArray().some((entry) => entry === ownRef || pdfDoc.context.lookup(entry) === widget.dict);
+  });
+  if (!byAnnots) throw new Error(`No page holds the field ${found.getName()}`);
+  return byAnnots;
+}
+
 // ---------------------------------------------------------------------------
 // The builder
 // ---------------------------------------------------------------------------
@@ -331,14 +356,16 @@ export async function buildDraftPdf({
 
   const form = doc.getForm();
   const pages = doc.getPages();
-  const pageOf = (name) => pages[Number(/\.page(\d+)\[0\]\./.exec(name)?.[1] ?? 1) - 1];
+  const pageOf = (name) => fieldPage(doc, name);
+  const pageNumberOf = (name) => pages.indexOf(pageOf(name)) + 1;
+  const commentsName = fields?.commentsField ?? null;
   const later = []; // drawn after flattening, so no field appearance covers it
   let lost = false;
 
   // Single-line boxes.
   for (const [name, raw] of Object.entries(fields?.text ?? {})) {
-    if (name === COMMENTS_FIELD) continue;
-    if (!fields.consentPage && page6(name)) continue; // Form 15080 stays blank without consent
+    if (name === commentsName) continue;
+    if (consentHeld(fields, name)) continue; // Form 15080 stays blank without consent
     const value = oneLine(raw);
     if (value === "") continue;
     const field = form.getTextField(name);
@@ -360,7 +387,8 @@ export async function buildDraftPdf({
     const fitted = width > room ? Math.max(4, (size * room) / width) : size;
     const x = rect.x + borderOf(widget) + 2;
     const y = rect.y + Math.max(1.5, (rect.height - fitted * 0.7) / 2);
-    later.push(() => drawRuns(pageOf(name), shown, x, y, fitted));
+    const page = pageOf(name); // now: flattening removes the field
+    later.push(() => drawRuns(page, shown, x, y, fitted));
   }
 
   for (const name of fields?.checks ?? []) form.getCheckBox(name).check();
@@ -371,10 +399,10 @@ export async function buildDraftPdf({
   // made, and the viewer makes it (NeedAppearances).
   const viewerDraws = [];
   if (editing) {
-    for (const field of SHADED_FIELDS) {
+    for (const field of shadedFieldsFor(editing.taxYear)) {
       const value = editing.values?.[field.key];
       if (value === undefined || value === null || value === false || value === "") continue;
-      const name = shadedName(field.key, "en");
+      const name = shadedName(field.key, "en", editing.taxYear);
       if (field.kind === "box") {
         form.getCheckBox(name).check();
         continue;
@@ -436,7 +464,7 @@ export async function buildDraftPdf({
       const last = wrapped[capacity - 1];
       const rest = [paragraphs[last.index].slice(last.pos), ...paragraphs.slice(last.index + 1)];
       if (rest[0].trim() === "") rest.shift();
-      continuations.push(`Continued from page ${note.page}, ${note.block} notes:\n${rest.join("\n")}`);
+      continuations.push(`Continued from page ${pageNumberOf(note.name)}, ${note.block} notes:\n${rest.join("\n")}`);
     }
   }
 
@@ -446,9 +474,9 @@ export async function buildDraftPdf({
   if (comments !== "") {
     // The 14446 has no Additional Comments: with every character printable
     // there is nothing to write, and otherwise the notice has nowhere to go.
-    if (!form.getFieldMaybe(COMMENTS_FIELD))
+    if (!commentsName || !form.getFieldMaybe(commentsName))
       throw new Error("Some characters can't be printed, and this form has no Additional Comments field for the notice.");
-    const field = form.getTextField(COMMENTS_FIELD);
+    const field = form.getTextField(commentsName);
     const widget = field.acroField.getWidgets()[0];
     const rect = widget.getRectangle();
     const size = fontSizeOf(field);
@@ -461,7 +489,10 @@ export async function buildDraftPdf({
       const text = runs ? printable(paragraph, fonts) : paragraph;
       return wrap(text, runs ? runsWidth : helveticaWidth, maxWidth).map((line) => ({ text: line, runs }));
     });
-    const capacity = Math.floor((RULED.firstBaseline - rect.y) / RULED.pitch) + 1;
+    const baselines = fields?.commentLines?.length
+      ? fields.commentLines
+      : Array.from({ length: Math.floor((RULED.firstBaseline - rect.y) / RULED.pitch) + 1 }, (_, k) => RULED.firstBaseline - k * RULED.pitch);
+    const capacity = baselines.length;
     let inBox = lines;
     let overflow = [];
     if (lines.length > capacity) {
@@ -471,9 +502,9 @@ export async function buildDraftPdf({
       inBox = [...lines.slice(0, capacity - 1), { text: runs ? printable(marker, fonts) : marker, runs }];
       overflow = lines.slice(capacity - 1);
     }
-    const page5 = pageOf(COMMENTS_FIELD);
+    const page5 = pageOf(commentsName);
     later.push(() =>
-      inBox.forEach((line, k) => drawLine(page5, line, x, RULED.firstBaseline - k * RULED.pitch, size)));
+      inBox.forEach((line, k) => drawLine(page5, line, x, baselines[k], size)));
     // The continued pages: plain text, the same size as page 5 and the same width as the box.
     const [width, height] = [page5.getWidth(), page5.getHeight()];
     const pitch = size * 1.5;
@@ -551,17 +582,21 @@ function partialFlatten(PDFLib, form, keep) {
 }
 
 /**
- * The English 13614-C for the case's preparer: the client's answers drawn as
- * in the draft, with only the 106 shaded fields left fillable and holding
- * `shaded` (the stored values). `fields` is draftFields(…) made without
- * shaded values. Keywords carry the case and the section version, so the
- * upload can be checked. Never uploaded or stored.
+ * The English 13614-C of the case's tax year for the case's preparer: the
+ * client's answers drawn as in the draft, with only that year's shaded fields
+ * left fillable (106 for 2025, 103 for 2026) and holding `shaded` (the stored
+ * values; a key of another year is left out). `formBytes` is that year's
+ * form and `fields` is draftFields(…) for that year, made without shaded
+ * values. `taxYear` with no value means 2025, as shadedFieldsFor. Keywords
+ * carry the case and the section version, so the upload can be checked.
+ * Never uploaded or stored.
  */
-export function buildEditingCopy({ PDFLib, fontkit, formBytes, fontFiles = [], fields, shaded = {}, reference, version }) {
+export function buildEditingCopy({ PDFLib, fontkit, formBytes, fontFiles = [], fields, shaded = {}, reference, version, taxYear }) {
   return buildDraftPdf({
     PDFLib, fontkit, formBytes, fontFiles, fields, stamp: fields.stamp, fileName: fields.fileName,
     editing: {
-      keep: new Set(shadedNames("en")),
+      keep: new Set(shadedNames("en", taxYear)),
+      taxYear,
       values: shaded ?? {},
       keywords: ["vitally-shaded", `case:${reference}`, `version:${version}`],
     },
@@ -598,12 +633,13 @@ export async function readFilledCopy({ PDFLib, bytes, reference }) {
   // Fields first: a printed copy keeps neither its fields nor its Keywords,
   // and the Print sentence is the one that helps there.
   const form = doc.getForm();
+  // Every year's shaded names, so readShaded can see (and refuse) a copy of
+  // another tax year's form.
   const raw = {};
-  for (const field of SHADED_FIELDS) {
-    const name = shadedName(field.key, "en");
+  for (const [name, kind] of allShadedNames("en")) {
     if (!form.getFieldMaybe(name)) continue;
     try {
-      raw[name] = field.kind === "box" ? boxExport(form.getCheckBox(name)) : (form.getTextField(name).getText() ?? "");
+      raw[name] = kind === "box" ? boxExport(form.getCheckBox(name)) : (form.getTextField(name).getText() ?? "");
     } catch {
       raw[name] = ""; // a field of the wrong type: nothing readable, so nothing set
     }

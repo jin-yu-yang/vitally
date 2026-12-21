@@ -73,6 +73,8 @@ export const CARD_WHY = Object.freeze({
   rental_property_inc_rental_property: said("you rented out personal property", "出租过个人物品"),
   w2g_inc_gambling: said("you had gambling or lottery winnings", "有赌博或彩票奖金"),
   "1099nec_k_misc_inc_self_employed": said("you had contract or self-employment income", "有合同工或自雇收入"),
+  // From tax year 2026 the app summary follows gig income (add-13614c-rev-10-2026)
+  app_tax_summary_inc_gig: said("you had gig income (rideshare, delivery or similar)", "有零工收入（网约车、外卖等）"),
   app_tax_summary_inc_self_employed: said("you had contract or self-employment income", "有合同工或自雇收入"),
   business_costs_inc_self_employed: said("you had contract or self-employment income", "有合同工或自雇收入"),
   other_income_inc_other: said("you had other income", "有其他收入"),
@@ -91,6 +93,7 @@ export const CARD_WHY = Object.freeze({
   "1095a_evt_marketplace": said("you bought health insurance through the Marketplace", "通过医保交易市场购买了医疗保险"),
   energy_evt_energy: said("you made energy-efficient home improvements", "做过节能家居改造"),
   other_event_evt_other: said("something else happened this year", "今年还有其他事项"),
+  other_event_vehicle: said("you bought a new vehicle", "购买了新车"),
   debt_canceled_evt_debt_canceled: said("a debt was canceled or forgiven", "有债务被取消或免除"),
   disaster_evt_disaster: said("you had a loss in a federally declared disaster area", "在联邦宣布的灾区遭受过损失"),
   credit_disallowed_evt_credit_disallowed: said("a tax credit was disallowed in a prior year", "以往年度有税收抵免被拒"),
@@ -327,7 +330,14 @@ export const CARD_RULES = Object.freeze([
     label: { en: "Rideshare or delivery app annual tax summary (for example, the Uber or Lyft Tax Summary)", zh: "网约车或外卖平台的年度报税摘要" },
     why: CARD_WHY.app_tax_summary_inc_self_employed,
     hint: { en: "If you drive or deliver with an app", zh: "如果您开网约车或送外卖" },
-    match: yesOrUnsure("inc_self_employed"),
+    // Tax year 2025: contract work. From 2026: gig income, and also when
+    // contract work is not sure, because inc_gig is hidden then (ruling 5).
+    match: (a) => {
+      if (activeTaxYear() < 2026) return yesOrUnsure("inc_self_employed")(a);
+      const gig = yesOrUnsure("inc_gig", () => ({ ask: "inc_gig", why: CARD_WHY.app_tax_summary_inc_gig }))(a);
+      if (gig.length) return gig;
+      return a.inc_self_employed === "not_sure" ? yesOrUnsure("inc_self_employed")(a) : [];
+    },
   },
   {
     id: "business_costs", type: "household", substep: "income", ask: "inc_self_employed",
@@ -435,7 +445,10 @@ export const CARD_RULES = Object.freeze([
     id: "other_event", type: "household", substep: "events", ask: "evt_other",
     label: { en: "Any paper about this event", zh: "与此事相关的任何文件" },
     why: CARD_WHY.other_event_evt_other,
-    match: yesOrUnsure("evt_other", wroteWhy("evt_other_desc")),
+    // From tax year 2026 evt_other asks about a new vehicle
+    match: (a) => activeTaxYear() < 2026
+      ? yesOrUnsure("evt_other", wroteWhy("evt_other_desc"))(a)
+      : yesOrUnsure("evt_other", () => ({ why: CARD_WHY.other_event_vehicle }))(a),
   },
   {
     id: "debt_canceled", type: "household", substep: "events", ask: "evt_debt_canceled",

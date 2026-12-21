@@ -1,7 +1,7 @@
 // The 13614-C shaded-section editor (change add-preparer-13614c-fields,
 // design D7): the English editing copy in a full-screen layer beside `#app`,
-// drawn by pdf.js with its forms on, so only the 106 shaded fields the copy
-// keeps can be typed in. `render()` in app.mjs never touches it, so the
+// drawn by pdf.js with its forms on, so only the shaded fields the copy keeps
+// (its tax year's) can be typed in. `render()` in app.mjs never touches it, so the
 // preparer's edits survive every redraw, realtime included.
 //
 // Two parts. `createEditorSession` decides — what changed, when Save may be
