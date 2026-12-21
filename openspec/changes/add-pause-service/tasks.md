@@ -10,8 +10,8 @@
 
 ## 2. Error code and edge function
 
-- [ ] 2.1 `VT010` → `PAUSED` in `src/contracts.mjs` and the accounts function's copy, with the equality unit test passing
-- [ ] 2.2 `supabase/functions/accounts/handler.mjs`: read `vitally_service_state` right before sending, and send nothing (`emailSent: false`) when paused or unreadable; unit tests in `tests/accounts-function.test.mjs` (D10)
+- [x] 2.1 `VT010` → `PAUSED` in `src/contracts.mjs` and the accounts function's copy, with the equality unit test passing
+- [x] 2.2 `supabase/functions/accounts/handler.mjs`: read `vitally_service_state` right before sending, and send nothing (`emailSent: false`) when paused or unreadable; unit tests in `tests/accounts-function.test.mjs` (D10)
 
 ## 3. Browser: store and controller
 
