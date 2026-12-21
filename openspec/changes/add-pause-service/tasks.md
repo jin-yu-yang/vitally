@@ -6,7 +6,7 @@
 - [x] 1.4 §3: `vitally_create_case` re-created from 045 with the gate after its inline membership read; any RPC the completeness test finds validating before the gate is re-created with the gate first
 - [x] 1.5 §4: `vitally_private.workspace_open()` (no lock; raises only for the caller's own paused workspace) and one restrictive `paused_gate` SELECT policy per gated table, from an explicit list (D2)
 - [x] 1.6 §5: `vitally_service_state`, `vitally_pause_service`, `vitally_resume_service` (site coordinators only, idempotent by state, no clearance check) and `vitally_private.break_glass_resume` (owner only), with grants (D5, D7, D11)
-- [ ] 1.7 Run the new file through `database-quick.yml` and record how Realtime behaves when `paused_gate` raises for a subscriber (refinement 5, design Open Questions)
+- [x] 1.7 Run the new file through `database-quick.yml` and record how Realtime behaves when `paused_gate` raises for a subscriber (refinement 5, design Open Questions)
 
 ## 2. Error code and edge function
 
