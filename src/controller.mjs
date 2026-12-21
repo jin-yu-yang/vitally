@@ -378,6 +378,9 @@ export function createController({
   languages = [],
   // The demo-tools switch (demoToolsFromConfig); fixed for the session.
   demoTools = false,
+  // Loads the page afresh: a resumed workspace's windows start over, since
+  // nothing changed during a pause is replayed (change add-pause-service).
+  reload = () => globalThis.location?.reload?.(),
 }) {
   const state = {
     demoTools: demoTools === true,
@@ -391,6 +394,10 @@ export function createController({
     // answering null.
     session: "unknown", // 'unknown' | 'none' | 'present'
     principal: null,
+    // A paused workspace (change add-pause-service, design D6): null, or
+    // {pausedAt, pausedByName, canResume, access}. `access` ('staff' or
+    // 'applicant') chooses the staff or the client paused screen.
+    paused: null,
     connection: "unknown",
     error: null,
     // How many errors have been recorded: app.mjs's safety net compares it
@@ -843,6 +850,12 @@ export function createController({
   function noteFailure(error, { message, clearanceRead = false } = {}) {
     dropLocalRetry();
     state.errorCount += 1;
+    // Refused because the workspace is paused (design D6): the paused screen
+    // says it, after one read of who paused it and when.
+    if (error?.code === "PAUSED") {
+      if (!state.paused) void notePause();
+      return;
+    }
     // Not cleared (any action, change add-volunteer-clearance): the setup
     // screen says it, so there is no inline error.
     if (error?.code === "NOT_CLEARED" && staffWindow()) {
@@ -870,6 +883,70 @@ export function createController({
       (error?.code === "FORBIDDEN" || error?.code === "INELIGIBLE")
     )
       void recheckAfterRefusal();
+  }
+
+  // ---- the service pause (change add-pause-service, design D6) -----------
+  //
+  // Three paths lead here: a realtime `workspaces` change, a call refused
+  // with PAUSED, and the state read first on load, sign-in and wake.
+
+  function pausedFrom(answer) {
+    return {
+      pausedAt: answer?.pausedAt ?? null,
+      pausedByName: answer?.pausedByName ?? null,
+      canResume: answer?.canResume === true,
+      access: answer?.access === "staff" ? "staff" : "applicant",
+    };
+  }
+
+  // The service state, or null when it could not be read: the caller goes
+  // on as before, and a gated read then answers PAUSED if it is.
+  async function readServiceState() {
+    try {
+      return await store.getServiceState();
+    } catch {
+      return null;
+    }
+  }
+
+  function enterPaused(answer) {
+    state.paused = pausedFrom(answer);
+    show();
+  }
+
+  // Applies a state that was read: paused shows the paused screen, and a
+  // paused window that finds the service running loads afresh. True when the
+  // caller should read nothing more.
+  function applyServiceState(answer) {
+    if (answer?.paused === true) {
+      enterPaused(answer);
+      return true;
+    }
+    if (answer && state.paused) {
+      reload();
+      return true;
+    }
+    return Boolean(state.paused);
+  }
+
+  // A refusal or a realtime change said paused: read who and when. Found
+  // running again, the pause came and went, and what changed meanwhile was
+  // never replayed, so the window loads afresh. Unreadable, the paused screen
+  // shows without them. One read at a time.
+  let pauseCheck = null;
+  function notePause() {
+    pauseCheck ??= (async () => {
+      const asked = state.principal;
+      const answer = await readServiceState();
+      // Signed out, or another user signed in, while the read was out.
+      if (state.principal !== asked) return;
+      if (answer?.paused === true) enterPaused(answer);
+      else if (answer) reload();
+      else enterPaused({ access: state.principal?.access });
+    })().finally(() => {
+      pauseCheck = null;
+    });
+    return pauseCheck;
   }
 
   // One error at a time (design D2): a newer error replaces a failed save's.
@@ -1109,6 +1186,11 @@ export function createController({
   }
 
   async function runRefresh({ wake = false } = {}) {
+    // A paused window re-reads the service state and nothing else.
+    if (state.paused) {
+      applyServiceState(await readServiceState());
+      return;
+    }
     // Without a principal there is nothing to re-read, but there may still be
     // an identity to establish: a visitor whose session could not be read, or
     // who is signed in and could not be identified, gets another attempt here.
@@ -1117,6 +1199,13 @@ export function createController({
     if (!state.principal) {
       if (state.session !== "none") await load();
       return;
+    }
+    // A wake reads the service state before anything else (design D6): a
+    // window with no channel learns of a pause here.
+    if (wake) {
+      if (applyServiceState(await readServiceState())) return;
+      // Signed out while the read was out.
+      if (!state.principal) return;
     }
     // Not cleared: the focus, `online` and retry re-read the clearance only.
     if (awaitingClearance(state)) {
@@ -1324,7 +1413,22 @@ export function createController({
   // A change carries identifiers only, so the reaction is a targeted re-read
   // through the same access-scoped path — never the payload itself.
   async function handleChange(change) {
-    if (!state.principal || !change) return;
+    if (!change) return;
+    // A pause or a resume (design D6), read from the change before anything
+    // else: a pause shows the paused screen, and a resume loads afresh.
+    if (change.table === "workspaces" && change.pausedAt !== undefined) {
+      if (change.pausedAt && !state.paused) {
+        // Only a signed-in window: a late change on a released channel
+        // (signed out, or no access) is not this window's.
+        if (state.principal) await notePause();
+        return;
+      }
+      if (!change.pausedAt && state.paused) {
+        reload();
+        return;
+      }
+    }
+    if (state.paused || !state.principal) return;
     // An uncleared window holds a channel only while it is on the Schedule
     // (syncScheduleChannel), and hears nothing but its two tables: it never
     // reads a case, a list or the workspace, only the schedule day.
@@ -3185,6 +3289,22 @@ export function createController({
       return;
     }
     state.session = "present";
+    // The service state before anything else (design D3, D6): a paused
+    // workspace refuses the principal's reads, and an empty list must never
+    // stand in for the paused screen. The channel opens so the resume
+    // arrives; nothing is read and no place is saved.
+    const service = await readServiceState();
+    if (service?.paused === true) {
+      state.principal = null;
+      state.paused = pausedFrom(service);
+      subscribe();
+      show();
+      return;
+    }
+    if (service && state.paused) {
+      reload();
+      return;
+    }
     let principal;
     try {
       principal = await store.getPrincipal();
@@ -3579,6 +3699,7 @@ export function createController({
     clearanceCheck = null;
     wakeRefresh = null;
     afterRefusal = null;
+    state.paused = null;
     if (state.principal) windowState.clear(state.principal.userId);
     unsubscribe();
     clearSelection();
@@ -3671,6 +3792,38 @@ export function createController({
     state.screen = "access";
     // Signing out replaces the whole page with the sign-in screen.
     show(true);
+  }
+
+  // Pausing and resuming (design D6). A pause shows the paused screen from
+  // its answer; a resume loads the page afresh.
+  let servicing = false;
+  async function pauseService() {
+    if (servicing) return;
+    servicing = true;
+    try {
+      const answer = await store.pauseService();
+      state.dialog = null;
+      state.dialogContext = null;
+      if (answer?.paused === true) enterPaused(answer);
+      else show();
+    } catch (error) {
+      noteLocalFailure(error);
+    } finally {
+      servicing = false;
+    }
+  }
+
+  async function resumeService() {
+    if (servicing) return;
+    servicing = true;
+    try {
+      await store.resumeService();
+      reload();
+    } catch (error) {
+      noteLocalFailure(error);
+    } finally {
+      servicing = false;
+    }
   }
 
   async function signOut() {
@@ -6219,6 +6372,8 @@ export function createController({
     editAuthEmail,
     restartSignIn,
     signOut,
+    pauseService,
+    resumeService,
     cooldownRemaining,
     selectCase,
     createCase,

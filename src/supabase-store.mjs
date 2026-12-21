@@ -1251,6 +1251,9 @@ export function createStore(client) {
           // Whose check-in moved, so a window re-reads its strip only for
           // its own (design D9).
           ...(table === "check_ins" ? { personId: row.person_id ?? null } : {}),
+          // Whether the workspace is paused, so a window switches at once or
+          // reloads on resume (change add-pause-service, design D6).
+          ...(table === "workspaces" && "paused_at" in row ? { pausedAt: row.paused_at } : {}),
         });
       };
       const open = async () => {

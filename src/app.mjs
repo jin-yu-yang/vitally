@@ -146,6 +146,7 @@ if (!config) {
     localStorage: readLocalStorage(),
     languages: [...(navigator.languages ?? [navigator.language])],
     demoTools: demoToolsFromConfig(config),
+    reload: () => location.reload(),
   });
   // The screen language now, for text this file writes itself.
   const screenLang = () => viewLang(controller.getState());

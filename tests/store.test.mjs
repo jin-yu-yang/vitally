@@ -1546,6 +1546,27 @@ test("a check_ins change also names whose check-in it is, and nothing else", asy
   stop();
 });
 
+test("a workspaces change also says whether the workspace is paused", async () => {
+  const seen = [];
+  const client = fakeClient({ access: "applicant" });
+  const stop = createStore(client).subscribe({ onChange: (change) => seen.push(change) });
+  await settle();
+  const [channel] = client.channels;
+  const fire = (row) =>
+    channel.bindings
+      .filter((binding) => binding.filter.table === "workspaces" && binding.filter.event === "UPDATE")
+      .forEach((binding) => binding.handler({ eventType: "UPDATE", new: row, old: {} }));
+  fire({ id: "w1", name: "Fictional Office", paused_at: "2027-02-06T15:00:00Z", paused_by_person_id: "person-jordan" });
+  fire({ id: "w1", name: "Fictional Office", paused_at: null, paused_by_person_id: null });
+  fire({ id: "w1" });
+  assert.deepEqual(seen, [
+    { table: "workspaces", eventType: "UPDATE", id: "w1", caseId: null, pausedAt: "2027-02-06T15:00:00Z" },
+    { table: "workspaces", eventType: "UPDATE", id: "w1", caseId: null, pausedAt: null },
+    { table: "workspaces", eventType: "UPDATE", id: "w1", caseId: null },
+  ]);
+  stop();
+});
+
 test("a change announces identifiers only", async () => {
   const seen = [];
   const client = fakeClient({ access: "applicant" });

@@ -124,6 +124,8 @@ export function clientHeader(state) {
 // A lost connection is stated plainly, and what is on screen stays readable.
 // It never claims an action succeeded.
 export function connectionNotice(state) {
+  // Never over the paused screen (change add-pause-service).
+  if (state.paused) return "";
   if (state.connection === "online" || state.connection === "unknown") return "";
   const reconnecting = state.connection === "reconnecting";
   return `<div class="connection-notice ${reconnecting ? "reconnecting" : "offline"}" role="status">${
