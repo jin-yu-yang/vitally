@@ -1,4 +1,4 @@
--- 072: pause service (OpenSpec change add-pause-service, design D1-D5).
+-- 072: pause service (OpenSpec change add-pause-service, design D1-D5, D7, D11).
 --
 -- A site coordinator can pause ViTally for their workspace. While it is
 -- paused, every RPC a member calls and every read of a gated table is refused
@@ -9,7 +9,9 @@
 --      require_open, and the two membership helpers and vitally_create_case
 --      re-created to call it;
 --   §4 the read gate: vitally_policy.workspace_open and one restrictive
---      paused_gate SELECT policy per gated table.
+--      paused_gate SELECT policy per gated table;
+--   §5 vitally_service_state, vitally_pause_service, vitally_resume_service and
+--      vitally_private.break_glass_resume.
 --
 -- Lock order (D4): the pause key, hashtextextended('pause:'||workspace,0),
 -- always before the season lock, hashtextextended(workspace,0). require_open
@@ -248,6 +250,145 @@ begin
    'create policy paused_gate on public.%I as restrictive for select to authenticated using (vitally_policy.workspace_open(workspace_id))',
    v_table);
  end loop;
+end;
+$$;
+
+-- ---------------------------------------------------------------------------
+-- §5. Pause, resume, the service state and break-glass (D4, D5, D7, D11).
+--
+-- None of them goes through the gate: pause must not take the shared pause
+-- key (two pauses would deadlock upgrading it), and state and resume must
+-- answer while paused. Pause and resume take the exclusive pause key and never
+-- the season lock. They take it before their membership row lock: they first
+-- find the workspace and check the site coordinator without locking (as 065's
+-- helper does), then take the key, then lock the membership and check again.
+-- A call through the gate holds the shared key before it locks any membership
+-- (Deactivate, Start next season), so it never waits on a pause that holds a
+-- membership it needs.
+
+-- The state of the member's workspace: {paused, pausedAt, pausedByName,
+-- canResume, access}. canResume is the site coordinator flag (as
+-- vitally_start_next_season decides it: staff, with a person, and
+-- is_site_coordinator). The name is people.name, as the roster shows it.
+create function vitally_private.service_state(p_member public.memberships) returns jsonb
+language plpgsql stable security definer set search_path='' as $$
+declare v_workspace public.workspaces;
+ v_person_id uuid;
+ v_name text;
+begin
+ select * into v_workspace from public.workspaces where id=p_member.workspace_id;
+ if p_member.access='staff' then
+  select id into v_person_id from public.people
+   where workspace_id=p_member.workspace_id and user_id=p_member.user_id;
+ end if;
+ if v_workspace.paused_by_person_id is not null then
+  select name into v_name from public.people
+   where workspace_id=v_workspace.id and id=v_workspace.paused_by_person_id;
+ end if;
+ return jsonb_build_object(
+  'paused',v_workspace.paused_at is not null,
+  'pausedAt',v_workspace.paused_at,
+  'pausedByName',v_name,
+  'canResume',v_person_id is not null
+   and vitally_private.is_site_coordinator(p_member.workspace_id,v_person_id),
+  'access',p_member.access);
+end;
+$$;
+
+-- The caller's membership, when they are an active site
+-- coordinator of their workspace; FORBIDDEN otherwise. With p_lock, the
+-- exclusive pause key is taken after an unlocked check and before the
+-- membership is locked FOR SHARE, and the check runs again under it.
+create function vitally_private.require_site_coordinator_for_pause() returns public.memberships
+language plpgsql security definer set search_path='' as $$
+declare v_user uuid=auth.uid();
+ v_workspace uuid;
+ v_access text;
+ v_person_id uuid;
+ v_member public.memberships;
+begin
+ if v_user is null then
+  raise sqlstate 'VT001' using message='FORBIDDEN';
+ end if;
+ select workspace_id,access into v_workspace,v_access from public.memberships where user_id=v_user and active;
+ if not found or v_access<>'staff' then
+  raise sqlstate 'VT001' using message='FORBIDDEN';
+ end if;
+ select id into v_person_id from public.people where workspace_id=v_workspace and user_id=v_user;
+ if v_person_id is null or not vitally_private.is_site_coordinator(v_workspace,v_person_id) then
+  raise sqlstate 'VT001' using message='FORBIDDEN';
+ end if;
+ perform pg_catalog.pg_advisory_xact_lock(pg_catalog.hashtextextended('pause:'||v_workspace::text,0));
+ v_member=vitally_private.require_membership_ungated();
+ if v_member.workspace_id<>v_workspace or v_member.access<>'staff'
+  or not vitally_private.is_site_coordinator(v_workspace,v_person_id) then
+  raise sqlstate 'VT001' using message='FORBIDDEN';
+ end if;
+ return v_member;
+end;
+$$;
+
+create function public.vitally_service_state() returns jsonb
+language plpgsql security definer set search_path='' as $$
+begin
+ return vitally_private.service_state(vitally_private.require_membership_ungated());
+end;
+$$;
+revoke all on function public.vitally_service_state() from public,anon,authenticated,service_role;
+grant execute on function public.vitally_service_state() to authenticated;
+
+-- Pauses the caller's workspace. Already paused: the state, unchanged.
+create function public.vitally_pause_service() returns jsonb
+language plpgsql security definer set search_path='' as $$
+declare v_member public.memberships;
+ v_person_id uuid;
+ v_now timestamptz=now();
+begin
+ v_member=vitally_private.require_site_coordinator_for_pause();
+ select id into v_person_id from public.people where workspace_id=v_member.workspace_id and user_id=v_member.user_id;
+ -- Under the pause key, so a pause that committed while this one waited is seen.
+ if not exists(select 1 from public.workspaces where id=v_member.workspace_id and paused_at is not null) then
+  update public.workspaces set paused_at=v_now,paused_by_person_id=v_person_id where id=v_member.workspace_id;
+  insert into public.service_pauses(workspace_id,paused_by_person_id,paused_at)
+  values(v_member.workspace_id,v_person_id,v_now);
+ end if;
+ return vitally_private.service_state(v_member);
+end;
+$$;
+revoke all on function public.vitally_pause_service() from public,anon,authenticated,service_role;
+grant execute on function public.vitally_pause_service() to authenticated;
+
+-- Resumes the caller's workspace and closes its open record. Not paused: the
+-- state, unchanged.
+create function public.vitally_resume_service() returns jsonb
+language plpgsql security definer set search_path='' as $$
+declare v_member public.memberships;
+ v_person_id uuid;
+begin
+ v_member=vitally_private.require_site_coordinator_for_pause();
+ select id into v_person_id from public.people where workspace_id=v_member.workspace_id and user_id=v_member.user_id;
+ if exists(select 1 from public.workspaces where id=v_member.workspace_id and paused_at is not null) then
+  update public.workspaces set paused_at=null,paused_by_person_id=null where id=v_member.workspace_id;
+  update public.service_pauses set resumed_by_person_id=v_person_id,resumed_at=now()
+   where workspace_id=v_member.workspace_id and resumed_at is null;
+ end if;
+ return vitally_private.service_state(v_member);
+end;
+$$;
+revoke all on function public.vitally_resume_service() from public,anon,authenticated,service_role;
+grant execute on function public.vitally_resume_service() to authenticated;
+
+-- Break-glass (D11): the owner resumes a workspace from the dashboard's SQL
+-- editor, with no person. Documented as
+--   select vitally_private.break_glass_resume(id) from public.workspaces where paused_at is not null;
+-- No grant: the revoke below leaves it to the owner.
+create function vitally_private.break_glass_resume(p_workspace uuid) returns void
+language plpgsql security definer set search_path='' as $$
+begin
+ perform pg_catalog.pg_advisory_xact_lock(pg_catalog.hashtextextended('pause:'||p_workspace::text,0));
+ update public.workspaces set paused_at=null,paused_by_person_id=null where id=p_workspace and paused_at is not null;
+ update public.service_pauses set resumed_at=now(),resumed_by_break_glass=true
+  where workspace_id=p_workspace and resumed_at is null;
 end;
 $$;
 
