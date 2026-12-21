@@ -16,7 +16,7 @@
 ## 3. Browser: store and controller
 
 - [x] 3.1 `src/supabase-store.mjs`: `getServiceState`, `pauseService`, `resumeService`
-- [ ] 3.2 `src/controller.mjs`: `state.paused`; read the service state first in `load()` and in `onWake`; set it on any `PAUSED` refusal; on a realtime `workspaces` change, show the paused screen or reload on resume; the connection notice never drawn over the paused screen (D6); controller unit tests
+- [x] 3.2 `src/controller.mjs`: `state.paused`; read the service state first in `load()` and in `onWake`; set it on any `PAUSED` refusal; on a realtime `workspaces` change, show the paused screen or reload on resume; the connection notice never drawn over the paused screen (D6); controller unit tests
 - [ ] 3.3 Pause and resume flows: the Season settings dialog sends the pause and shows the paused screen; "Resume service" sends the resume and reloads
 
 ## 4. Browser: screens and text
