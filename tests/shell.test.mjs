@@ -1240,7 +1240,9 @@ test("errors share one look (design D7)", () => {
 test("app.mjs says back online only after a real loss (design D7)", () => {
   const app = appSource();
   const renderBody = app.slice(app.indexOf("function render(focus = false) {"), app.indexOf("function v2OnPage("));
-  assert.match(renderBody, /if \(\["offline", "reconnecting"\]\.includes\(drawnConnection\) && state\.connection === "online"\)\s*notify\("info", t\("toast\.back_online", \{\}, lang\)\);\s*drawnConnection = state\.connection;/);
+  // The condition is announcesBackOnline's (views.mjs), unit-tested in
+  // paused-views.test.mjs.
+  assert.match(renderBody, /if \(views\.announcesBackOnline\(drawnConnection, state\)\)\s*notify\("info", t\("toast\.back_online", \{\}, lang\)\);\s*drawnConnection = state\.connection;/);
   assert.match(app, /let drawnConnection = "unknown";/);
 });
 

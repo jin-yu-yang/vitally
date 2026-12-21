@@ -3,7 +3,7 @@
 // coordinators card with its History. A site coordinator gets the inputs and
 // buttons; any other workspace admin the same values as text. Staff text,
 // English only. Pure: `view` is the `vitally_season_settings()` answer.
-import { esc, button, loadingLine, unloadedLine } from "./ui.mjs";
+import { esc, button, confirmBody, loadingLine, unloadedLine } from "./ui.mjs";
 import { WEEKDAYS, hourLabel } from "./volunteer-schedule.mjs";
 import { FREE_TEXT_WARNING } from "./season-export.mjs";
 
@@ -257,6 +257,23 @@ export function exportSeasonDialogBody({ season, busy = false } = {}) {
   }>${busy ? "Preparing…" : "Download ZIP"}</button>${button("Cancel", "close-dialog", "text", disabled(busy).trim())}</div></div>`;
 }
 
+// The Service card (change add-pause-service, design D13): a site
+// coordinator's only, the last on the page.
+export function serviceCard({ canEdit = false, busy = false } = {}) {
+  if (!canEdit) return "";
+  return `<section class="panel settings-card" aria-labelledby="service-title"><div class="card-head"><h2 id="service-title">Service</h2></div><div class="settings-actions">${button("Pause service", "pause-service", "secondary", `aria-describedby="service-title"${disabled(busy)}`)}</div></section>`;
+}
+
+/** The Pause service dialog's body: asked once, with nothing to type. */
+export function pauseServiceDialogBody({ busy = false } = {}) {
+  return confirmBody({
+    lead: esc("Everyone signed in to this workspace will see a paused screen at once, and clients will see that ViTally is temporarily unavailable."),
+    note: { icon: "help", html: esc("Anything not yet saved is lost. Only a site coordinator can turn ViTally back on.") },
+    confirm: button("Pause service", "confirm-pause-service", "primary full", disabled(busy).trim()),
+    keep: "Keep it running",
+  });
+}
+
 // The card: what starting the next season does, and for a site coordinator
 // the button. Any other workspace admin reads the same text.
 function nextSeasonCard(view, canEdit, ui) {
@@ -359,7 +376,7 @@ export function renderSeasonSettings(view, { canEdit = false, cleared = true, se
     return loadingLine("Loading Season settings…");
   }
   const readOnly = canEdit ? "" : `<p class="notice settings-readonly" role="note">${esc(READ_ONLY_NOTE)}</p>`;
-  return `<div class="season-settings">${readOnly}${seasonCard(view, canEdit, ui)}${siteHoursCard(view, canEdit, ui)}${exportCard(view, canEdit, ui, cleared)}${nextSeasonCard(view, canEdit, ui)}${coordinatorsCard(view, { canEdit, selfId, ui })}</div>`;
+  return `<div class="season-settings">${readOnly}${seasonCard(view, canEdit, ui)}${siteHoursCard(view, canEdit, ui)}${exportCard(view, canEdit, ui, cleared)}${nextSeasonCard(view, canEdit, ui)}${coordinatorsCard(view, { canEdit, selfId, ui })}${serviceCard({ canEdit, busy: ui?.busy === true })}</div>`;
 }
 
 /** The Change the SIDN dialog's body: one field, Save and Cancel. */

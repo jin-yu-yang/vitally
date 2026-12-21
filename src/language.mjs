@@ -38,9 +38,10 @@ export function writeLanguage(lang, { storage }) {
   }
 }
 
-// Staff screens are English whatever this browser chose.
+// Staff screens are English whatever this browser chose. A paused window may
+// hold no principal, so there its `paused.access` says whose screen it is.
 export const viewLang = (state) =>
-  isStaffWindow(state?.principal)
+  (state?.paused ? state.paused.access === "staff" : isStaffWindow(state?.principal))
     ? "en"
     : isLang(state?.lang) ? state.lang : "en";
 

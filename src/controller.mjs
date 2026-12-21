@@ -912,8 +912,20 @@ export function createController({
     }
   }
 
-  function enterPaused(answer) {
+  function setPaused(answer) {
+    // The paused screen takes the page: an open dialog goes with it, and so
+    // does what was said before (the refusal that brought the window here).
+    if (!state.paused) {
+      state.dialog = null;
+      state.dialogContext = null;
+      state.error = null;
+      state.retryable = false;
+    }
     state.paused = pausedFrom(answer);
+  }
+
+  function enterPaused(answer) {
+    setPaused(answer);
     show();
   }
 
@@ -3311,7 +3323,7 @@ export function createController({
     if (signOuts !== generation) return;
     if (service?.paused === true) {
       state.principal = null;
-      state.paused = pausedFrom(service);
+      setPaused(service);
       subscribe();
       show();
       return;

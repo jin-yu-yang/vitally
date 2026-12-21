@@ -14328,3 +14328,15 @@ test("pauseService calls the store and sets the paused state from its answer", a
   assert.deepEqual(reloads, []);
   controller.stop();
 });
+
+test("a pause closes the open dialog and drops the refusal's message", async () => {
+  const { store, controller } = pausedWindow();
+  await controller.start();
+  controller.openDialog("help");
+  store.serviceState = PAUSED_STATE;
+  await store.handlers.onChange({ table: "workspaces", eventType: "UPDATE", id: "w1", pausedAt: PAUSED_STATE.pausedAt });
+  const state = controller.getState();
+  assert.ok(state.paused);
+  assert.equal(state.dialog, null);
+  assert.equal(state.error, null);
+});

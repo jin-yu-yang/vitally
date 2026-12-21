@@ -55,7 +55,7 @@ import {
   deleteDraftConfirm,
   updateGoneBody,
 } from "./update-views.mjs";
-import { renderSeasonSettings, changeSidnDialogBody, startSeasonDialogBody, exportSeasonDialogBody } from "./season-settings-views.mjs";
+import { renderSeasonSettings, changeSidnDialogBody, startSeasonDialogBody, exportSeasonDialogBody, pauseServiceDialogBody } from "./season-settings-views.mjs";
 import { timeLabel } from "./volunteer-check-in.mjs";
 import {
   scheduleScreen,
@@ -133,6 +133,11 @@ export function connectionNotice(state) {
   }<span>${esc(t(reconnecting ? "frame.reconnecting" : "frame.offline", {}, viewLang(state)))}</span></div>`;
 }
 
+// "Back online" is said after a real loss, never on the first connection
+// (design D7), and never over the paused screen (change add-pause-service).
+export const announcesBackOnline = (drawn, state) =>
+  !state.paused && ["offline", "reconnecting"].includes(drawn) && state.connection === "online";
+
 // The office's drawers: the modal frame placed at the right edge.
 // The Notifications panel (change add-posted-updates) is one too.
 export const DRAWERS = Object.freeze(["log-call", "resolve-help", "volunteer", "assign", "notifications"]);
@@ -184,6 +189,9 @@ export function checkInStrip(state) {
 }
 
 export function page(state, body) {
+  // A paused window shows its paused screen and nothing around it (change
+  // add-pause-service): no header, banner, footer or dialog.
+  if (state.paused) return `<a class="skip" href="#main">${t("frame.skip", {}, viewLang(state))}</a>${body}`;
   // Staff accounts work in the staff frame, whose sidebar carries the brand,
   // help and sign-out. Everyone else gets the client frame.
   const staff = isStaffWindow(state?.principal);
@@ -864,6 +872,11 @@ export function dialog(state) {
     title = "Change the SIDN";
     body = changeSidnDialogBody({ error: state.seasonSettingsUi?.sidnError ?? null, busy: state.busy === true });
   }
+  // The service pause (change add-pause-service, design D13).
+  if (state.dialog === "pause-service") {
+    title = "Pause service?";
+    body = pauseServiceDialogBody({ busy: state.busy === true });
+  }
   // Start next season (change add-start-next-season, design D8). The typed
   // year is the wiring's draft, put back after a redraw (app.mjs).
   if (state.dialog === "start-season") {
@@ -993,7 +1006,7 @@ export function dialog(state) {
         ? "OFFICE · WORKLOAD"
         : state.dialog === "notifications"
           ? "FROM THE OFFICE"
-          : ["update-people", "unpublish-update", "delete-update", "change-sidn", "start-season", "export-season"].includes(state.dialog)
+          : ["update-people", "unpublish-update", "delete-update", "change-sidn", "start-season", "export-season", "pause-service"].includes(state.dialog)
             ? "OFFICE · ADMIN"
             : ["shift", "remove-shift", "check-in", "remove-check-in"].includes(state.dialog)
               ? "VOLUNTEERS · SCHEDULE"
