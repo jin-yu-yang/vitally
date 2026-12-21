@@ -4,6 +4,19 @@ import { randomUUID } from "node:crypto";
 import { createDatabaseFixture, applyArgs } from "./support/database-fixture.mjs";
 import { openDatabase } from "../tools/admin/database.mjs";
 
+// Realtime while paused_gate raises (design Open Questions, refinement 5),
+// observed once, not asserted: database-quick run 50900768557 on e785ff5
+// (tests/database-pause-realtime-observation.mjs, removed afterwards). A
+// preparer subscribed to cases and workspaces UPDATEs; the site coordinator
+// paused; the owner changed a case the preparer can read. The preparer got
+// nothing for that change: no payload, no error, and no status change (the
+// channel stayed SUBSCRIBED). The change was not replayed after resume. The
+// workspaces UPDATE for the pause and the one for the resume both arrived, a
+// staff member of an open workspace still got its own case change after the
+// paused one, and after resume the preparer's same channel delivered the next
+// case change. So a paused window keeps its channel and learns of the resume
+// through workspaces; no connection notice is raised by the gate.
+
 // OpenSpec change add-pause-service (design D1, D2, D5), migration 072 §1-§4:
 // while a workspace is paused, its members' actions are refused with PAUSED
 // (VT010) and their reads of gated tables are refused too, a read that meets
@@ -438,11 +451,11 @@ test("pause service: pause, resume, state and break-glass", async (t) => {
 // stay open while paused (D5). Every table authenticated can read, except
 // workspaces and memberships, must carry the restrictive paused_gate policy.
 
-const UNGATED_RPCS = new Set(["vitally_pause_service", "vitally_resume_service"]); // MUTATION
+const UNGATED_RPCS = new Set(["vitally_service_state", "vitally_pause_service", "vitally_resume_service"]);
 // Functions PostgREST can't call by named null arguments, with the reason.
 // None today; a function listed here is still reported by name.
 const UNCALLABLE_RPCS = new Map();
-const UNGATED_TABLES = ["memberships"]; // MUTATION
+const UNGATED_TABLES = ["memberships", "workspaces"];
 
 // The input parameter names of a pg_proc row: all names when proargmodes is
 // null, otherwise those of IN, INOUT and VARIADIC parameters.
