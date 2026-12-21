@@ -428,3 +428,95 @@ test("pause service: pause, resume, state and break-glass", async (t) => {
     await f.close();
   }
 });
+
+
+// ---------------------------------------------------------------------------
+// Completeness (design D9): a new RPC or table added later without the gate
+// fails here. Every function in public that authenticated can execute is
+// called as a preparer of the paused fixture workspace, by its parameter
+// names with null values, and must answer PAUSED, except the three that
+// stay open while paused (D5). Every table authenticated can read, except
+// workspaces and memberships, must carry the restrictive paused_gate policy.
+
+const UNGATED_RPCS = new Set(["vitally_service_state", "vitally_pause_service", "vitally_resume_service"]);
+// Functions PostgREST can't call by named null arguments, with the reason.
+// None today; a function listed here is still reported by name.
+const UNCALLABLE_RPCS = new Map();
+const UNGATED_TABLES = ["memberships", "workspaces"];
+
+// The input parameter names of a pg_proc row: all names when proargmodes is
+// null, otherwise those of IN, INOUT and VARIADIC parameters.
+const inputNames = ({ nargs, argnames, argmodes }) =>
+  argmodes.length === 0
+    ? argnames.slice(0, nargs)
+    : argnames.filter((_, i) => ["i", "b", "v"].includes(argmodes[i]));
+
+test("pause service: completeness", async (t) => {
+  const f = await createDatabaseFixture();
+  try {
+    await t.test("every callable function is gated", async () => {
+      const { rows } = await f.sql(
+        `select p.proname as name, pg_get_function_identity_arguments(p.oid) as args, p.pronargs as nargs,
+            coalesce(p.proargnames,'{}')::text[] as argnames, coalesce(p.proargmodes::text[],'{}') as argmodes
+          from pg_proc p join pg_namespace n on n.oid=p.pronamespace
+          where n.nspname='public' and has_function_privilege('authenticated',p.oid,'execute')
+          order by 1,2`,
+      );
+      const names = rows.map((row) => row.name);
+      for (const name of UNGATED_RPCS) assert.ok(names.includes(name), `${name} is executable`);
+      assert.ok(rows.length > 40, `only ${rows.length} executable functions found`);
+      await rpcOk(pauseBy(f.siteCoordinator));
+      const offenders = [];
+      try {
+        for (const row of rows) {
+          const signature = `${row.name}(${row.args})`;
+          if (UNCALLABLE_RPCS.has(signature)) {
+            offenders.push(`${signature}: not called (${UNCALLABLE_RPCS.get(signature)})`);
+            continue;
+          }
+          const inputs = inputNames(row);
+          if (inputs.length !== row.nargs || inputs.some((name) => !name)) {
+            offenders.push(`${signature}: has an unnamed parameter, so it can't be called by name`);
+            continue;
+          }
+          const args = Object.fromEntries(inputs.map((name) => [name, null]));
+          const { error } = await f.preparer.rpc(row.name, args);
+          const paused = error?.message === "PAUSED";
+          if (UNGATED_RPCS.has(row.name)) {
+            if (paused) offenders.push(`${signature}: answered PAUSED but must stay open`);
+          } else if (!paused) {
+            offenders.push(`${signature}: answered ${error ? failure(error) : "without an error"}`);
+          }
+        }
+      } finally {
+        await rpcOk(resumeBy(f.siteCoordinator));
+      }
+      assert.deepEqual(offenders, [], `not refused with PAUSED while paused:\n${offenders.join("\n")}`);
+    });
+
+    await t.test("every readable table has the pause policy", async () => {
+      const { rows } = await f.sql(
+        `select c.relname as name, c.relrowsecurity as rls,
+            exists(select 1 from pg_policies p where p.schemaname='public' and p.tablename=c.relname
+              and p.policyname='paused_gate' and p.permissive='RESTRICTIVE' and p.cmd='SELECT'
+              and 'authenticated'=any(p.roles)) as gated
+          from pg_class c join pg_namespace n on n.oid=c.relnamespace
+          where n.nspname='public' and c.relkind in ('r','p','v','m','f')
+            and has_any_column_privilege('authenticated',c.oid,'select')
+          order by 1`,
+      );
+      const readable = rows.map((row) => row.name);
+      for (const name of UNGATED_TABLES) assert.ok(readable.includes(name), `${name} is readable`);
+      assert.ok(rows.length > 30, `only ${rows.length} readable tables found`);
+      const offenders = rows
+        .filter((row) => !UNGATED_TABLES.includes(row.name) && !(row.gated && row.rls))
+        .map((row) => `${row.name}: ${row.rls ? "no restrictive paused_gate SELECT policy" : "row-level security is off"}`);
+      assert.deepEqual(offenders, [], `readable while paused:\n${offenders.join("\n")}`);
+      const open = rows.filter((row) => UNGATED_TABLES.includes(row.name) && row.gated).map((row) => row.name);
+      assert.deepEqual(open, [], "workspaces and memberships stay readable while paused");
+    });
+  } finally {
+    await f.sql("update public.workspaces set paused_at=null,paused_by_person_id=null where id=$1", [f.workspaceId]);
+    await f.close();
+  }
+});
