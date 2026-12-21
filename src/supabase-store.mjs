@@ -975,6 +975,20 @@ export function createStore(client) {
       });
     },
 
+    // Pausing the service (migration 072). These stay callable while the
+    // workspace is paused; the RPCs enforce who may call them.
+    async getServiceState() {
+      return await call("vitally_service_state");
+    },
+
+    async pauseService() {
+      return await call("vitally_pause_service");
+    },
+
+    async resumeService() {
+      return await call("vitally_resume_service");
+    },
+
     // Season settings (migration 052). The RPCs enforce who may call them:
     // any workspace admin reads, only a site coordinator writes.
     async getSeasonSettings() {

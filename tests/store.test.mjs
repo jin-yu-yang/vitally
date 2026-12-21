@@ -2628,3 +2628,21 @@ test("removeFromRoster sends vitally_remove_from_roster with the action id, volu
     { name: "vitally_remove_from_roster", args: { p_action_id: "a-1", p_volunteer_id: "person-ana", p_expected_revision: 4 } },
   ]);
 });
+
+for (const [method, rpcName] of [
+  ["getServiceState", "vitally_service_state"],
+  ["pauseService", "vitally_pause_service"],
+  ["resumeService", "vitally_resume_service"],
+]) {
+  test(`${method} calls ${rpcName} with no arguments and returns its answer`, async () => {
+    const answer = { paused: true, pausedAt: "2027-02-01T15:00:00Z", pausedByName: "Ana Example", canResume: true, access: "staff" };
+    const client = fakeClient({ access: "staff", rpc: async () => ({ data: answer, error: null }) });
+    assert.deepEqual(await createStore(client)[method](), answer);
+    assert.deepEqual(client.rpcCalls, [{ name: rpcName, args: undefined }]);
+  });
+
+  test(`${method} reports VT010 as PAUSED`, async () => {
+    const client = fakeClient({ rpc: async () => ({ data: null, error: { code: "VT010", message: "PAUSED" } }) });
+    await assert.rejects(() => createStore(client)[method](), { code: "PAUSED" });
+  });
+}
