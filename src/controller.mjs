@@ -938,7 +938,8 @@ export function createController({
   // shows without them. One read at a time.
   let pauseCheck = null;
   function notePause() {
-    pauseCheck ??= (async () => {
+    if (pauseCheck) return pauseCheck;
+    const run = (async () => {
       const asked = state.principal;
       const generation = signOuts;
       const answer = await readServiceState();
@@ -948,9 +949,11 @@ export function createController({
       else if (answer) reload();
       else enterPaused({ access: state.principal?.access });
     })().finally(() => {
-      pauseCheck = null;
+      // A sign-out may have dropped this read and a newer one started.
+      if (pauseCheck === run) pauseCheck = null;
     });
-    return pauseCheck;
+    pauseCheck = run;
+    return run;
   }
 
   // One error at a time (design D2): a newer error replaces a failed save's.
@@ -3321,6 +3324,8 @@ export function createController({
     try {
       principal = await store.getPrincipal();
     } catch (error) {
+      // Signed out while the read was out: this load is not the window's now.
+      if (signOuts !== generation) return;
       // There is a session, so this is never the sign-in form: either this
       // account is not on the roster (FORBIDDEN) or the server is unreachable.
       state.principal = null;
@@ -3713,6 +3718,8 @@ export function createController({
     clearanceCheck = null;
     wakeRefresh = null;
     afterRefusal = null;
+    // A new user's refusal never joins this user's pending pause read.
+    pauseCheck = null;
     state.paused = null;
     if (state.principal) windowState.clear(state.principal.userId);
     unsubscribe();
@@ -3814,14 +3821,17 @@ export function createController({
   async function pauseService() {
     if (servicing) return;
     servicing = true;
+    const generation = signOuts;
     try {
       const answer = await store.pauseService();
+      // Signed out while the pause was out: nothing of it is this window's.
+      if (signOuts !== generation) return;
       state.dialog = null;
       state.dialogContext = null;
       if (answer?.paused === true) enterPaused(answer);
       else show();
     } catch (error) {
-      noteLocalFailure(error);
+      if (signOuts === generation) noteLocalFailure(error);
     } finally {
       servicing = false;
     }

@@ -14176,6 +14176,86 @@ test("sign out while load's service-state read is out", async () => {
   controller.stop();
 });
 
+test("a PAUSED refusal of load's getPrincipal after a sign-out leaves the window signed out", async () => {
+  const { store, controller, reloads } = pausedWindow();
+  let reject;
+  store.getPrincipal = () => {
+    store.calls.push("getPrincipal");
+    return new Promise((_, fail) => (reject = fail));
+  };
+  const started = controller.start();
+  await tick();
+  await tick();
+  assert.ok(reject, "getPrincipal is out");
+  await controller.signOut();
+  // The read made after the sign-out fails: unreadable.
+  store.serviceState = Object.assign(new Error("no session"), { code: "FORBIDDEN" });
+  reject(Object.assign(new Error("ViTally is temporarily unavailable."), { code: "PAUSED" }));
+  await started;
+  await tick();
+  await tick();
+  const state = controller.getState();
+  assert.equal(state.paused, null, "no paused screen over the sign-in form");
+  assert.equal(state.session, "none");
+  assert.equal(state.error, null);
+  assert.deepEqual(reloads, []);
+  controller.stop();
+});
+
+test("a sign-out while pauseService is out applies nothing of its answer", async () => {
+  const { store, controller } = pausedWindow();
+  await controller.start();
+  let release;
+  store.pauseService = () => new Promise((resolve) => (release = resolve));
+  const pausing = controller.pauseService();
+  await controller.signOut();
+  release({ ...PAUSED_STATE, canResume: true });
+  await pausing;
+  assert.equal(controller.getState().paused, null);
+  controller.stop();
+});
+
+test("a new user's PAUSED refusal never joins the old user's pending pause read", async () => {
+  const store = fakeStore({
+    cases: [{ id: "case-a", reference: "VT-AAAA-BBBB", stage: "draft", revision: 1, answers: {} }],
+  });
+  const auth = { ...idleAuth(), verifyCode: async () => {} };
+  const { controller } = pausedWindow({ store, auth });
+  await controller.start();
+  await controller.selectCase("case-a");
+  controller.editAnswers({ tp_first_name: "Mei" });
+  // The old user's pause read stays out.
+  const answer = store.getServiceState.bind(store);
+  let releaseOld;
+  store.getServiceState = () => {
+    store.calls.push("getServiceState");
+    return new Promise((resolve) => (releaseOld = resolve));
+  };
+  store.failNext = Object.assign(new Error("ViTally is temporarily unavailable."), { code: "PAUSED" });
+  await assert.rejects(controller.saveAnswers());
+  await tick();
+  assert.ok(releaseOld, "the old user's read is out");
+  await controller.signOut();
+  store.getServiceState = answer;
+  await controller.verifyCode("123456");
+  assert.ok(controller.getState().principal, "the new user is signed in");
+  await controller.selectCase("case-a");
+  controller.editAnswers({ tp_first_name: "Lan" });
+  store.serviceState = { ...PAUSED_STATE, access: "applicant" };
+  const before = store.calls.filter((call) => call === "getServiceState").length;
+  store.failNext = Object.assign(new Error("ViTally is temporarily unavailable."), { code: "PAUSED" });
+  await assert.rejects(controller.saveAnswers());
+  await tick();
+  await tick();
+  assert.equal(store.calls.filter((call) => call === "getServiceState").length, before + 1, "a read of its own");
+  assert.equal(controller.getState().paused?.pausedByName, "Jordan Lee");
+  // The old read lands late and changes nothing.
+  releaseOld({ paused: false, pausedAt: null, pausedByName: null, canResume: false, access: "applicant" });
+  await tick();
+  assert.equal(controller.getState().paused?.pausedByName, "Jordan Lee");
+  controller.stop();
+});
+
 test("a sign-out in another tab reaches a paused window", async () => {
   let onAuth = null;
   const auth = { ...idleAuth(), subscribe: (handler) => ((onAuth = handler), () => {}) };
