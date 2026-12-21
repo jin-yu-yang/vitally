@@ -1,7 +1,7 @@
 # Tax Help Intake Form: Question Design (for Online Form)
 
 > Source: IRS Form 13614-C (Rev. 10-2025) + Form 15080 (Rev. 10-2025)
-> Tax year: **2025**
+> Tax year: `{taxYear}` (the case's season − 1)
 > Every question includes: plain-English wording, Chinese wording, field ID, input type, and display conditions.
 
 ---
@@ -139,7 +139,7 @@ To report unethical behavior by a volunteer: ts.voltax@irs.gov / 如果志愿者
 
 ## Section 3: Marriage / 婚姻状况
 
-**Q3.1** On December 31, 2025, were you… / 在 2025 年 12 月 31 日，您的婚姻状况是？
+**Q3.1** On December 31, {taxYear}, were you… / 在 {taxYear} 年 12 月 31 日，您的婚姻状况是？
 `marital_status` · Single choice · Required
 - `never_married` Never married / 从来没结过婚
 - `married` Married / 已婚
@@ -149,11 +149,11 @@ To report unethical behavior by a volunteer: ts.voltax@irs.gov / 如果志愿者
 
 > Tip: "Legally separated" means a court gave you a paper saying you are separated. Just living apart is not the same. / "法院判了分居"是指法院给了您一份正式的分居文件。只是平时不住在一起，不算。
 
-**Q3.2** Were you still married on the last day of 2025 (December 31)? / 在 2025 年最后一天（12 月 31 日），您和您爱人还是夫妻吗？
+**Q3.2** Were you still married on the last day of {taxYear} (December 31)? / 在 {taxYear} 年最后一天（12 月 31 日），您和您爱人还是夫妻吗？
 `married_last_day` · Yes / No · Required
 **Show if** `marital_status = married`
 
-**Q3.3** From July 1 to December 31, 2025, did you and your spouse live in different homes the whole time? / 2025 年 7 月 1 日到 12 月 31 日，您和您爱人是不是一直分开住？
+**Q3.3** From July 1 to December 31, {taxYear}, did you and your spouse live in different homes the whole time? / {taxYear} 年 7 月 1 日到 12 月 31 日，您和您爱人是不是一直分开住？
 `lived_apart_last_6mo` · Yes / No · Required
 **Show if** `marital_status = married`
 
@@ -168,14 +168,14 @@ To report unethical behavior by a volunteer: ts.voltax@irs.gov / 如果志愿者
 > Tip: This date is on your court papers. / 请看法院分居文件上的日期。
 
 **Q3.6** What year did your spouse die? / 您爱人是哪一年去世的？
-`spouse_death_year` · Year 1900–2025 · Required
+`spouse_death_year` · Year 1900–{taxYear} · Required
 **Show if** `marital_status = widowed`
 
 ---
 
 ## Section 4: About Your Spouse / 关于您爱人
 
-> Note for developers: **Show this whole section if** rule `spouse_on_return` (married, or widowed with the spouse's death from 2023 to 2025). Each question below carries its rule: the job title follows rule `joint_possible` (married, or a 2025 death), and the phone stays married only.
+> Note for developers: **Show this whole section if** rule `spouse_on_return` (married, or widowed with the spouse's death from {taxYear-2} to {taxYear}). Each question below carries its rule: the job title follows rule `joint_possible` (married, or a {taxYear} death), and the phone stays married only.
 
 **Q4.1** Your spouse's first name / 您爱人的名字（名）是什么？请只写"名"，不要写"姓"。
 `sp_first_name` · Text · Required
@@ -206,11 +206,11 @@ To report unethical behavior by a volunteer: ts.voltax@irs.gov / 如果志愿者
 
 ---
 
-## Section 5: Your Situation in 2025 / 您 2025 年的情况
+## Section 5: Your Situation in {taxYear} / 您 {taxYear} 年的情况
 
 > Note for developers: Use the "Who" multi-select (Me / My spouse / No one) for Q5.3–Q5.9.
 
-**Q5.1** In 2025, did you live or work in 2 or more states? / 2025 年，您有没有在两个或更多的州住过或工作过？
+**Q5.1** In {taxYear}, did you live or work in 2 or more states? / {taxYear} 年，您有没有在两个或更多的州住过或工作过？
 `multi_state` · Yes / No / Not sure · Required
 > Tip: For example, you live in Pennsylvania but work in New Jersey. / 比如：您住在宾州，但在新泽西州上班。
 
@@ -223,14 +223,14 @@ To report unethical behavior by a volunteer: ts.voltax@irs.gov / 如果志愿者
 `us_citizen` · Who (multi-select) · Required
 > Not married: Are you a U.S. citizen? / 您是美国公民吗？
 
-**Q5.4** Who was in the U.S. on a visa in 2025? / 2025 年，您和您爱人，谁是拿签证待在美国的？
+**Q5.4** Who was in the U.S. on a visa in {taxYear}? / {taxYear} 年，您和您爱人，谁是拿签证待在美国的？
 `on_visa` · Who (multi-select) · Required
-> Not married: Were you in the U.S. on a visa in 2025? / 2025 年，您是拿签证待在美国的吗？
+> Not married: Were you in the U.S. on a visa in {taxYear}? / {taxYear} 年，您是拿签证待在美国的吗？
 > Tip: For example, a student visa or work visa. A green card is **NOT** a visa. / 比如学生签证、工作签证。**有绿卡不算签证，请不要选。**
 
-**Q5.5** Who was a full-time student in 2025? / 2025 年，您和您爱人，谁至少有 5 个月是学校认定的全日制学生？
+**Q5.5** Who was a full-time student in {taxYear}? / {taxYear} 年，您和您爱人，谁至少有 5 个月是学校认定的全日制学生？
 `fulltime_student` · Who (multi-select) · Required
-> Not married: Were you a full-time student in 2025? / 2025 年，您有没有至少 5 个月是学校认定的全日制学生？
+> Not married: Were you a full-time student in {taxYear}? / {taxYear} 年，您有没有至少 5 个月是学校认定的全日制学生？
 
 **Q5.6** Who is legally blind? / 您和您爱人，谁有医生证明是法定失明？
 `legally_blind` · Who (multi-select) · Required
@@ -247,31 +247,31 @@ To report unethical behavior by a volunteer: ts.voltax@irs.gov / 如果志愿者
 > Not married: Did you get an Identity Protection PIN (IP PIN) from the IRS? / 您收到过国税局（IRS）寄来的 6 位数字号码，叫"身份保护码"（IP PIN）吗？
 > Tip: The IRS sends a new one each year, often after identity theft. You may also have signed up for it yourself. If you have one, bring this year's letter (CP01A) or a screenshot from your IRS online account. You will upload it in the Documents step. / 这个号码通常是身份被盗用后国税局寄来的，也可能是您自己申请的，**每年都会换一个新的**。如果有，请准备今年收到的那封信（CP01A）或国税局网上账户的截图。您将在「上传文件」步骤上传。
 
-**Q5.9** Who owned or held any digital money (like Bitcoin or other crypto) in 2025? / 2025 年，您和您爱人，谁拥有过数字货币（比如比特币、以太坊、狗狗币）？
+**Q5.9** Who owned or held any digital money (like Bitcoin or other crypto) in {taxYear}? / {taxYear} 年，您和您爱人，谁拥有过数字货币（比如比特币、以太坊、狗狗币）？
 `digital_assets` · Who (multi-select) · Required
-> Not married: Did you own or hold any digital money (like Bitcoin or other crypto) in 2025? / 2025 年，您拥有过数字货币（比如比特币、以太坊、狗狗币）吗？
+> Not married: Did you own or hold any digital money (like Bitcoin or other crypto) in {taxYear}? / {taxYear} 年，您拥有过数字货币（比如比特币、以太坊、狗狗币）吗？
 
 ---
 
 ## Section 6: People Who Live With You or That You Support / 和您同住的人，或您出钱养的人
 
 **Intro text:**
-> Tell us about **everyone who lived with you in 2025** (not your spouse).
+> Tell us about **everyone who lived with you in {taxYear}** (not your spouse).
 > Also tell us about **anyone you gave money to for living costs**, even if they did not live with you.
 > For example: your children, your parents, other family members.
 >
-> 请告诉我们 2025 年和您住在一起的所有人（您爱人除外），以及虽然不住在一起、但您出钱养的人。
+> 请告诉我们 {taxYear} 年和您住在一起的所有人（您爱人除外），以及虽然不住在一起、但您出钱养的人。
 > 比如：您的孩子、父母、其他家人。
 
 **Intro text (not married):**
-> Tell us about **everyone who lived with you in 2025**.
+> Tell us about **everyone who lived with you in {taxYear}**.
 > Also tell us about **anyone you gave money to for living costs**, even if they did not live with you.
 > For example: your children, your parents, other family members.
 >
-> 请告诉我们 2025 年和您住在一起的所有人，以及虽然不住在一起、但您出钱养的人。
+> 请告诉我们 {taxYear} 年和您住在一起的所有人，以及虽然不住在一起、但您出钱养的人。
 > 比如：您的孩子、父母、其他家人。
 
-**Q6.0** Did anyone live with you or depend on you for money in 2025? / 2025 年，有没有人和您住在一起，或者靠您出钱生活？
+**Q6.0** Did anyone live with you or depend on you for money in {taxYear}? / {taxYear} 年，有没有人和您住在一起，或者靠您出钱生活？
 `has_household_members` · Yes / No · Required
 
 **Q6.G** People in your household / 家庭成员
@@ -310,11 +310,11 @@ To report unethical behavior by a volunteer: ts.voltax@irs.gov / 如果志愿者
 - `other_relative` Other relative / 其他亲戚
 - `none` Not related / 不是亲戚
 
-**Q6.4** How many months did this person live in your home in 2025? / 2025 年，这个人在您家住了几个月？
+**Q6.4** How many months did this person live in your home in {taxYear}? / {taxYear} 年，这个人在您家住了几个月？
 `hh[i].months_lived` · Number 0–12 · Required
-> Tip: If they were born in 2025 and lived with you since birth, choose 12. / 如果是 2025 年出生、一出生就和您住在一起，请选 12。
+> Tip: If they were born in {taxYear} and lived with you since birth, choose 12. / 如果是 {taxYear} 年出生、一出生就和您住在一起，请选 12。
 
-**Q6.5** Was this person married on December 31, 2025? / 在 2025 年 12 月 31 日，这个人结婚了吗？
+**Q6.5** Was this person married on December 31, {taxYear}? / 在 {taxYear} 年 12 月 31 日，这个人结婚了吗？
 `hh[i].married` · Single choice · Required
 - `married` Yes (Married) / 已婚
 - `single` No (Single) / 未婚
@@ -322,10 +322,10 @@ To report unethical behavior by a volunteer: ts.voltax@irs.gov / 如果志愿者
 **Q6.6** Is this person a U.S. citizen? / 这个人是美国公民吗？
 `hh[i].us_citizen` · Yes / No / Not sure · Required
 
-**Q6.7** In 2025, did this person live in the U.S., Canada, or Mexico? / 2025 年，这个人是住在美国、加拿大或墨西哥吗？
+**Q6.7** In {taxYear}, did this person live in the U.S., Canada, or Mexico? / {taxYear} 年，这个人是住在美国、加拿大或墨西哥吗？
 `hh[i].resident_na` · Yes / No / Not sure · Required
 
-**Q6.8** Was this person a full-time student in 2025? / 2025 年，这个人有没有至少 5 个月是学校认定的全日制学生？
+**Q6.8** Was this person a full-time student in {taxYear}? / {taxYear} 年，这个人有没有至少 5 个月是学校认定的全日制学生？
 `hh[i].fulltime_student` · Yes / No / Not sure · Required
 
 **Q6.9** Is this person totally and permanently disabled? / 这个人是完全并且永久残疾吗？
@@ -377,7 +377,7 @@ To report unethical behavior by a volunteer: ts.voltax@irs.gov / 如果志愿者
 
 ---
 
-## Section 9: Money You Got in 2025 (Income) / 您 2025 年收到的钱（收入）
+## Section 9: Money You Got in {taxYear} (Income) / 您 {taxYear} 年收到的钱（收入）
 
 > Note for developers: Each item below is Yes / No / Not sure. Some items have follow-up questions.
 
@@ -385,15 +385,15 @@ To report unethical behavior by a volunteer: ts.voltax@irs.gov / 如果志愿者
 `inc_wages` · Yes / No / Not sure · Required
 > Tip: You usually get a **W-2** form from your employer. / 一般会从工作单位收到 **W-2** 表。
 
-**Q9.1a** How many jobs did you and your spouse have in 2025? / 2025 年，您和您爱人一共做了几份工作？
+**Q9.1a** How many jobs did you and your spouse have in {taxYear}? / {taxYear} 年，您和您爱人一共做了几份工作？
 `inc_wages_job_count` · Number · Optional
-> Not married: How many jobs did you have in 2025? / 2025 年，您一共做了几份工作？
+> Not married: How many jobs did you have in {taxYear}? / {taxYear} 年，您一共做了几份工作？
 **Show if** `inc_wages = yes`
 > Tip: Usually one W-2 for each job. / 一般一份工作一张 W-2，有几张 W-2 就填几。
 
 **Q9.2** Tips (extra money from customers) / 小费（客人额外给的钱）
 `inc_tips` · Yes / No / Not sure · Required
-> Tip: All tips count as income, including cash tips. Some tips may lower your tax starting in 2025. You will upload your tip records (your tip log, or the tip page of your app's tax summary) in the Documents step. / 所有小费都要报，包括现金小费。从 2025 年起，部分小费可能可以减税。您将在「上传文件」步骤上传小费记录（自己记的小费账，或平台年度报税摘要中的小费页）。
+> Tip: All tips count as income, including cash tips. Some tips may lower your tax starting in {taxYear}. You will upload your tip records (your tip log, or the tip page of your app's tax summary) in the Documents step. / 所有小费都要报，包括现金小费。从 {taxYear} 年起，部分小费可能可以减税。您将在「上传文件」步骤上传小费记录（自己记的小费账，或平台年度报税摘要中的小费页）。
 
 **Q9.3** Money from a retirement account, pension, or annuity / 从退休账户、养老金或年金拿到的钱
 `inc_retirement` · Yes / No / Not sure · Required
@@ -436,7 +436,7 @@ To report unethical behavior by a volunteer: ts.voltax@irs.gov / 如果志愿者
 `inc_rental_home` · Yes / No / Not sure · Required
 > Tip: Rent records (income and costs), and any 1099-MISC or 1099-K for rent. You will upload them in the Documents step. / 租金收支记录，以及租金相关的 1099-MISC 或 1099-K。您将在「上传文件」步骤上传。
 
-**Q9.11a** Did you also live in that home, AND rent it out for less than 15 days in 2025? / 这个房子您自己也住，而且 2025 年一共租出去不到 15 天吗？
+**Q9.11a** Did you also live in that home, AND rent it out for less than 15 days in {taxYear}? / 这个房子您自己也住，而且 {taxYear} 年一共租出去不到 15 天吗？
 `inc_rental_home_under15` · Yes / No / Not sure · Required
 **Show if** `inc_rental_home = yes`
 
@@ -466,7 +466,7 @@ To report unethical behavior by a volunteer: ts.voltax@irs.gov / 如果志愿者
 
 ---
 
-## Section 10: Money You Spent in 2025 (Expenses) / 您 2025 年花的钱（开销）
+## Section 10: Money You Spent in {taxYear} (Expenses) / 您 {taxYear} 年花的钱（开销）
 
 ### Part A: Big Expenses (these may lower your tax) / 第一部分：大笔开销（可能可以减税）
 
@@ -512,7 +512,7 @@ To report unethical behavior by a volunteer: ts.voltax@irs.gov / 如果志愿者
 
 ---
 
-## Section 11: Things That Happened in 2025 / 2025 年发生的事
+## Section 11: Things That Happened in {taxYear} / {taxYear} 年发生的事
 
 > Note for developers: Each item is Yes / No / Not sure.
 
@@ -529,7 +529,7 @@ To report unethical behavior by a volunteer: ts.voltax@irs.gov / 如果志愿者
 > Tip: A special bank account used only for medical costs. / 这是一种专门用来付医疗费的账户。
 > Tip: 1099-SA and 5498-SA. You will upload them in the Documents step. / 1099-SA 和 5498-SA。您将在「上传文件」步骤上传。
 
-**Q11.4** You bought health insurance from the Marketplace (HealthCare.gov or your state's site) / 2025 年，您有没有在政府医保网站上买医疗保险（HealthCare.gov 或州政府的网站，俗称"奥巴马保险"）？
+**Q11.4** You bought health insurance from the Marketplace (HealthCare.gov or your state's site) / {taxYear} 年，您有没有在政府医保网站上买医疗保险（HealthCare.gov 或州政府的网站，俗称"奥巴马保险"）？
 `evt_marketplace` · Yes / No / Not sure · Required
 > Tip: Every **1095-A** form you got. Medicaid and Medicare do NOT count. You will upload them in the Documents step. / 收到的所有 **1095-A** 表。白卡（Medicaid）和红蓝卡（Medicare）不算。您将在「上传文件」步骤上传。
 
@@ -561,7 +561,7 @@ To report unethical behavior by a volunteer: ts.voltax@irs.gov / 如果志愿者
 `evt_irs_letter` · Yes / No / Not sure · Required
 > Tip: Each IRS letter or bill. You will upload them in the Documents step. / 每一封国税局信件或账单。您将在「上传文件」步骤上传。
 
-**Q11.11** Did you pay tax early during the year (estimated tax), or put last year's refund toward 2025 taxes? / 2025 年，您有没有提前预交过税，或者把去年的退税留着抵 2025 年的税？
+**Q11.11** Did you pay tax early during the year (estimated tax), or put last year's refund toward {taxYear} taxes? / {taxYear} 年，您有没有提前预交过税，或者把去年的退税留着抵 {taxYear} 年的税？
 `evt_estimated_payments` · Yes / No / Not sure · Required
 > Tip: Payment records: IRS Direct Pay confirmations, IRS online account payment history, or cancelled checks. You will upload them in the Documents step. / 付款记录：国税局 Direct Pay 确认、网上账户付款记录或已兑现支票。您将在「上传文件」步骤上传。
 
@@ -655,8 +655,8 @@ To report unethical behavior by a volunteer: ts.voltax@irs.gov / 如果志愿者
 > Information that will be shared: your name, address, birthday, phone, Social Security number, filing status, job, employer, income, deductions, credits, and your dependents' names, SSNs, birthdays, and relationship to you.
 > 会共享的资料：您的姓名、地址、生日、电话、社安号码、报税身份、工作、工作单位、收入、减税和补助项目，以及您家属的姓名、社安号码、生日和与您的关系。
 >
-> This permission lasts until **November 30, 2027**.
-> 这个同意有效期到 **2027 年 11 月 30 日**。
+> This permission lasts until **November 30, {taxYear+2}**.
+> 这个同意有效期到 **{taxYear+2} 年 11 月 30 日**。
 >
 > **Important:** Once shared, federal law may not protect this information from further use.
 > **注意：**资料共享出去以后，联邦法律可能无法保护它不被再次使用。
@@ -753,7 +753,7 @@ To report unethical behavior by a volunteer: ts.voltax@irs.gov / 如果志愿者
 `vc_sp_signature` · Signature · Optional
 **Show if** rule `joint_possible`
 > Tip (show if `marital_status = married`): Leave this empty if you won't file a joint return. / 如果不合并申报，请留空。
-> Tip (show if `marital_status = widowed` AND rule `joint_possible`): Type your late spouse's full name. You sign for them because a joint return is possible for 2025. / 请输入您已故爱人的全名。因为 2025 年还可以合并申报，所以由您替他/她签名。
+> Tip (show if `marital_status = widowed` AND rule `joint_possible`): Type your late spouse's full name. You sign for them because a joint return is possible for {taxYear}. / 请输入您已故爱人的全名。因为 {taxYear} 年还可以合并申报，所以由您替他/她签名。
 
 **Q16.5** Spouse signature date / 您爱人签名的日期
 `vc_sp_date` · Date · Optional

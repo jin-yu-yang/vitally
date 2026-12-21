@@ -15,7 +15,9 @@ import {
   isVisible,
   findSubstep,
   substepTitleOf,
+  withTaxYear,
 } from "./intake-catalogue.mjs";
+import { defaultTaxYear } from "./tax-year.mjs";
 import { canLabelCase, canManageLabels, labelNameTaken, LABEL_COLORS } from "./case-labels.mjs";
 import { formatAnswer, sendable } from "./intake-form.mjs";
 import { exitFormSource, exitFormNote } from "./exit-form-source.mjs";
@@ -734,7 +736,8 @@ export const htmlRow = (label, html) =>
 // reads "Not given", the contact card's wording; the answers panel never
 // passes one here (its unanswered path says "Not answered").
 export const PHONE_LOCKED = "Claim this case to see the full number";
-const PHONE_QUESTION = findQuestion(2, "tp_phone");
+// The phone question's type carries no tax year: the default year's (design D4).
+const PHONE_QUESTION = withTaxYear(defaultTaxYear, () => findQuestion(2, "tp_phone"));
 
 export function phoneMask(value, allowed, id = "") {
   const full = formatAnswer(PHONE_QUESTION, value ?? "");

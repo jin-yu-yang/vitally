@@ -27,7 +27,8 @@ function zhLatinWords() {
     if (Array.isArray(v)) return v.forEach(visit);
     if (!v || typeof v !== "object") return;
     const zh = typeof v.zh === "string" ? v.zh : v.zh?.template;
-    if (typeof zh === "string") for (const w of zh.match(/[A-Za-z][A-Za-z0-9-]*/g) ?? []) words.add(w);
+    // A {taxYear} placeholder is filled before it is shown: "taxYear" never is.
+    if (typeof zh === "string") for (const w of zh.replace(/\{taxYear(?:[+-]\d+)?\}/g, "").match(/[A-Za-z][A-Za-z0-9-]*/g) ?? []) words.add(w);
     for (const [k, child] of Object.entries(v)) if (k !== "zh") visit(child);
   };
   visit(CATALOGUE);

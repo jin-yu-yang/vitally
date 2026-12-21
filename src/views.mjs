@@ -30,6 +30,7 @@ import {
   closeUnsignedDialogBody,
 } from "./office-views.mjs";
 import { addCaseLocked, dialogLocked } from "./role-gates.mjs";
+import { screenTaxYear, defaultTaxYear } from "./tax-year.mjs";
 import { renderCasePool } from "./pool-views.mjs";
 import {
   renderRoster,
@@ -150,8 +151,8 @@ function problemBanner(state) {
   return `<div class="problem-banner" role="alert">${icon("help")}<span>${esc(sentence(state.error.message, lang))}</span>${when(state.retryable, button(esc(t("frame.try_again", {}, lang)), "retry-action", "inline"))}${button(esc(t("frame.dismiss", {}, lang)), "dismiss-error", "inline")}</div>`;
 }
 
-export function footer(lang = "en") {
-  return `<footer class="site-footer"><span>${esc(t("footer.org", {}, lang))}</span><span>${esc(t("footer.note", {}, lang))}</span></footer>`;
+export function footer(lang = "en", taxYear = defaultTaxYear) {
+  return `<footer class="site-footer"><span>${esc(t("footer.org", {}, lang))}</span><span>${esc(t("footer.note", { taxYear }, lang))}</span></footer>`;
 }
 
 // The redesigned staff frame: a collapsible sidebar beside the page body, with
@@ -186,7 +187,7 @@ export function page(state, body) {
   const staff = isStaffWindow(state?.principal);
   const top = staff ? "" : clientHeader(state);
   const main = staff ? body : `<div class="client-shell">${body}</div>`;
-  return `<a class="skip" href="#main">${t("frame.skip", {}, viewLang(state))}</a>${top}${connectionNotice(state)}${problemBanner(state)}${main}${footer(viewLang(state))}${dialog(state)}`;
+  return `<a class="skip" href="#main">${t("frame.skip", {}, viewLang(state))}</a>${top}${connectionNotice(state)}${problemBanner(state)}${main}${footer(viewLang(state), screenTaxYear(state))}${dialog(state)}`;
 }
 
 // The toast's parts (design D4). Its host lives outside the page, in app.mjs.
@@ -978,7 +979,7 @@ export function dialog(state) {
   }
   if (state.dialog === "print") {
     title = t("print.title", {}, lang);
-    body = `<div class="print-card"><strong>${say("print.org")}</strong><span>${say("id.application_caps")}</span><b>${esc(state.savedCase?.reference)}</b>${state.savedCase?.clientNumber != null ? `<span>${say("id.client_number_caps")}</span><b>${esc(formatClientNumber(state.savedCase.clientNumber))}</b>` : ""}<p>${say("print.return")}</p></div><p class="field-note">${say("print.note")}</p>${button(`${icon("print")} ${say("print.button")}`, "print-now", "primary full")}`;
+    body = `<div class="print-card"><strong>${say("print.org")}</strong><span>${say("id.application_caps")}</span><b>${esc(state.savedCase?.reference)}</b>${state.savedCase?.clientNumber != null ? `<span>${say("id.client_number_caps")}</span><b>${esc(formatClientNumber(state.savedCase.clientNumber))}</b>` : ""}<p>${esc(t("print.return", { taxYear: screenTaxYear(state) }, lang))}</p></div><p class="field-note">${say("print.note")}</p>${button(`${icon("print")} ${say("print.button")}`, "print-now", "primary full")}`;
   }
   const drawer = DRAWERS.includes(state.dialog) || state.dialog === "shift" || state.dialog === "check-in";
   const overline =

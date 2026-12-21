@@ -24,7 +24,7 @@ A box whose answer is empty SHALL stay empty. The electronic-signature fields SH
 - **THEN** the first block's date box is empty
 
 ### Requirement: The draft's spouse block appears only when the spouse signed
-The draft SHALL fill page 3's second signature block only when filing with the spouse is possible (married, or widowed with the spouse's death in 2025) and the spouse's 14446 signature (`vc_sp_signature`) is filled. It SHALL then fill:
+The draft SHALL fill page 3's second signature block only when filing with the spouse is possible (married, or widowed with the spouse's death in the tax year) and the spouse's 14446 signature (`vc_sp_signature`) is filled. It SHALL then fill:
 - the spouse's printed name and date of birth;
 - the spouse's 14446 date (`vc_sp_date`);
 - the spouse's phone;
@@ -32,6 +32,8 @@ The draft SHALL fill page 3's second signature block only when filing with the s
 - the typed signature.
 
 Otherwise, the second block SHALL stay empty.
+
+Years in this requirement follow the case's tax year (capability `case-tax-year`); the scenarios below are for a case whose tax year is 2025.
 
 #### Scenario: A married couple who both signed
 - **WHEN** the draft is built for a married client whose spouse, Wei Lin, signed "Wei Lin"

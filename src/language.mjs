@@ -44,12 +44,18 @@ export const viewLang = (state) =>
     ? "en"
     : isLang(state?.lang) ? state.lang : "en";
 
-// null params mean none. One pass, so a value that holds braces is never re-read.
+// null params mean none. One pass, so a value that holds braces is never
+// re-read. {name+N} and {name-N} give a numeric param plus or minus N; with a
+// missing or non-numeric param they are left as written.
 export const fill = (template, params) => {
   const given = params ?? {};
-  return String(template).replace(/\{(\w+)\}/g, (whole, name) =>
-    Object.hasOwn(given, name) ? String(given[name]) : whole,
-  );
+  return String(template).replace(/\{(\w+)(?:([+-])(\d+))?\}/g, (whole, name, sign, offset) => {
+    if (!Object.hasOwn(given, name)) return whole;
+    if (sign === undefined) return String(given[name]);
+    const value = given[name];
+    if (typeof value !== "number") return whole;
+    return String(sign === "+" ? value + Number(offset) : value - Number(offset));
+  });
 };
 
 // A plain string is returned as is; { one, other } is chosen by params.n.

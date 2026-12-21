@@ -17,7 +17,7 @@ const numberOf = async (f, caseId) =>
       caseId,
     ])
   ).rows[0];
-const counter = async (f, season = 2025, workspaceId = f.workspaceId) =>
+const counter = async (f, season = 2026, workspaceId = f.workspaceId) =>
   (
     await f.sql(
       "select last_number from vitally_private.client_number_counters where workspace_id=$1 and season=$2",
@@ -59,7 +59,7 @@ test("client numbers are assigned on submit, per season, and never reused", asyn
         confirmed: true,
       });
       assert.deepEqual(await numberOf(f, created.caseId), {
-        season: 2025,
+        season: 2026,
         client_number: before + 1,
       });
       assert.equal(await counter(f), before + 1);
@@ -81,7 +81,7 @@ test("client numbers are assigned on submit, per season, and never reused", asyn
       });
       const { client_number: previousNumber } = await numberOf(f, previous);
       assert.deepEqual(await numberOf(f, created.caseId), {
-        season: 2025,
+        season: 2026,
         client_number: previousNumber + 1,
       });
     });
@@ -207,19 +207,19 @@ test("client numbers are assigned on submit, per season, and never reused", asyn
       const oldNumber = await numberOf(f, old);
       try {
         await f.sql(
-          "update public.workspaces set current_season=2026 where id=$1",
+          "update public.workspaces set current_season=2027 where id=$1",
           [f.workspaceId],
         );
         const next = await submittedCase(f);
         assert.deepEqual(await numberOf(f, next), {
-          season: 2026,
+          season: 2027,
           client_number: 1,
         });
         assert.deepEqual(await numberOf(f, old), oldNumber);
-        assert.equal(oldNumber.season, 2025);
+        assert.equal(oldNumber.season, 2026);
       } finally {
         await f.sql(
-          "update public.workspaces set current_season=2025 where id=$1",
+          "update public.workspaces set current_season=2026 where id=$1",
           [f.workspaceId],
         );
       }

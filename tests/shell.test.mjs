@@ -6,7 +6,8 @@ import { runInNewContext } from "node:vm";
 import { createDraftOffer, draftLink } from "../src/draft-pdf.mjs";
 import { appShell, checkInStrip, staffSidebar, staffScreen, noAccessScreen, showsNoAccess, page, clientHeader, languageSwitch, dialog, DRAWERS } from "../src/views.mjs";
 import { icon, ICON_NAMES, describeFocus, focusSelectors } from "../src/ui.mjs";
-import { TEXT, SENTENCES } from "../src/client-text.mjs";
+import { TEXT, SENTENCES, t } from "../src/client-text.mjs";
+import { defaultTaxYear } from "../src/tax-year.mjs";
 import { toggleLabel } from "../src/sidebar-peek.mjs";
 import { isStaffWindow } from "../src/contracts.mjs";
 import { cleared } from "./support/clearance.mjs";
@@ -965,7 +966,7 @@ test("app.mjs: the switch, the saved language, other tabs, and the document's la
   assert.doesNotMatch(app, /await loadHant\(\)/, "nothing awaits the map without a timeout");
   assert.match(
     app,
-    /async function viewDraft\(form, by, kind = "13614c"\) \{[\s\S]{0,1400}if \(kind !== "14446" && form === "zh-t"\) await loadHantWithin\(\{ hantReady, loadHant \}, HANT_START_TIMEOUT_MS\);\s*const fields = \(kind === "14446" \? draft14446Fields : draftFields\)\(/,
+    /async function viewDraft\(form, by, kind = "13614c"\) \{[\s\S]{0,2000}if \(kind !== "14446" && form === "zh-t"\) await loadHantWithin\(\{ hantReady, loadHant \}, HANT_START_TIMEOUT_MS\);\s*const fields = \(kind === "14446" \? draft14446Fields : draftFields\)\(/,
   );
   // Startup waits five seconds at most for a saved 繁體's map, and the draft as long.
   assert.match(app, /const HANT_START_TIMEOUT_MS = 5000;/);
@@ -990,7 +991,7 @@ test("app.mjs: the switch, the saved language, other tabs, and the document's la
   // After every render: <html lang> and the title in the view language.
   assert.match(
     app,
-    /root\.innerHTML = views\.page\(state, screenFor\(state\)\);\s*applyPeek\(\);\s*const lang = viewLang\(state\);\s*document\.documentElement\.lang = lang;\s*document\.title = t\("frame\.title", \{\}, lang\);/,
+    /root\.innerHTML = views\.page\(state, screenFor\(state\)\);\s*applyPeek\(\);\s*const lang = viewLang\(state\);\s*document\.documentElement\.lang = lang;\s*document\.title = t\("frame\.title", \{ taxYear: screenTaxYear\(state\) \}, lang\);/,
   );
 });
 
@@ -999,7 +1000,7 @@ test("app/index.html keeps lang=\"en\" and today's title, which frame.title repe
   assert.match(html, /<html lang="en">/);
   assert.match(html, /<meta name="robots" content="noindex">/);
   const title = html.match(/<title>([^<]*)<\/title>/)[1];
-  assert.equal(TEXT["frame.title"].en, title);
+  assert.equal(t("frame.title", { taxYear: defaultTaxYear }), title);
 });
 
 test("src/ fetches site files through siteUrl, never page-relative", () => {
@@ -2046,4 +2047,30 @@ test("issue 147: the client bar's phone block comes after the 800 px block whose
   const block = /@media \(max-width: 600px\)\s*\{([\s\S]*?)\n\}/.exec(css.slice(phone))?.[1] ?? "";
   assert.match(block, /\.client-bar\s*\{[^}]*padding:\s*8px 12px/);
   assert.match(block, /\.client-wordmark\s*\{[^}]*font-size:\s*16px/);
+});
+
+test("the footer names the tax year of the workspace's season, and 2026 keeps today's string", () => {
+  const frame = (workspace) => page({ principal: { access: "applicant" }, connection: "online", screen: "access", workspace }, "<main></main>");
+  assert.match(frame({ currentSeason: 2027 }), /<span>Course prototype · Tax year 2026 · No real taxpayer data<\/span>/);
+  assert.match(frame({ currentSeason: 2026 }), /<span>Course prototype · Tax year 2025 · No real taxpayer data<\/span>/);
+  assert.match(frame(undefined), /Tax year 2025 · No real/);
+});
+
+test("the draft view and the editing copy refuse a tax year without a form before fetching", () => {
+  const app = readFileSync(new URL("../src/app.mjs", import.meta.url), "utf8");
+  const view = app.slice(app.indexOf("async function viewDraft("), app.indexOf("// ---- leaving Add a case"));
+  const refusal = view.search(/!hasForm\(taxYear\)[^\n]*\)\s*\{\s*writeTab\(tab, t\("draft\.no_form", \{\}, screenLang\(\)\), kind\);\s*(?:\/\/[^\n]*\s*)?(?:if \(!tab\) \{\s*controller\.noteLocalFailure[^\n]*\s*\}\s*)?return;/);
+  assert.ok(refusal > 0, "viewDraft writes draft.no_form into the tab and returns");
+  assert.ok(view.indexOf("screenTaxYear(") > 0 && view.indexOf("screenTaxYear(") < refusal);
+  assert.match(view.slice(refusal, view.indexOf("try {", refusal)), /if \(!tab\) \{\s*controller\.noteLocalFailure\(\{ code: "DRAFT", message: t\("draft\.no_form", \{\}, screenLang\(\)\) \}\);/, "a blocked tab still reports the refusal");
+  assert.ok(refusal < view.indexOf("fetchBytes("), "before any fetch");
+  assert.ok(refusal < view.indexOf("draftFields"), "before the fields are made");
+  const refuse = app.slice(app.indexOf("function refuseNoForm("), app.indexOf("async function editingCopy("));
+  assert.match(refuse, /!hasForm\(taxYear\)[^\n]*\{\s*shadedFailure\(t\("draft\.no_form", \{\}, screenLang\(\)\), "DRAFT"\);\s*return true;/);
+  const edit = app.slice(app.indexOf("async function editingCopy("), app.indexOf("async function downloadShadedCopy("));
+  const noForm = edit.search(/if \(refuseNoForm\(state\)\) return null;/);
+  assert.ok(noForm > 0, "editingCopy refuses first");
+  assert.ok(noForm < edit.indexOf("fetchBytes("), "before any fetch");
+  const opener = app.slice(app.indexOf("const bytes = editingCopy(state)") - 400, app.indexOf("const bytes = editingCopy(state)"));
+  assert.match(opener, /if \(refuseNoForm\(state\)\) return;/);
 });

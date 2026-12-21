@@ -319,7 +319,7 @@ test("the browser and the database count the same household rows", async () => {
   const f = await createDatabaseFixture();
   try {
     for (const answers of PARITY) {
-      const { rows } = await f.sql("select vitally_private.household_rows(2::smallint,$1::jsonb) as n", [JSON.stringify(answers)]);
+      const { rows } = await f.sql("select vitally_private.household_rows(2::smallint,$1::jsonb,2025) as n", [JSON.stringify(answers)]);
       assert.equal(Number(rows[0].n), householdRows(answers, { version: 2 }), JSON.stringify(answers));
     }
   } finally { await f.close(); }

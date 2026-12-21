@@ -5,8 +5,10 @@ import {
   rejected,
   PREPARER,
 } from "./support/database-fixture.mjs";
-import CATALOGUE from "../src/intake-catalogue-data.mjs";
-import { missingToSubmit, isVisible } from "../src/intake-catalogue.mjs";
+import { catalogueFor, missingToSubmit, isVisible } from "../src/intake-catalogue.mjs";
+
+// The catalogue at the fresh workspaces' tax year, 2025 (season 2026).
+const CATALOGUE = catalogueFor(2025);
 import { RULE_TYPES } from "../src/document-cards.mjs";
 
 // Part 4b2, Task 4 (docs/superpowers/specs/2026-10-04-intake-redesign-design.md

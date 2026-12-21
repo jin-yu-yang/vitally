@@ -9,7 +9,7 @@ export const TEXT = Object.freeze({
   "frame.skip": { en: "Skip to content", zh: "跳到主要内容" },
   "frame.language": { en: "Language", zh: "语言" },
   // The browser tab's title (app.mjs after every render; the English is index.html's)
-  "frame.title": { en: "ViTally · PCDC community tax help · 2025 tax year", zh: "ViTally · PCDC 社区报税协助 · 2025 报税年度" },
+  "frame.title": { en: "ViTally · PCDC community tax help · {taxYear} tax year", zh: "ViTally · PCDC 社区报税协助 · {taxYear} 报税年度" },
   // The client top bar (views.mjs clientHeader); 长者版 is the catalogue's name for the senior form
   "frame.home": { en: "ViTally home", zh: "ViTally 首页" },
   "frame.senior": { en: "Senior version", zh: "长者版" },
@@ -23,7 +23,7 @@ export const TEXT = Object.freeze({
   "frame.dismiss": { en: "Dismiss", zh: "关闭" },
   // The footer: PCDC's own Chinese name
   "footer.org": { en: "ViTally · Philadelphia Chinatown Development Corporation (PCDC)", zh: "ViTally · 费城华埠发展会（PCDC）" },
-  "footer.note": { en: "Course prototype · Tax year 2025 · No real taxpayer data", zh: "课程原型 · 2025 报税年度 · 不含真实纳税人资料" },
+  "footer.note": { en: "Course prototype · Tax year {taxYear} · No real taxpayer data", zh: "课程原型 · {taxYear} 报税年度 · 不含真实纳税人资料" },
   // The unreachable and no-access screens (views.mjs)
   "unreachable.overline": { en: "NO CONNECTION", zh: "无法连接" },
   "unreachable.title": { en: "ViTally cannot reach the server", zh: "ViTally 无法连接到服务器" },
@@ -46,7 +46,7 @@ export const TEXT = Object.freeze({
   "regenerate.keep": { en: "Keep my answers", zh: "保留我的回答" },
   "print.title": { en: "Your application reference card", zh: "您的申请编号卡" },
   "print.org": { en: "ViTally · PCDC Community Tax Assistance", zh: "ViTally · PCDC 社区报税协助" },
-  "print.return": { en: "2025 tax year · Sign in with your email to return.", zh: "2025 报税年度 · 用您的电子邮箱登录即可返回。" },
+  "print.return": { en: "{taxYear} tax year · Sign in with your email to return.", zh: "{taxYear} 报税年度 · 用您的电子邮箱登录即可返回。" },
   "print.note": { en: "This card holds no tax answers and no sign-in code.", zh: "此卡不含任何报税回答，也不含登录验证码。" },
   "print.button": { en: "Print this card", zh: "打印此卡" },
   // Application ID and client number (the capitals are the cards' small labels)
@@ -79,7 +79,7 @@ export const TEXT = Object.freeze({
   "signin.no_code_body": { en: "A code can take a minute to arrive. Check the junk or spam folder, make sure the address is the one the office approved for this demo, and request another code once the timer ends.", zh: "验证码可能要一分钟左右才会送达。请查看垃圾邮件文件夹，确认电子邮箱是办公室为此演示批准的那一个，并在倒计时结束后再索取一次验证码。" },
   "signin.still_stuck": { en: "Still stuck? Call or email the PCDC office.", zh: "仍有问题？请致电或发电子邮件给 PCDC 办公室。" },
   "signin.get_help": { en: "Get help from the office", zh: "向办公室求助" },
-  "signin.footnote": { en: "ViTally is a fictional walkthrough of the PCDC community tax service for tax year 2025. Never enter real taxpayer information.", zh: "ViTally 是 PCDC 社区报税服务（2025 报税年度）的虚构演示。请勿输入任何真实的纳税人信息。" },
+  "signin.footnote": { en: "ViTally is a fictional walkthrough of the PCDC community tax service for tax year {taxYear}. Never enter real taxpayer information.", zh: "ViTally 是 PCDC 社区报税服务（{taxYear} 报税年度）的虚构演示。请勿输入任何真实的纳税人信息。" },
   // Toasts on client paths (app.mjs); staff-only toasts stay English
   "toast.saved": { en: "Your answers are saved.", zh: "您的回答已保存。" },
   "toast.back_online": { en: "You're back online.", zh: "已重新连接。" },
@@ -102,6 +102,7 @@ export const TEXT = Object.freeze({
   "draft.tab_title": { en: "Draft 13614-C", zh: "13614-C 草稿" },
   "draft.preparing": { en: "Preparing your draft…", zh: "正在准备您的草稿…" },
   "draft.link": { en: "Your draft is ready: open it", zh: "您的草稿已准备好：打开草稿" },
+  "draft.no_form": { en: "This year's Form 13614-C isn't in ViTally yet. Ask the person who maintains ViTally.", zh: "ViTally 还没有今年的 13614-C 表。请联系负责维护 ViTally 的人。" },
   "draft.failed": { en: "The draft could not be made. Close this tab and try again.", zh: "无法生成草稿。请关闭此标签页后再试一次。" },
   "draft.font_unchecked": { en: "The draft font could not be checked. Try again later.", zh: "无法核对草稿所用的字体。请稍后再试。" },
   // Counts
@@ -254,7 +255,7 @@ export const TEXT = Object.freeze({
   "ref.intro_2": { en: "You’ll use it whenever you come back.", zh: "每次回来时都会用到它。" },
   "ref.card_org": { en: "PCDC COMMUNITY TAX ASSISTANCE", zh: "PCDC 社区报税协助" },
   "ref.your_id": { en: "YOUR APPLICATION ID", zh: "您的申请编号" },
-  "ref.tax_year": { en: "2025 tax year", zh: "2025 报税年度" },
+  "ref.tax_year": { en: "{taxYear} tax year", zh: "{taxYear} 报税年度" },
   "ref.keep": { en: "Save this ID · Keep it private", zh: "请保存此编号 · 请勿告诉他人" },
   "ref.copy": { en: "Copy ID", zh: "复制编号" },
   "ref.print": { en: "Print reference card", zh: "打印编号卡" },

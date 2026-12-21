@@ -4,7 +4,8 @@
 // answers plus the stored card state into the cards the Documents step shows.
 // The server's migration copies the rule ids and their card types (RULE_TYPES);
 // a test keeps the two lists in step.
-import { visibleAnswers, isMemberId, spouseShown } from "./intake-catalogue.mjs";
+import { visibleAnswers, isMemberId, spouseShown, activeTaxYear } from "./intake-catalogue.mjs";
+import { fill } from "./language.mjs";
 
 export const CARD_SUBSTEPS = Object.freeze(["identity", "income", "expenses", "events", "other"]);
 export const SLOT_PATTERN = /^[a-z0-9_]+\.(tp|sp|household|hh\.[0-9a-f]{32})$/;
@@ -95,7 +96,7 @@ export const CARD_WHY = Object.freeze({
   credit_disallowed_evt_credit_disallowed: said("a tax credit was disallowed in a prior year", "以往年度有税收抵免被拒"),
   irs_letter_evt_irs_letter: said("you received a letter or bill from the IRS", "收到过国税局的信件或账单"),
   estimated_payments_evt_estimated_payments: said("you made estimated tax payments or applied last year's refund to this year's tax", "缴纳过预估税，或将去年的退税用于抵缴税款"),
-  visa_on_visa: said("you were in the U.S. on a visa in 2025", " 2025 年持签证在美国"),
+  visa_on_visa: said("you were in the U.S. on a visa in {taxYear}", " {taxYear} 年持签证在美国"),
   bank_refund_method: said("you want your refund paid into a bank account", "希望退税存入银行账户"),
   bank_payment_method: said("you would pay a balance due from a bank account", "如需补税，将从银行账户扣款"),
   ssn_hh_listed: pair("You listed this person in your household", "您列出了这位家庭成员"),
@@ -287,7 +288,7 @@ export const CARD_RULES = Object.freeze([
   },
   {
     id: "digital_assets", type: "shared", substep: "income", ask: "digital_assets",
-    label: { en: "1099-DA or the exchange's 2025 gain/loss report", zh: "1099-DA 或交易所的 2025 年盈亏报告" },
+    label: { en: "1099-DA or the exchange's {taxYear} gain/loss report", zh: "1099-DA 或交易所的 {taxYear} 年盈亏报告" },
     why: CARD_WHY.digital_assets_digital_assets,
     match: whoOne("digital_assets", "maybe"),
   },
@@ -543,6 +544,22 @@ function ownerLineOf(owner, rule, a, position) {
   return CARD_TEMPLATES.for_household;
 }
 
+// A card pair holding {taxYear}: English filled now, Chinese kept as a
+// template with its params, as the catalogue does (sourceText converts, then fills).
+const HOLDS_TAX_YEAR = /\{taxYear(?:[+-]\d+)?\}/;
+function withYear(pair, year) {
+  if (!pair || typeof pair !== "object") return pair;
+  const holdsEn = typeof pair.en === "string" && HOLDS_TAX_YEAR.test(pair.en);
+  const holdsZh = typeof pair.zh === "string" && HOLDS_TAX_YEAR.test(pair.zh);
+  if (!holdsEn && !holdsZh) return pair;
+  const params = { taxYear: year };
+  return {
+    ...pair,
+    en: holdsEn ? fill(pair.en, params) : pair.en,
+    zh: holdsZh ? { template: pair.zh, params } : pair.zh,
+  };
+}
+
 export function cardsFor(answers, cardState = []) {
   const a = visibleAnswers(2, answers ?? {});
   const stored = new Map();
@@ -552,6 +569,7 @@ export function cardsFor(answers, cardState = []) {
   const positions = new Map(members(a).map(({ owner, index }) => [owner, index]));
   const ownerOrder = (owner) => (owner === "tp" ? 0 : owner === "sp" ? 1 : owner === "household" ? 1e9 : 2 + positions.get(owner));
 
+  const year = activeTaxYear();
   const cards = [];
   CARD_RULES.forEach((rule, ruleIndex) => {
     // Rows sharing an id and an owner make one card; Needed wins.
@@ -578,9 +596,9 @@ export function cardsFor(answers, cardState = []) {
         baseGroup,
         status: ["later", "none", "sent", "received", "verified"].includes(state?.status) ? state.status : "not_done",
         substep: rule.substep,
-        label: rule.label,
-        why: m.why ?? rule.why ?? null,
-        hint: m.hint ?? rule.hint ?? null,
+        label: withYear(rule.label, year),
+        why: withYear(m.why ?? rule.why ?? null, year),
+        hint: withYear(m.hint ?? rule.hint ?? null, year),
         ask: m.ask ?? rule.ask ?? null,
         _sort: [CARD_SUBSTEPS.indexOf(rule.substep), GROUP_RANK[group], ruleIndex, ownerOrder(owner)],
       });

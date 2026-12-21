@@ -3,10 +3,10 @@ import assert from "node:assert/strict";
 import {
   CARD_RULES, CARD_SUBSTEPS, CARD_TEMPLATES, CARD_WHY, RULE_TYPES, SLOT_PATTERN, cardsFor,
 } from "../src/document-cards.mjs";
-import { findQuestion } from "../src/intake-catalogue.mjs";
+import { findQuestion, useTaxYear, withTaxYear, leadOf, findSubstep } from "../src/intake-catalogue.mjs";
 import { makeSampleAnswers } from "../src/sample-data.mjs";
 import { LANGS, sourceText } from "../src/language.mjs";
-import { setHantMap } from "../src/hant.mjs";
+import { setHantMap, toHant } from "../src/hant.mjs";
 import MAP from "../src/zh-hant.mjs";
 
 const ID_A = "a".repeat(32);
@@ -523,4 +523,29 @@ test("custody: a widowed client of any year can get Form 8332 (add-widowed-spous
   const base = { has_household_members: "yes", hh: [{ member_id: ID_A, months_lived: "4" }] };
   for (const year of ["2025", "2024", "2015"]) assert.equal(find({ ...widowed(year), ...base }, "custody.household")?.group, "maybe", year);
   assert.equal(find({ ...married, ...base }, "custody.household"), undefined);
+});
+
+test("the visa line and the 1099-DA label name the active tax year", () => {
+  const visa = withTaxYear(2026, () => cardsFor({ ...makeSampleAnswers(2), on_visa: ["me"], digital_assets: ["me"] }).filter((c) => ["visa", "digital_assets"].includes(c.ruleId)));
+  const v = visa.find((c) => c.ruleId === "visa");
+  assert.equal(v.why.en, "You said you were in the U.S. on a visa in 2026");
+  assert.equal(sourceText(v.why, "zh-Hans"), "您说 2026 年持签证在美国");
+  const d = visa.find((c) => c.ruleId === "digital_assets");
+  assert.equal(d.label.en, "1099-DA or the exchange's 2026 gain/loss report");
+  assert.equal(sourceText(d.label, "zh-Hans"), "1099-DA 或交易所的 2026 年盈亏报告");
+  const now = cardsFor({ ...makeSampleAnswers(2), on_visa: ["me"] }).find((c) => c.ruleId === "visa");
+  assert.equal(now.why.en, "You said you were in the U.S. on a visa in 2025");
+});
+
+test("zh-Hant lead fills the tax year after conversion", () => {
+  setHantMap(MAP);
+  try {
+    withTaxYear(2026, () => {
+      const lead = leadOf(findSubstep("income.wages"), { lang: "zh-Hant" });
+      assert.ok(!lead.includes("{"), lead);
+      assert.equal(lead, toHant("{taxYear} 年，您或配偶是否有以下收入？").replace("{taxYear}", "2026"));
+    });
+  } finally {
+    setHantMap(null);
+  }
 });

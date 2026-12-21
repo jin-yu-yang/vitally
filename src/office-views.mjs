@@ -4,8 +4,8 @@ import {
   languageFilterLabels,
   languageSummary,
   speaksLanguage,
+  catalogueFor,
   stepsFor,
-  substepsFor,
   findSubstep,
   substepTitleOf,
   leadOf,
@@ -15,6 +15,7 @@ import {
   MATERIALS_ITEMS,
 } from "./intake-catalogue.mjs";
 import { renderQuestion, formatAnswer, invalidAnswers, visibleSubsteps } from "./intake-form.mjs";
+import { defaultTaxYear } from "./tax-year.mjs";
 import { cardsFor, CARD_SUBSTEPS } from "./document-cards.mjs";
 import { docCard, variantOf } from "./intake-views.mjs";
 import { saveStatus, conflictForm } from "./client-views.mjs";
@@ -728,10 +729,13 @@ export function resolveHelpDrawerBody({ item, person, ui = {} } = {}) {
 // controller's draft; `app.mjs` reads it back with the renderer's own readers.
 // ---------------------------------------------------------------------------
 
-const STEPS_V2 = stepsFor(2);
-const SUBSTEPS_V2 = substepsFor(2);
-// The client's numbering: "Before you start" is unnumbered, then 1–9.
-const NUMBERED_V2 = STEPS_V2.filter((step) => step.id !== "before").map((step) => step.id);
+// Drawn as text: the active tax year's catalogue, on every call (design D4).
+const STEPS_V2 = () => stepsFor(2);
+// The client's numbering: "Before you start" is unnumbered, then 1–9. Ids
+// only, which no tax year changes: the default year's catalogue.
+const NUMBERED_V2 = catalogueFor(defaultTaxYear)
+  .steps.filter((step) => step.id !== "before")
+  .map((step) => step.id);
 const stepHeading = (step) => {
   const n = NUMBERED_V2.indexOf(step.id) + 1;
   return n > 0 ? `${n}. ${step.title?.en ?? ""}` : (step.title?.en ?? "");
@@ -933,7 +937,7 @@ export function renderAddCaseV2(ui = {}) {
   // the keyboard back on the one that opened it, not on the sidebar's twin.
   const breadcrumb = `<nav aria-label="Breadcrumb" class="breadcrumb"><ol><li>${button("Work board", "open-board", "inline", 'id="add-case-to-board"')}</li><li aria-current="page">Add a case</li></ol></nav>`;
   const meta = `<div class="application-meta"><span>Application ID: ${reference ? esc(reference) : "assigned when you save"}</span><span>Draft · ${saveStatus(view)}</span></div>`;
-  const form = `<form id="add-case-v2-form" class="add-case-steps" novalidate>${STEPS_V2.filter((step) => step.id !== "review")
+  const form = `<form id="add-case-v2-form" class="add-case-steps" novalidate>${STEPS_V2().filter((step) => step.id !== "review")
     .map((step) => addStep(step, page))
     .join("")}</form>`;
   const info = `<section class="panel" aria-labelledby="add-case-info-title"><h2 id="add-case-info-title">Case info</h2>${detailRow(

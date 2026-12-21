@@ -4,7 +4,7 @@
 // only from catalogue questions, so a stray key in the stored answers never leaks.
 import { toCsv } from "./csv.mjs";
 import { zipStored } from "./zip.mjs";
-import { CATALOGUE, isAnswered, visibleAnswers, wording } from "./intake-catalogue.mjs";
+import { CATALOGUE, isAnswered, visibleAnswers, withTaxYear, wording } from "./intake-catalogue.mjs";
 import { householdRows } from "./shaded-fields.mjs";
 import { CLOSING_REASON_NAMES, describeStage } from "./domain.mjs";
 import {
@@ -83,13 +83,19 @@ function answerText(question, value) {
   return String(value);
 }
 
-const QUESTIONS = CATALOGUE.steps.flatMap((s) => s.sections.flatMap((x) => x.questions));
-const HOUSEHOLD = QUESTIONS.find((q) => q.id === "hh");
-const MEMBER_FIELDS = (HOUSEHOLD?.fields ?? []).filter((f) => f.id !== "member_id");
+// Read from the active tax year's catalogue on every call: the export runs
+// under its own season's year (design D4).
+const QUESTIONS = () => CATALOGUE.steps.flatMap((s) => s.sections.flatMap((x) => x.questions));
+const MEMBER_FIELDS = () => (QUESTIONS().find((q) => q.id === "hh")?.fields ?? []).filter((f) => f.id !== "member_id");
 
 // ---- the CSVs ----
 
-export function seasonExportCsvs(answer) {
+// The CSVs of one season, worded for that season's tax year (season − 1),
+// whatever case this window has open; the window's year is put back after.
+export const seasonExportCsvs = (answer) => withTaxYear(answer.season - 1, () => buildCsvs(answer));
+
+function buildCsvs(answer) {
+  const memberFields = MEMBER_FIELDS();
   const cases = answer.cases ?? [];
   const byId = new Map(cases.map((c) => [c.id, c]));
   const number = (caseId) => cell(byId.get(caseId)?.clientNumber);
@@ -107,7 +113,7 @@ export function seasonExportCsvs(answer) {
   for (const c of cases) {
     const answers = c.answers ?? {};
     const shown = visibleAnswers(2, answers);
-    for (const q of QUESTIONS) {
+    for (const q of QUESTIONS()) {
       if (!Object.hasOwn(shown, q.id) || !isAnswered(shown[q.id])) continue;
       answerRows.push([
         c.clientNumber, c.reference, q.id, wording(q, { lang: "en", answers }), answerText(q, shown[q.id]),
@@ -116,7 +122,7 @@ export function seasonExportCsvs(answer) {
     const members = Array.isArray(shown.hh) ? shown.hh.slice(0, householdRows(answers, { version: 2 })) : [];
     members.forEach((m, i) => {
       householdRowsOut.push([
-        c.clientNumber, c.reference, i + 1, ...MEMBER_FIELDS.map((f) => answerText(f, m?.[f.id])),
+        c.clientNumber, c.reference, i + 1, ...memberFields.map((f) => answerText(f, m?.[f.id])),
       ].map(cell));
     });
   }
@@ -171,7 +177,7 @@ export function seasonExportCsvs(answer) {
       ["Client Number", "Reference", "Origin", "Stage", "Closing Reason", "Submitted At", "Preparer", "Reviewer"], caseRows),
     file("intake-answers.csv", ["Client Number", "Reference", "Question Id", "Question", "Answer"], answerRows),
     file("household-members.csv",
-      ["Client Number", "Reference", "Member", ...MEMBER_FIELDS.map((f) => wording(f, { lang: "en" }))], householdRowsOut),
+      ["Client Number", "Reference", "Member", ...memberFields.map((f) => wording(f, { lang: "en" }))], householdRowsOut),
     file("status-history.csv", ["Client Number", "Time", "Action", "By", "Detail"], history),
     file("messages.csv", ["Client Number", "Time", "Kind", "From", "Title", "Message", "Status"], messages),
     file("follow-ups.csv",

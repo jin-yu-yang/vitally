@@ -30,7 +30,7 @@ import {
   closeUnsignedListKey,
 } from "./office-views.mjs";
 import { cardsFor } from "./document-cards.mjs";
-import { FORM_FILES, draftFields } from "./draft-form.mjs";
+import { FORM_FILES, draftFields, hasForm } from "./draft-form.mjs";
 import { FORM_14446_FILES, draft14446Fields } from "./draft-virtual-consent.mjs";
 import { exitFormSource } from "./exit-form-source.mjs";
 import { EXIT_FORM_FILE, buildExitFormPdf, exitFormFontFields, exitFormMarks, exitFormNeedsFont, exitFormTaxYear } from "./exit-form.mjs";
@@ -65,6 +65,7 @@ import { createGesture, dragIgnores, dragResult, gestureLive } from "./schedule-
 import { STORAGE_KEY, createLanguageRequests, isLang, loadHantWithin, viewLang } from "./language.mjs";
 import { createHantLoader, hantReady } from "./hant.mjs";
 import { t, SENTENCES } from "./client-text.mjs";
+import { defaultTaxYear, screenTaxYear } from "./tax-year.mjs";
 import { createToastTimer } from "./toast.mjs";
 import { createExits } from "./leave-exits.mjs";
 import { contactEntryFromForm, contactSummary, contactSummaries } from "./contact-log.mjs";
@@ -302,7 +303,7 @@ if (!config) {
     applyPeek();
     const lang = viewLang(state);
     document.documentElement.lang = lang;
-    document.title = t("frame.title", {}, lang);
+    document.title = t("frame.title", { taxYear: screenTaxYear(state) }, lang);
     // The page behind an open dialog is inert; the dialog and the live
     // regions are not (screen-states). Every render, because a realtime
     // redraw replaces everything it applied to.
@@ -1841,7 +1842,19 @@ if (!config) {
   // only the 106 shaded fields left fillable, holding the saved values. Its
   // Keywords carry the case and the section version the upload checks. The
   // download and the editor (design D7) open the same copy.
+  // A case whose tax year has no form gets no copy: say so beside the upload control.
+  function refuseNoForm(state) {
+    const taxYear = screenTaxYear(state);
+    if (!hasForm(taxYear)) {
+      shadedFailure(t("draft.no_form", {}, screenLang()), "DRAFT");
+      return true;
+    }
+    return false;
+  }
+
   async function editingCopy(state) {
+    if (refuseNoForm(state)) return null;
+    const taxYear = screenTaxYear(state);
     const record = state.savedCase;
     const reference = record.reference ?? "";
     const row = savedShaded(record);
@@ -1849,10 +1862,10 @@ if (!config) {
     const caseVersion = state.savedCase?.intakeVersion ?? 2;
     // One source for the drawn answers and the household rows that filter the cells.
     const answers = state.draftAnswers ?? record.answers ?? {};
-    const fields = draftFields(answers, { form: "en", reference, today: isoToday(), version: caseVersion });
+    const fields = draftFields(answers, { form: "en", taxYear, reference, today: isoToday(), version: caseVersion });
     const PDFLib = await import("./vendor/pdf-lib.mjs");
     const [formBytes, fontFiles] = await Promise.all([
-      fetchBytes(FORM_FILES.en),
+      fetchBytes(FORM_FILES[taxYear].en),
       fieldsNeedFont(fields) ? draftFontFiles(draftFontsFor("en"), fields, { fetchFont: fetchCheckedFont, fontkit: PDFLib.fontkit }) : [],
     ]);
     const bytes = await buildEditingCopy({
@@ -1866,7 +1879,9 @@ if (!config) {
     const state = controller.getState();
     if (!isStaffWindow(state.principal) || !state.savedCase) return;
     try {
-      const { bytes, reference } = await editingCopy(state);
+      const made = await editingCopy(state);
+      if (!made) return;
+      const { bytes, reference } = made;
       const url = URL.createObjectURL(new Blob([bytes], { type: "application/pdf" }));
       const link = document.createElement("a");
       link.href = url;
@@ -2016,6 +2031,7 @@ if (!config) {
       save: (values, basedOnVersion) => controller.saveShadedSection(values, basedOnVersion, { from: "editor" }),
       storedVersion: () => Number(savedShaded(controller.getState().savedCase)?.version ?? 0),
     });
+    if (refuseNoForm(state)) return;
     const bytes = editingCopy(state).then((made) => made.bytes);
     // A copy that couldn't be made fails the opening, through `ready`.
     bytes.catch(() => {});
@@ -2048,13 +2064,24 @@ if (!config) {
   async function viewDraft(form, by, kind = "13614c") {
     // A client's 13614-C is half finished (hide-draft-13614c-from-clients): only staff make one.
     if (kind !== "14446" && !isStaffWindow(controller.getState().principal)) return;
-    const files = kind === "14446" ? FORM_14446_FILES : FORM_FILES;
+    const taxYear = screenTaxYear(controller.getState());
+    // The 14446 is not by tax year. A year without a 13614-C is refused below,
+    // after the tab opens; its form names are checked against the newest year.
+    const files = kind === "14446" ? FORM_14446_FILES : FORM_FILES[hasForm(taxYear) ? taxYear : defaultTaxYear];
     if (!Object.hasOwn(files, form)) return;
     const tab = window.open("", "_blank");
     if (tab) writeTab(tab, t("draft.preparing", {}, screenLang()), kind);
     // An earlier press's link goes: this press makes a new draft.
     draftOffers.drop();
     showDraftLink();
+    if (kind !== "14446" && !hasForm(taxYear)) {
+      writeTab(tab, t("draft.no_form", {}, screenLang()), kind);
+      // The browser blocked the tab: say it where the failures below do.
+      if (!tab) {
+        controller.noteLocalFailure({ code: "DRAFT", message: t("draft.no_form", {}, screenLang()) });
+      }
+      return;
+    }
     try {
       const state = controller.getState();
       const caseId = state.savedCase?.id ?? null;
@@ -2072,7 +2099,7 @@ if (!config) {
       const fields = (kind === "14446" ? draft14446Fields : draftFields)(state.draftAnswers ?? {}, {
         // The 13614-C prints the saved shaded section in every form (design
         // D9); the 14446 has no shaded section and ignores it.
-        form, reference, today, shaded: savedShaded(state.savedCase)?.fields ?? null,
+        form, taxYear, reference, today, shaded: savedShaded(state.savedCase)?.fields ?? null,
         version: state.savedCase?.intakeVersion ?? 2,
       });
       const PDFLib = await import("./vendor/pdf-lib.mjs");

@@ -269,7 +269,7 @@ dropped).
   radio buttons: `me` reads Yes and `none` reads No, with the yes/no labels, and the saved answer is
   still a list (`["me"]`/`["none"]`). `valuesFromControls` wraps the radio's value; `formatAnswer`
   labels it Yes/No only when given the application's `answers`.
-- **A recently widowed client's spouse** (openspec change `add-widowed-spouse-rules`): `spouseOnReturn(answers)` (rule `spouse_on_return`) asks the late spouse's name and date of birth; `spouseShown(answers)` (rule `joint_possible`, a 2025 death or married) also asks the job title and race, offers "My spouse", picks the married wording, gives the spouse's cards, and prints the draft 13614-C's spouse lines. `substepTitleOf` gives a widowed client the title "Your late spouse" / 已故配偶. The controller drops "spouse" from the who answers once a change of marital status, or a whole valid death year, ends the joint return; a half-typed year, or a move that re-sends an unchanged status, keeps it.
+- **A recently widowed client's spouse** (openspec change `add-widowed-spouse-rules`): `spouseOnReturn(answers)` (rule `spouse_on_return`: married, or widowed with the death in the tax year or the two years before) asks the late spouse's name and date of birth; `spouseShown(answers)` (rule `joint_possible`: married, or widowed with the death in the tax year) also asks the job title and race, offers "My spouse", picks the married wording, gives the spouse's cards, and prints the draft 13614-C's spouse lines. `substepTitleOf` gives a widowed client the title "Your late spouse" / 已故配偶. The controller drops "spouse" from the who answers once a change of marital status, or a whole valid death year, ends the joint return; a half-typed year, or a move that re-sends an unchanged status, keeps it.
 - **A client's service languages** (openspec change `allow-multiple-service-languages`): Q0.3
   `language` is the preferred one; Q0.5 `language_also` adds the others (Q0.6 `language_also_other`
   for Other). `clientLanguages(answers)` in `intake-catalogue.mjs` lists them, preferred first,
@@ -408,6 +408,17 @@ print the saved section (the 14446 has none and ignores it). `buildDraftPdf` in
 [`src/draft-pdf.mjs`](../../src/draft-pdf.mjs) wraps each note in its own box with the wrapping of
 Additional Comments; what does not fit goes ahead of the comments under "Continued from page
 <n>, <block> notes:" and then onto continued pages like any comment.
+
+**The form for a tax year.** The forms are keyed by tax year: `FORM_FILES`, `FORM_SHA256` and
+`FIELD_MAPS` in [`src/draft-form.mjs`](../../src/draft-form.mjs) each have a `2025` entry, and
+`hasForm(taxYear)` says whether a year has one. For a year with no form, `draftFields` throws an
+error with `.code` `NO_FORM`, and `viewDraft` and the editing copy refuse with the client text
+`draft.no_form`. **To add a tax year (#42):** put the new form files under the new key in
+`FORM_FILES`, their hashes in `FORM_SHA256` and the field map in `FIELD_MAPS`; add the year to
+`FORM_TAX_YEARS` in [`src/tax-year.mjs`](../../src/tax-year.mjs); and add the files to the
+allowlist in `server.mjs`. Screen text that names the year (`frame.title`, `footer.note`,
+`print.return`, `signin.footnote`, `ref.tax_year`) takes `{taxYear}`, and `fill` in the client text
+accepts `{name±N}`.
 
 **The editing copy.** `buildEditingCopy({ PDFLib, fontkit, formBytes, fontFiles, fields, shaded,
 reference, version })` is the same build with `editing` set:

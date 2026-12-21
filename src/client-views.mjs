@@ -35,6 +35,7 @@ import {
   variantOf,
 } from "./intake-views.mjs";
 import { viewLang } from "./language.mjs";
+import { caseTaxYear, screenTaxYear } from "./tax-year.mjs";
 import { t, sentence, historyLine } from "./client-text.mjs";
 import { uploadControls } from "./document-upload.mjs";
 
@@ -113,7 +114,7 @@ export function accessScreen(state) {
     onCode
       ? `${esc(sentence(state.authMessage, lang))}`
       : esc(t("signin.intro", {}, lang))
-  }</p></div>${onCode ? codeStep(state, lang) : emailStep(state, lang)}${troubleshooting(lang)}<p class="footnote">${esc(t("signin.footnote", {}, lang))}</p></main>`;
+  }</p></div>${onCode ? codeStep(state, lang) : emailStep(state, lang)}${troubleshooting(lang)}<p class="footnote">${esc(t("signin.footnote", { taxYear: screenTaxYear(state) }, lang))}</p></main>`;
 }
 
 // ---------------------------------------------------------------------------
@@ -169,7 +170,7 @@ export function referenceScreen(state) {
   if (!record) return applicationsScreen(state);
   const lang = viewLang(state);
   const say = (key) => esc(t(key, {}, lang));
-  return `<main id="main" class="narrow" tabindex="-1"><div class="center-icon success">${icon("check")}</div><div class="page-intro centered"><span class="overline">${say("ref.overline")}</span><h1>${say("ref.title_1")}<br>${say("ref.title_2")}</h1><p>${say("ref.intro_1")}<br>${say("ref.intro_2")}</p></div><div class="reference-card"><span>ViTally <small>${say("ref.card_org")}</small></span><p>${say("ref.your_id")}</p><strong>${esc(record.reference)}</strong><div class="reference-bottom">${say("ref.tax_year")} <span>${say("ref.keep")}</span></div></div><div class="card-tools">${button(`${icon("copy")} ${say("ref.copy")}`, "copy-reference", "secondary")}${button(`${icon("print")} ${say("ref.print")}`, "print-reference", "secondary")}</div>${button(`${say("ref.continue")} ${icon("arrow")}`, "continue-intake", "primary full")}<p class="footnote">${say("ref.footnote")}</p></main>`;
+  return `<main id="main" class="narrow" tabindex="-1"><div class="center-icon success">${icon("check")}</div><div class="page-intro centered"><span class="overline">${say("ref.overline")}</span><h1>${say("ref.title_1")}<br>${say("ref.title_2")}</h1><p>${say("ref.intro_1")}<br>${say("ref.intro_2")}</p></div><div class="reference-card"><span>ViTally <small>${say("ref.card_org")}</small></span><p>${say("ref.your_id")}</p><strong>${esc(record.reference)}</strong><div class="reference-bottom">${esc(t("ref.tax_year", { taxYear: screenTaxYear(state) }, lang))} <span>${say("ref.keep")}</span></div></div><div class="card-tools">${button(`${icon("copy")} ${say("ref.copy")}`, "copy-reference", "secondary")}${button(`${icon("print")} ${say("ref.print")}`, "print-reference", "secondary")}</div>${button(`${say("ref.continue")} ${icon("arrow")}`, "continue-intake", "primary full")}<p class="footnote">${say("ref.footnote")}</p></main>`;
 }
 
 // ---------------------------------------------------------------------------
@@ -248,8 +249,9 @@ function conflictPanel(state, lang, rows) {
 // Catalogue helpers
 // ---------------------------------------------------------------------------
 
-const STEPS_V2 = stepsFor(2);
-const allQuestionsV2 = () => STEPS_V2.flatMap((step) => questionsFor(2, step));
+// Drawn as text: the active tax year's catalogue, on every call (design D4).
+const STEPS_V2 = () => stepsFor(2);
+const allQuestionsV2 = () => STEPS_V2().flatMap((step) => questionsFor(2, step));
 
 // Deep equality over strings, arrays and plain objects (key order ignored).
 function sameAnswer(a, b) {
@@ -427,7 +429,7 @@ export function progressScreen(state) {
           )
           .join("")}</div>`
       : emptyLine(say("progress.history_empty"))
-  }</section></section><aside class="right-column"><div class="panel summary-panel"><span class="overline">${say("progress.glance")}</span><h3>${say("progress.details")}</h3>${row(t("progress.tax_year", {}, lang), "2025")}${row(t("progress.service", {}, lang), serviceLabel(answers.service, lang))}${row(t("progress.language", {}, lang), languageNames(clientLanguages(answers), { lang, separator: t("form.list_separator", {}, lang) }))}${row(t("id.application", {}, lang), record.reference)}<div class="gentle-note">${icon("lock")} ${say("progress.private")}</div></div><div class="help-card"><span class="help-card-icon">${icon("help")}</span><h3>${say("progress.here")}</h3><p>${say("progress.questions")}</p>${officeContact()}${button(say("progress.contact"), "open-help", "secondary")}</div>${withdrawSection(record, lang)}${button(say("progress.back"), "open-applications", "text")}</aside></div></main>`;
+  }</section></section><aside class="right-column"><div class="panel summary-panel"><span class="overline">${say("progress.glance")}</span><h3>${say("progress.details")}</h3>${row(t("progress.tax_year", {}, lang), String(caseTaxYear(record, state.workspace) ?? screenTaxYear(state)))}${row(t("progress.service", {}, lang), serviceLabel(answers.service, lang))}${row(t("progress.language", {}, lang), languageNames(clientLanguages(answers), { lang, separator: t("form.list_separator", {}, lang) }))}${row(t("id.application", {}, lang), record.reference)}<div class="gentle-note">${icon("lock")} ${say("progress.private")}</div></div><div class="help-card"><span class="help-card-icon">${icon("help")}</span><h3>${say("progress.here")}</h3><p>${say("progress.questions")}</p>${officeContact()}${button(say("progress.contact"), "open-help", "secondary")}</div>${withdrawSection(record, lang)}${button(say("progress.back"), "open-applications", "text")}</aside></div></main>`;
 }
 
 // ---------------------------------------------------------------------------
