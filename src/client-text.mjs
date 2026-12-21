@@ -476,6 +476,7 @@ export const SENTENCES = Object.freeze({
   "A different volunteer has to review this application.": "这份申请必须由另一位志愿者审核。",
   "This volunteer is not qualified for this step.": "这位志愿者不具备进行这一步的资格。",
   "Please check the information and try again.": "请检查信息后再试一次。",
+  "ViTally is temporarily unavailable.": "ViTally 暂时无法使用。",
   "Network error. Please try again later.": "网络连接失败，请稍后再试。",
   "Something went wrong. Please try again.": "出了点问题。请再试一次。",
   // case-actions.mjs: the client's Withdraw refuses without its box ticked (draft translation, for the group's wording review)

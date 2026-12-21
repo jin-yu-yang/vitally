@@ -545,7 +545,7 @@ test("every errors.mjs, controller, auth and message-constant sentence is a SENT
   const safe = [...errors.matchAll(/(\w+):\s*("(?:[^"\\]|\\.)*")/g)]
     .filter((m) => m[1] !== "NOT_CLEARED")
     .map((m) => literal(m[2]));
-  assert.equal(safe.length, 9);
+  assert.equal(safe.length, 10);
   safe.forEach((s) => wanted.add(s));
   // controller.mjs: literal controllerError sentences, *_MESSAGE constants and the client conflict messages
   const controller = source("controller.mjs");

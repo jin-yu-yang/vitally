@@ -115,6 +115,7 @@ export default Object.freeze({
   "ViTally 只对 PCDC 办公室添加过的电子邮箱开放。请联系办公室添加您的电子邮箱，然后重新登录。": "ViTally 只對 PCDC 辦公室添加過的電子郵箱開放。請聯繫辦公室添加您的電子郵箱，然後重新登錄。",
   "ViTally 无法连接到服务器": "ViTally 無法連接到服務器",
   "ViTally 是 PCDC 社区报税服务（{taxYear} 报税年度）的虚构演示。请勿输入任何真实的纳税人信息。": "ViTally 是 PCDC 社區報稅服務（{taxYear} 報稅年度）的虛構演示。請勿輸入任何真實的納稅人信息。",
+  "ViTally 暂时无法使用。": "ViTally 暫時無法使用。",
   "ViTally 还没有今年的 13614-C 表。请联系负责维护 ViTally 的人。": "ViTally 還沒有今年的 13614-C 表。請聯繫負責維護 ViTally 的人。",
   "ViTally 首页": "ViTally 首頁",
   "W-2 表": "W-2 表",

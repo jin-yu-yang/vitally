@@ -11,6 +11,7 @@ const SAFE_MESSAGES = Object.freeze({
   INELIGIBLE: "This volunteer is not qualified for this step.",
   VALIDATION: "Please check the information and try again.",
   NOT_CLEARED: "Finish your setup for this season first.",
+  PAUSED: "ViTally is temporarily unavailable.",
   OFFLINE: "Network error. Please try again later.",
   SERVER_ERROR: "Something went wrong. Please try again.",
 });

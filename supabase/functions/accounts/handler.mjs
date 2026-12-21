@@ -22,6 +22,7 @@ export const SQLSTATE_ERROR_CODES = Object.freeze({
   VT006: "INELIGIBLE",
   VT007: "VALIDATION",
   VT009: "NOT_CLEARED",
+  VT010: "PAUSED",
 });
 
 const STATUS_FOR = { FORBIDDEN: 403, NOT_FOUND: 404, CONFLICT: 409, VALIDATION: 400, INVALID_TRANSITION: 400 };
@@ -144,6 +145,10 @@ export async function handleAccountRequest(request, deps) {
       const kind = target.volunteerId ? "volunteer" : "client";
       const expiresAt = new Date((deps.now ?? Date.now)() + INVITATION_DAYS * 86400000);
       const message = invitationEmail({ kind, siteUrl: deps.siteUrl, expiresAt });
+      // A paused workspace sends no email, nor does one whose state can't be read (change
+      // add-pause-service, design D10). A pause committing after this read is accepted.
+      const state = await user.rpc("vitally_service_state");
+      if (state.data?.paused !== false) throw new Error("no invitation email now");
       const result = await deps.sendInvitation({
         to: checked.email,
         ...message,
