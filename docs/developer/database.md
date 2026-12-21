@@ -148,14 +148,11 @@ do not copy them from older files:
 | `vitally_private.return_outcome`, `closed_line`, `public.vitally_close_unsigned` | `048_closed_lines_after_filing.sql` (`act_close_case` was 048's, then 052's; now 066's) |
 | `vitally_private.check_operation_authority` | `046_volunteer_workload.sql` (`act_assign_case` and `vitally_apply_action` were 046's; now 066's) |
 | `vitally_private.check_payload`, `receive_document`, `act_respond_document`, `act_set_document_card`, `act_record_document_response`, and the RPC `public.vitally_client_documents_link` | `056_onedrive_client_documents.sql` |
-| `vitally_private.household_rows`, `act_save_preparer_fields` | `050_hidden_household_rows.sql` |
-| `vitally_private.check_preparer_fields` | `039_preparer_shaded_fields.sql` |
 | `vitally_private.lock_case`, `open_work` | `055_start_next_season.sql` (`vitally_start_next_season` was 055's, now 065's; `vitally_assistance_action` was 055's, now 066's) |
 | The table `public.roster_removals` (059; 063 adds `check_in_closed`) | `059_remove_from_roster.sql`, `063_close_check_in_on_roster_removal.sql` (`vitally_remove_from_roster` was 063's; now 065's) |
-| `vitally_private.acting_person`, `contact_person`, `require_cleared`, the role helpers, `role_certificates_check`, `vitally_policy.cleared_workspace_id`, and the RPCs `public.vitally_create_case`, `vitally_log_contact`, `vitally_edit_contact` | `045_volunteer_clearance.sql` |
+| `vitally_private.acting_person`, `contact_person`, `require_cleared`, `role_capabilities`, `confirmed_certificates`, `missing_certificates`, `role_certificates_check`, `vitally_policy.cleared_workspace_id`, and the RPCs `public.vitally_create_case`, `vitally_log_contact`, `vitally_edit_contact` | `045_volunteer_clearance.sql` (`cleared` and `effective_capabilities` were 045's; now 052's) |
 | `vitally_private.audience_member`, `vitally_policy.in_update_audience`, `vitally_policy.unpublished_read_window`, and the RPCs `public.vitally_save_update`, `vitally_update_action`, `vitally_mark_updates`, `vitally_my_updates`, `vitally_posted_updates` | `049_posted_updates.sql` |
-| `public.vitally_mark_upload_sent`, `vitally_mark_upload_reviewed` | `053_clearance_uploads.sql` |
-| `public.vitally_my_clearance`, `vitally_season_settings`, and the schedule functions `vitally_private.valid_site_hours`, `schedule_viewer`, `schedule_settings_answer`, `schedule_target`, `shift_flags`, `shift_counts`, `ny_week`, `vitally_policy.is_schedule_viewer`, and the RPC `public.vitally_my_shifts` | `058_volunteer_schedule.sql` (`vitally_my_clearance` was last 057's, `vitally_season_settings` 052's; `vitally_season_settings` is now 062's; `vitally_save_schedule_settings`, `vitally_save_shift` and `vitally_remove_shift` were 058's, now 065's) |
+| `public.vitally_my_clearance`, and the schedule functions `vitally_private.valid_site_hours`, `schedule_viewer`, `schedule_settings_answer`, `schedule_target`, `shift_flags`, `shift_counts`, `ny_week`, `vitally_policy.is_schedule_viewer`, and the RPC `public.vitally_my_shifts` | `058_volunteer_schedule.sql` (`vitally_my_clearance` was last 057's; `vitally_season_settings` was 058's, now 062's; `vitally_save_schedule_settings`, `vitally_save_shift` and `vitally_remove_shift` were 058's, now 065's) |
 | `public.vitally_schedule_day`, and the check-in functions `vitally_private.check_in_day_end`, `check_in_span`, `check_in_person`, `can_check_in`, `open_check_in`, `check_in_item`, `vitally_policy.is_own_person`, and the RPCs `public.vitally_my_check_in`, `vitally_hours_this_week` | `060_volunteer_check_in.sql` (`vitally_schedule_day` was 058's; `vitally_check_in`, `vitally_check_out`, `vitally_save_check_in` and `vitally_remove_check_in` were 060's, now 065's) |
 | `public.vitally_mark_upload_sent`, `vitally_mark_upload_reviewed` (five arguments), and the RPCs `vitally_my_profile`, `vitally_save_my_profile` | `057_my_profile.sql` (053 introduced the first two; see [My profile](#my-profile)) |
 | `public.vitally_season_settings` and the table `public.season_exports` | `062_season_export.sql` (`vitally_season_settings` was 058's) |
@@ -163,28 +160,27 @@ do not copy them from older files:
 | `vitally_private.require_membership_under_workspace_lock`, and the 22 RPCs that take the workspace lock: `public.vitally_prepare_account`, `vitally_reactivate_account`, `vitally_client_invitations`, `vitally_cancel_invitation`, `vitally_expire_invitations`, `vitally_activate_client_account`, `vitally_complete_site_check`, `vitally_record_account`, `vitally_set_site_coordinator`, `vitally_deactivate_account`, `vitally_save_season_settings`, `vitally_set_site_number`, `vitally_start_next_season`, `vitally_save_schedule_settings`, `vitally_save_shift`, `vitally_remove_shift`, `vitally_check_in`, `vitally_check_out`, `vitally_save_check_in`, `vitally_remove_check_in`, `vitally_save_volunteer`, `vitally_remove_from_roster` | `065_lock_workspace_before_membership.sql` (re-created from 047/052/055/058/060/061/063; only the membership helper changes; `vitally_save_volunteer` was 061's; `vitally_deactivate_account` is now 067's) |
 | `vitally_private.lock_roster_entry`, `act_assign_case`, `act_escalate_contact`, `act_approve_review`, `act_close_case`, `act_withdraw`, `set_default_followup`, and the RPCs `public.vitally_apply_action`, `vitally_assistance_action` | `066_lock_roster_entry_for_work.sql` (re-created from 046/052/055; only the entry lock changes) |
 | `public.vitally_deactivate_account` | `067_lock_person_before_deactivate.sql` (was 065's; only the person's membership and entry locks are added) |
+| `vitally_private.case_tax_year`, `intake_bound_ok`, `intake_visible`, `household_rows`, `check_related`, `act_update_contact`, `act_submit` | `068_tax_year_follows_season.sql` (`case_tax_year` and `intake_bound_ok` are new; `intake_visible` and `household_rows` take the case's tax year, and their old signatures are dropped; `intake_visible` was 011's; `household_rows` was 050's; `check_related` and `act_update_contact` were 023's; `act_submit` was 032's; `put_intake_field`, `intake_show_if_ok`, `intake_holds`, `check_intake_value`, `intake_missing` and `act_save_preparer_fields` were 068's, now 070's) |
+| `vitally_private.intake_tax_years_ok`, `intake_offered`, `shaded_keys`, `put_intake_field`, `intake_show_if_ok`, `intake_holds`, `check_intake_value`, `intake_missing`, `check_preparer_fields`, `act_save_preparer_fields` | `070_tax_year_ranges.sql` (`intake_tax_years_ok`, `intake_offered` and `shaded_keys` are new; `put_intake_field`, `intake_show_if_ok`, `intake_holds`, `check_intake_value`, `intake_missing` and `act_save_preparer_fields` were 068's; `check_preparer_fields` was 039's) |
 | `vitally_private.add_starter_labels`, `check_label`, and the RPCs `public.vitally_save_label`, `vitally_set_case_label` | `051_case_labels.sql` |
-| `vitally_private.add_staff_member`, `vitally_policy.is_workspace_admin` | `044_volunteer_roster_records.sql` |
-| `vitally_private.lock_assistance_item`, `initialize_workspace` | `043_remove_presenter_access.sql` |
-| `vitally_private.check_staff_links`, `set_default_followup` | `038_staff_identity.sql` |
+| `vitally_private.add_staff_member`, `initialize_workspace`, `deactivate_account`, `cleared`, `effective_capabilities`, and `vitally_policy.is_workspace_admin` | `052_season_settings.sql` (re-created from 044/045/047) |
+| `vitally_private.lock_assistance_item` | `043_remove_presenter_access.sql` |
+| `vitally_private.check_staff_links` | `038_staff_identity.sql` |
 | `vitally_private.filing_notes_append_only`, `reserve_receipt` | `040_remove_sample_case_tools.sql` |
 | `vitally_private.check_authority`, `act_verify_document` | `036_hold_and_closing.sql` |
 | `vitally_private.act_verify_intake` | `034_screening_checks.sql` |
-| `vitally_private.act_submit_review`, `act_resubmit_review`, `act_approve_review` | `033_review_questionnaires.sql` |
+| `vitally_private.act_submit_review`, `act_resubmit_review` | `033_review_questionnaires.sql` (`act_approve_review` was 033's, then 052's; now 066's) |
 | `vitally_private.act_resolve_followup` | `041_resolve_go_over_during_hold.sql` |
 | `vitally_private.lock_open_followup` | `042_let_follow_up_holders_work_any_follow_up.sql` |
-| `vitally_private.check_related`, `act_save_answers` | `023_remove_intake_v1.sql` |
-| `vitally_private.put_intake_field`, `load_intake_catalogue`, `check_intake_value` | `015_intake_loader.sql` |
+| `vitally_private.act_save_answers` | `023_remove_intake_v1.sql` (`check_related` was 023's; now 068's) |
+| `vitally_private.load_intake_catalogue` | `015_intake_loader.sql` |
 | `vitally_private.commit_action` | `008_case_timestamps.sql` |
-| `vitally_private.cases_intake_version_insert` | `023_remove_intake_v1.sql` |
-| `vitally_private.act_update_contact` | `023_remove_intake_v1.sql` |
-| `vitally_private.act_submit`, `act_start_screening` | `032_screening_and_efiling_stages.sql` |
-| `vitally_private.act_request_documents_at_intake`, `act_put_on_hold`, `act_resume_from_hold`, `act_withdraw` | `036_hold_and_closing.sql` |
+| `vitally_private.cases_intake_version_insert` | `023_remove_intake_v1.sql` (`act_update_contact` was 023's; now 068's) |
+| `vitally_private.act_start_screening` | `032_screening_and_efiling_stages.sql` (`act_submit` was 032's; now 068's) |
+| `vitally_private.act_request_documents_at_intake`, `act_put_on_hold`, `act_resume_from_hold` | `036_hold_and_closing.sql` (`act_withdraw` was 036's, then 052's; now 066's) |
 | `vitally_private.act_mark_ready_to_efile`, `act_mark_efiled`, `act_record_filing_result`, `filing_line`, `efiled_line` | `037_adjust_filing_to_pcdc.sql` |
 | `vitally_private.act_return_to_signing` | `054_return_to_signing_exit_forms.sql` |
-| `vitally_private.load_intake_catalogue`, `check_intake_value`, `intake_holds`, `intake_missing` | `011_intake_v2.sql` |
 | `vitally_private.works_on_case` | `013_contact_materials.sql` |
-| `public.vitally_assistance_action` | `038_staff_identity.sql` |
 
 To list every function with its file and line:
 
@@ -196,7 +192,7 @@ grep -n -E "^create (or replace )?function" supabase/migrations/*.sql
 
 Two schemas:
 
-- **`public`**: the application tables and the forty-five browser-callable functions.
+- **`public`**: the application tables and the forty-seven browser-callable functions.
 - **`vitally_private`**: helper functions, the migration ledger, and tables browsers must never
   reach. Every function here is `SECURITY DEFINER` with `search_path=''`, and `EXECUTE` is revoked
   from every role, including `service_role`.
@@ -810,7 +806,7 @@ const { data: receipt, error } = await supabase.rpc("vitally_apply_action", {
   p_type: "REQUEST_DOCUMENT",
   p_payload: { title: "Mileage record", message: "Please send your 2025 mileage log." },
 });
-// error.code is "VT001".."VT007", "42501", or absent for a network failure
+// error.code is "VT001".."VT007", "VT009", "42501", or absent for a network failure
 ```
 
 From SQL, impersonate a signed-in user inside a transaction; the functions read `auth.uid()` from
@@ -1000,14 +996,14 @@ Payload shapes are whitelisted exactly in `vitally_private.check_payload`; an ex
 | `MARK_EFILED` | `{confirmed: true, methods: {federal?, state?}}`, each `efile` or `paper` (035; all four pairs since 037) |
 | `RECORD_FILING_RESULT` | `{confirmed: true, results: {federal?: {result, date, code?}, state?: {…}}, fixNote? (≤1000)}` (035); `result` is `accepted` or `rejected` (037); `code` ≤40 characters |
 | `REQUEST_DOCUMENT` | `{title (≤120), message (≤2000)}` |
-| `RESPOND_DOCUMENT`, `RECORD_DOCUMENT_RESPONSE` | `{requestId, filename: "demo-mileage-record-2025.pdf"}` |
+| `RESPOND_DOCUMENT`, `RECORD_DOCUMENT_RESPONSE` | `{requestId}` (056); a `filename` is refused, and the database writes the document's name itself |
 | `VERIFY_DOCUMENT` | `{requestId}` |
 | `ESCALATE_CONTACT` | `{requestId, reason (≤1000)}` |
 | `RESOLVE_FOLLOWUP` | `{followupId, outcome, note (≤1000)}` |
 | `RECORD_CONTACT` | Refused since 031 (`VT007`); log contacts with `vitally_log_contact` |
 | `UPDATE_CONTACT` | `{bestContactTime?, bestContactNote?}` (null clears) |
 | `RECORD_MATERIALS` | `{received: string[]}` |
-| `SET_DOCUMENT_CARD` | `{slotId, status: "later" \| "none" \| "not_done"}` |
+| `SET_DOCUMENT_CARD` | `{slotId, status: "later" \| "none" \| "not_done" \| "sent" \| "received" \| "verified"}` (the last three since 056; who may set them is in the table above) |
 | `SET_DOCUMENT_GROUP` | `{slotId, group: "needed" \| "maybe"}` |
 | `SAVE_PREPARER_FIELDS` | `{basedOnVersion (whole number), fields: {<shaded key>: value}}`; `fields` passes `check_preparer_fields` |
 | `ASSIGN_CASE` | `{slot: "preparer" \| "reviewer", personId (uuid), expectedHolderId (uuid or null: the holder the admin saw)}`, nothing else |
@@ -1345,7 +1341,7 @@ gives only the senior wording, and its structure must match the standard one's.
 1. **Edit both drafts.** Keep the field ids identical in the two files. A show-if line reads like
    ``**Show if** `marital_status = married` ``; conditions join with ` AND `, and
    `` `<id>` is filled `` tests for any answer.
-   `` rule `spouse_on_return` `` or `` rule `joint_possible` `` names one of the builder's spouse rules (`RULES` in `tools/build-intake-catalogue.mjs`), which the builder expands. A rule is an `any` (one of its AND groups holds) of "married" and "widowed, with `spouse_death_year` `gte` the first year and `lte` the tax year". `gte`/`lte` read only a whole number written without a leading zero, or `{ taxYear: n }`: an offset from the case's tax year (`RULES` use it, so `lte` the tax year is `{ taxYear: 0 }`). The database resolves the offset with `vitally_private.case_tax_year` (migration 068), the browser with the year `useTaxYear` set. The browser (`holds` in `intake-catalogue.mjs`) and the database (`vitally_private.intake_holds`, migration 027) evaluate them the same way. Drafts write only `rule`, never `gte`, `lte` or `any` directly.
+   `` rule `spouse_on_return` `` or `` rule `joint_possible` `` names one of the builder's spouse rules (`RULES` in `tools/build-intake-catalogue.mjs`), which the builder expands. A rule is an `any` (one of its AND groups holds) of "married" and "widowed, with `spouse_death_year` `gte` the first year and `lte` the tax year". `gte`/`lte` read only a whole number written without a leading zero, or `{ taxYear: n }`: an offset from the case's tax year (`RULES` use it, so `lte` the tax year is `{ taxYear: 0 }`). The database resolves the offset with `vitally_private.case_tax_year` (migration 068), the browser with the year `useTaxYear` set. The browser (`holds` in `intake-catalogue.mjs`) and the database (`vitally_private.intake_holds`, migration 070) evaluate them the same way. Drafts write only `rule`, never `gte`, `lte` or `any` directly.
 2. **Build:** `npm run build:intake`. It rewrites `src/intake-catalogue-data.mjs` and, when the
    catalogue's hash changed, writes the next `NNN_intake_catalogue_<hash8>.sql`, which reloads
    `intake_fields` through `load_intake_catalogue`. Commit both. Follow the
@@ -1396,7 +1392,7 @@ and a case is created with no answers (`vitally_create_case` refuses any other `
 
 ## Testing
 
-The database suite (`tests/database*.mjs`, 599 tests) runs against the local stack only. Each test
+The database suite (`tests/database*.mjs`) runs against the local stack only. Each test
 file builds a throwaway workspace with fresh synthetic accounts through
 [`tests/support/database-fixture.mjs`](../../tests/support/database-fixture.mjs) and deletes it
 afterwards, so tests are independent and leave your rehearsal workspace alone.
