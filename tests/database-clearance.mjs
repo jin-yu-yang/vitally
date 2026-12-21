@@ -653,7 +653,10 @@ test("the read gate against real Supabase", async (t) => {
         assert.ok(row.qual.includes("cleared_workspace_id"), `${row.tablename}.${row.policyname}`);
       const people = await f.sql("select qual from pg_policies where schemaname='public' and tablename='people'");
       for (const row of people.rows) assert.equal(row.qual.includes("cleared_workspace_id"), false, "people");
-      const updates = await f.sql("select qual from pg_policies where schemaname='public' and tablename='posted_updates'");
+      // 072's restrictive paused_gate is not one of them.
+      const updates = await f.sql(
+        "select qual from pg_policies where schemaname='public' and tablename='posted_updates' and permissive='PERMISSIVE'",
+      );
       assert.equal(updates.rows.length, 2, "posted_updates has its two policies");
       for (const row of updates.rows)
         assert.equal(row.qual.includes("cleared_workspace_id"), false, "posted_updates");
