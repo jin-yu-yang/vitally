@@ -1,7 +1,8 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
-import { createDatabaseFixture } from "./support/database-fixture.mjs";
+import { createDatabaseFixture, applyArgs } from "./support/database-fixture.mjs";
+import { openDatabase } from "../tools/admin/database.mjs";
 
 // OpenSpec change add-pause-service (design D1, D2, D5), migration 072 §1-§4:
 // while a workspace is paused, its members' actions are refused with PAUSED
@@ -117,6 +118,310 @@ test("pause service: the gate and the read policies", async (t) => {
       assert.ok(read.data.some((row) => row.id === caseId));
     });
   } finally {
+    await f.close();
+  }
+});
+
+
+// ---------------------------------------------------------------------------
+// 072 §5 (design D4, D5, D7, D11): the pause, resume and state RPCs and the
+// break-glass resume. Each concurrency test holds one call in a transaction
+// of its own and ties the waiter to that transaction's connection with
+// pg_blocking_pids, so a waiter of another test file is never taken for ours.
+
+const DEADLOCK = "40P01";
+const failure = (error) => `${error?.code} ${error?.message} ${error?.details ?? error?.detail ?? ""}`;
+const PAUSE_SQL = "select public.vitally_pause_service() as answer";
+const CLAIM_SQL = "select public.vitally_apply_action($1,$2,$3,$4,$5::jsonb) as answer";
+const seasonKey = (f) => [f.workspaceId];
+const SEASON_LOCK = "select pg_advisory_xact_lock(hashtextextended($1::text,0))";
+const pausesOf = async (f) =>
+  (
+    await f.sql(
+      `select paused_by_person_id,paused_at,resumed_by_person_id,resumed_at,resumed_by_break_glass
+        from public.service_pauses where workspace_id=$1 order by paused_at`,
+      [f.workspaceId],
+    )
+  ).rows;
+const openPauses = async (f) => (await pausesOf(f)).filter((row) => row.resumed_at === null);
+const pausedAtOf = async (f) =>
+  (await one(f, "select paused_at from public.workspaces where id=$1", [f.workspaceId])).paused_at;
+const nameOf = async (f, personId) =>
+  (await one(f, "select name from public.people where id=$1 and workspace_id=$2", [personId, f.workspaceId])).name;
+const rpcOk = async (promise) => {
+  const { data, error } = await promise;
+  assert.equal(error, null, failure(error));
+  return data;
+};
+const pauseBy = (client) => client.rpc("vitally_pause_service");
+const resumeBy = (client) => client.rpc("vitally_resume_service");
+const stateOf = (client) => client.rpc("vitally_service_state");
+const claimArgs = async (f, caseId) =>
+  Object.values(
+    applyArgs({ caseId, revision: Number((await caseRow(f, caseId)).revision), type: "CLAIM_PREPARATION" }),
+  );
+
+// A transaction on its own connection, as `userId` (or as the owner when
+// userId is null). Its locks are held until commit or abort.
+async function openAs(userId) {
+  const db = await openDatabase({ kind: "test" });
+  const pid = (await db.query("select pg_backend_pid() as pid")).rows[0].pid;
+  await db.query("begin");
+  await db.query("set local statement_timeout='20s'");
+  if (userId) {
+    await db.query("select set_config('request.jwt.claims',$1,true)", [
+      JSON.stringify({ sub: userId, role: "authenticated" }),
+    ]);
+    await db.query("set local role authenticated");
+  }
+  let open = true;
+  const finish = async (statement) => {
+    if (!open) return;
+    open = false;
+    try {
+      await db.query(statement);
+    } finally {
+      await db.end();
+    }
+  };
+  return { db, pid, commit: () => finish("commit"), abort: () => finish("rollback").catch(() => {}) };
+}
+
+// The backend pid of a statement matching `fn` that waits on a lock held by
+// `blockerPid`, or null if none is seen within ten seconds.
+async function waiterOf(f, fn, blockerPid) {
+  for (let i = 0; i < 100; i += 1) {
+    const row = await one(
+      f,
+      `select pid from pg_stat_activity where wait_event_type='Lock' and query ilike $1
+        and $2 = any(pg_blocking_pids(pid)) limit 1`,
+      [`%${fn}%`, blockerPid],
+    );
+    if (row) return row.pid;
+    await new Promise((resolve) => setTimeout(resolve, 100));
+  }
+  return null;
+}
+
+test("pause service: pause, resume, state and break-glass", async (t) => {
+  const f = await createDatabaseFixture();
+  const sc = f.siteCoordinator;
+  try {
+    const admin = await f.staff({ key: "pause_admin", name: "Morgan Hale", capabilities: ["admin"] });
+    const secondSc = await f.staff({
+      key: "pause_second_sc",
+      name: "Quinn Arden",
+      capabilities: ["admin"],
+      siteCoordinator: true,
+    });
+    const scName = await nameOf(f, f.siteCoordinatorId);
+
+    await t.test("state: open workspace, by access", async () => {
+      const preparer = await rpcOk(stateOf(f.preparer));
+      assert.deepEqual(preparer, {
+        paused: false,
+        pausedAt: null,
+        pausedByName: null,
+        canResume: false,
+        access: "staff",
+      });
+      const coordinator = await rpcOk(stateOf(sc));
+      assert.equal(coordinator.canResume, true);
+      assert.equal(coordinator.access, "staff");
+      const client = await rpcOk(stateOf(f.applicantA));
+      assert.equal(client.canResume, false);
+      assert.equal(client.access, "applicant");
+      const { data, error } = await stateOf(f.unapproved);
+      assert.equal(data, null);
+      assert.equal(error?.message, "FORBIDDEN");
+    });
+
+    await t.test("pause: refused for an admin who isn't a site coordinator, a preparer and a client", async () => {
+      for (const client of [admin.client, f.preparer, f.applicantA]) {
+        const { data, error } = await pauseBy(client);
+        assert.equal(data, null);
+        assert.equal(error?.message, "FORBIDDEN");
+      }
+      assert.equal(await pausedAtOf(f), null);
+      assert.deepEqual(await pausesOf(f), []);
+    });
+
+    await t.test("pause: a site coordinator pauses", async () => {
+      const state = await rpcOk(pauseBy(sc));
+      assert.equal(state.paused, true);
+      assert.notEqual(state.pausedAt, null);
+      assert.equal(state.pausedByName, scName);
+      assert.equal(state.canResume, true);
+      assert.equal(state.access, "staff");
+      const open = await openPauses(f);
+      assert.equal(open.length, 1);
+      assert.equal(open[0].paused_by_person_id, f.siteCoordinatorId);
+      assert.notEqual(await pausedAtOf(f), null);
+    });
+
+    await t.test("pause: twice records once", async () => {
+      const first = await rpcOk(stateOf(sc));
+      const again = await rpcOk(pauseBy(sc));
+      assert.equal(again.paused, true);
+      assert.equal(again.pausedAt, first.pausedAt);
+      assert.equal((await pausesOf(f)).length, 1);
+    });
+
+    await t.test("state: preparer can't resume, site coordinator can", async () => {
+      const preparer = await rpcOk(stateOf(f.preparer));
+      assert.equal(preparer.paused, true);
+      assert.equal(preparer.pausedByName, scName);
+      assert.equal(preparer.canResume, false);
+      const coordinator = await rpcOk(stateOf(sc));
+      assert.equal(coordinator.canResume, true);
+      const { data, error } = await resumeBy(f.preparer);
+      assert.equal(data, null);
+      assert.equal(error?.message, "FORBIDDEN");
+      assert.notEqual(await pausedAtOf(f), null);
+    });
+
+    await t.test("resume: closes the record", async () => {
+      const state = await rpcOk(resumeBy(sc));
+      assert.deepEqual(state, {
+        paused: false,
+        pausedAt: null,
+        pausedByName: null,
+        canResume: true,
+        access: "staff",
+      });
+      const rows = await pausesOf(f);
+      assert.equal(rows.length, 1);
+      assert.equal(rows[0].resumed_by_person_id, f.siteCoordinatorId);
+      assert.notEqual(rows[0].resumed_at, null);
+      assert.equal(rows[0].resumed_by_break_glass, false);
+      assert.equal(await pausedAtOf(f), null);
+      // Resuming an open workspace changes nothing.
+      assert.equal((await rpcOk(resumeBy(sc))).paused, false);
+      assert.equal((await pausesOf(f)).length, 1);
+      const caseId = await f.readyCase();
+      const { error } = await claim(f, caseId, Number((await caseRow(f, caseId)).revision));
+      assert.equal(error, null, failure(error));
+    });
+
+    await t.test("pause: two at once", async () => {
+      const before = (await pausesOf(f)).length;
+      const [a, b] = await Promise.all([pauseBy(sc), pauseBy(secondSc.client)]);
+      assert.equal(a.error, null, failure(a.error));
+      assert.equal(b.error, null, failure(b.error));
+      assert.equal(a.data.paused, true);
+      assert.equal(b.data.paused, true);
+      assert.equal(a.data.pausedAt, b.data.pausedAt);
+      assert.equal((await pausesOf(f)).length, before + 1);
+      assert.equal((await openPauses(f)).length, 1);
+      await rpcOk(resumeBy(secondSc.client));
+      assert.equal(await pausedAtOf(f), null);
+    });
+
+    await t.test("pause waits for a save in flight", async () => {
+      const caseId = await f.readyCase();
+      const held = await openAs(f.preparerUserId);
+      try {
+        await held.db.query(CLAIM_SQL, await claimArgs(f, caseId));
+        const pausing = pauseBy(sc).then((answer) => answer);
+        assert.notEqual(await waiterOf(f, "vitally_pause_service", held.pid), null, "the pause waits on the save");
+        await held.commit();
+        const { data, error } = await pausing;
+        assert.equal(error, null, failure(error));
+        assert.equal(data.paused, true);
+        assert.equal((await one(f, "select preparer_id from public.cases where id=$1", [caseId])).preparer_id, f.preparerId);
+      } finally {
+        await held.abort();
+        await rpcOk(resumeBy(sc));
+      }
+    });
+
+    await t.test("a save during the pause is refused", async () => {
+      const caseId = await f.readyCase();
+      const before = await caseRow(f, caseId);
+      const held = await openAs(f.siteCoordinatorUserId);
+      try {
+        await held.db.query(PAUSE_SQL);
+        const saving = claim(f, caseId, Number(before.revision)).then((answer) => answer);
+        assert.notEqual(await waiterOf(f, "vitally_apply_action", held.pid), null, "the save waits on the pause");
+        await held.commit();
+        const { data, error } = await saving;
+        assert.equal(data, null);
+        assert.equal(error?.message, "PAUSED");
+        assert.deepEqual(await caseRow(f, caseId), before);
+      } finally {
+        await held.abort();
+        await rpcOk(resumeBy(sc));
+      }
+    });
+
+    await t.test("no deadlock with the season lock", async () => {
+      // A writer holds the season lock, then reaches the gate while a pause
+      // holds the pause key: the writer waits, then PAUSED. The pause itself
+      // never waits on the season lock (its statement would time out).
+      const writer = await openAs(null);
+      const pausing = await openAs(f.siteCoordinatorUserId);
+      try {
+        await writer.db.query(SEASON_LOCK, seasonKey(f));
+        await pausing.db.query(PAUSE_SQL);
+        const gated = writer.db
+          .query("select vitally_private.require_open($1)", [f.workspaceId])
+          .then(() => null, (error) => error);
+        assert.notEqual(await waiterOf(f, "require_open", pausing.pid), null, "the writer waits on the pause");
+        await pausing.commit();
+        const error = await gated;
+        assert.notEqual(error?.code, DEADLOCK, failure(error));
+        assert.equal(error?.code, "VT010", failure(error));
+      } finally {
+        await pausing.abort();
+        await writer.abort();
+        await rpcOk(resumeBy(sc));
+      }
+      // The writer through the gate first, holding the season lock: the pause
+      // waits for it, then completes.
+      const first = await openAs(null);
+      try {
+        await first.db.query(SEASON_LOCK, seasonKey(f));
+        await first.db.query("select vitally_private.require_open($1)", [f.workspaceId]);
+        const pausing2 = pauseBy(sc).then((answer) => answer);
+        assert.notEqual(await waiterOf(f, "vitally_pause_service", first.pid), null, "the pause waits on the writer");
+        await first.commit();
+        const { data, error } = await pausing2;
+        assert.notEqual(error?.code, DEADLOCK, failure(error));
+        assert.equal(error, null, failure(error));
+        assert.equal(data.paused, true);
+      } finally {
+        await first.abort();
+        await rpcOk(resumeBy(sc));
+      }
+    });
+
+    await t.test("break-glass", async () => {
+      await rpcOk(pauseBy(sc));
+      const refused = await sc.rpc("break_glass_resume", { p_workspace: f.workspaceId });
+      assert.notEqual(refused.error, null);
+      const { allowed } = await one(
+        f,
+        "select has_function_privilege('authenticated','vitally_private.break_glass_resume(uuid)','execute') as allowed",
+      );
+      assert.equal(allowed, false);
+      assert.notEqual(await pausedAtOf(f), null);
+      // The documented statement, verbatim (design D11).
+      await f.sql("select vitally_private.break_glass_resume(id) from public.workspaces where paused_at is not null;");
+      assert.equal(await pausedAtOf(f), null);
+      assert.equal((await openPauses(f)).length, 0);
+      const last = (await pausesOf(f)).at(-1);
+      assert.equal(last.resumed_by_break_glass, true);
+      assert.equal(last.resumed_by_person_id, null);
+      assert.notEqual(last.resumed_at, null);
+      assert.equal((await rpcOk(stateOf(f.preparer))).paused, false);
+    });
+
+    await t.test("record table has no direct access", async () => {
+      const { data, error } = await sc.from("service_pauses").select("id");
+      assert.ok(error !== null || (Array.isArray(data) && data.length === 0), "no rows reach the client");
+    });
+  } finally {
+    await f.sql("update public.workspaces set paused_at=null,paused_by_person_id=null where id=$1", [f.workspaceId]);
     await f.close();
   }
 });
