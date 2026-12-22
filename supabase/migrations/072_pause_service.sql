@@ -273,7 +273,9 @@ $$;
 -- canResume, access}. canResume is the site coordinator flag (as
 -- vitally_start_next_season decides it: staff, with a person, and
 -- is_site_coordinator). The name is people.name, as the roster shows it, of
--- the person on the workspace's open pause record.
+-- the person on the workspace's open pause record. A client (access
+-- 'applicant') gets null for both pausedAt and pausedByName: their paused
+-- screen shows neither, and nothing about the pauser reaches clients (R7).
 create function vitally_private.service_state(p_member public.memberships) returns jsonb
 language plpgsql stable security definer set search_path='' as $$
 declare v_workspace public.workspaces;
@@ -285,14 +287,14 @@ begin
   select id into v_person_id from public.people
    where workspace_id=p_member.workspace_id and user_id=p_member.user_id;
  end if;
- if v_workspace.paused_at is not null then
+ if v_workspace.paused_at is not null and p_member.access='staff' then
   select p.name into v_name from public.service_pauses s
    join public.people p on p.workspace_id=s.workspace_id and p.id=s.paused_by_person_id
    where s.workspace_id=v_workspace.id and s.resumed_at is null;
  end if;
  return jsonb_build_object(
   'paused',v_workspace.paused_at is not null,
-  'pausedAt',v_workspace.paused_at,
+  'pausedAt',case when p_member.access='staff' then v_workspace.paused_at end,
   'pausedByName',v_name,
   'canResume',v_person_id is not null
    and vitally_private.is_site_coordinator(p_member.workspace_id,v_person_id),

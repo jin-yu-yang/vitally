@@ -288,6 +288,21 @@ test("pause service: pause, resume, state and break-glass", async (t) => {
       assert.notEqual(await pausedAtOf(f), null);
     });
 
+    await t.test("state: a client gets no time or name while paused, staff get both", async () => {
+      const client = await rpcOk(stateOf(f.applicantA));
+      assert.deepEqual(client, {
+        paused: true,
+        pausedAt: null,
+        pausedByName: null,
+        canResume: false,
+        access: "applicant",
+      });
+      const preparer = await rpcOk(stateOf(f.preparer));
+      assert.equal(preparer.paused, true);
+      assert.notEqual(preparer.pausedAt, null);
+      assert.equal(preparer.pausedByName, scName);
+    });
+
     await t.test("resume: closes the record", async () => {
       const state = await rpcOk(resumeBy(sc));
       assert.deepEqual(state, {

@@ -516,7 +516,7 @@ member, staff and client, is then refused until a site coordinator resumes it.
 
 | Function | Who | Answer |
 | --- | --- | --- |
-| `vitally_service_state()` | Any active member | `{paused, pausedAt, pausedByName, canResume, access}`. `canResume` is true for a site coordinator; `pausedByName` is the name of the person on the open pause record |
+| `vitally_service_state()` | Any active member | `{paused, pausedAt, pausedByName, canResume, access}`. `canResume` is true for a site coordinator; `pausedByName` is the name of the person on the open pause record. A client gets null for `pausedAt` and `pausedByName` |
 | `vitally_pause_service()` | A site coordinator | The state. Already paused: unchanged |
 | `vitally_resume_service()` | A site coordinator | The state. Not paused: unchanged |
 

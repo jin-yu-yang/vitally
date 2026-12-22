@@ -85,7 +85,7 @@ A pause SHALL take effect only after every gated call already running in the wor
 - **THEN** both finish (the call first, then the pause), and no deadlock is reported
 
 ### Requirement: The service state is readable while paused
-`vitally_service_state` SHALL return, for the caller's workspace, whether it is paused, when, the name of the person who paused it, whether the caller can resume (a site coordinator), and whether the caller is staff or a client. It SHALL be refused with `FORBIDDEN` for a caller with no active membership. It SHALL work whether the workspace is paused or not.
+`vitally_service_state` SHALL return, for the caller's workspace, whether it is paused, when, the name of the person who paused it, whether the caller can resume (a site coordinator), and whether the caller is staff or a client. For a client it SHALL return null for both the pause time and the pauser's name. It SHALL be refused with `FORBIDDEN` for a caller with no active membership. It SHALL work whether the workspace is paused or not.
 
 #### Scenario: A preparer reads the state
 - **WHEN** a preparer calls `vitally_service_state` in a paused workspace
@@ -94,6 +94,10 @@ A pause SHALL take effect only after every gated call already running in the wor
 #### Scenario: A site coordinator reads the state
 - **WHEN** a site coordinator calls `vitally_service_state` in a paused workspace
 - **THEN** it returns that they can resume
+
+#### Scenario: A client reads the state
+- **WHEN** a client calls `vitally_service_state` in a paused workspace
+- **THEN** it returns paused, with no pause time and no pauser's name, and that they cannot resume
 
 ### Requirement: Staff see one paused screen in place of every page
 While their workspace is paused, a staff window SHALL show only the paused screen, in English: "ViTally is paused", who paused it and when, that staff should use the paper forms until a site coordinator turns ViTally back on, and that input not saved before the pause wasn't kept. There SHALL be no reason field. The window SHALL keep the sign-out control and draw no sidebar, list or page. A site coordinator's paused screen SHALL also show "Resume service".
