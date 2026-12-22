@@ -12490,10 +12490,14 @@ test(
       await guardToast(admin);
       await loginTestUser({ page: admin, actor: fixture.actor("siteCoordinator"), fixture, heading: OFFICE_BOARD_HEADING });
       await watchAlerts(admin);
+      // Each staff window's home screen, as its page heading reads at sign-in
+      // (the Site Coordinator's office board is headed "Follow-ups").
+      const adminHome = await heading(admin);
       const preparerWin = await engine.newPage({ viewport: DESKTOP });
       const preparer = preparerWin.page;
       await guardToast(preparer);
       await loginTestUser({ page: preparer, actor: fixture.actor("preparer"), fixture, heading: WORK_BOARD_HEADING });
+      const preparerHome = await heading(preparer);
       await openCaseByReference(preparer, reference);
       const clientWin = await engine.newPage({ viewport: DESKTOP });
       const client = clientWin.page;
@@ -12690,8 +12694,8 @@ test(
       assert.deepEqual(
         landings,
         {
-          siteCoordinator: OFFICE_BOARD_HEADING,
-          preparer: WORK_BOARD_HEADING,
+          siteCoordinator: adminHome,
+          preparer: preparerHome,
           client: "My applications",
           setup: SETUP_HEADING,
         },
