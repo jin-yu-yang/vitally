@@ -32,8 +32,8 @@
 
 ## 6. Docs
 
-- [ ] 6.1 `docs/developer/database.md`: the gate, the pause lock and its order, the allowlist, `VT010`, the completeness test, and the break-glass statement
-- [ ] 6.2 `docs/setup.md`: the break-glass statement under operations, and the merge-day order (072, then the accounts function, then the site)
+- [x] 6.1 `docs/developer/database.md`: the gate, the pause lock and its order, the allowlist, `VT010`, the completeness test, and the break-glass statement
+- [x] 6.2 `docs/setup.md`: the break-glass statement under operations, and the merge-day order (072, then the accounts function, then the site)
 
 ## 7. Checks
 
