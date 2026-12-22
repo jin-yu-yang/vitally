@@ -751,7 +751,10 @@ export function createController({
   }
 
   function persistSession() {
-    if (!state.principal) return;
+    // Nothing is saved while paused: a refresh or an action that started
+    // before the pause and runs on must not write back the place the pause
+    // dropped (setPaused), or the resume would reopen it.
+    if (!state.principal || state.paused) return;
     const { userId } = state.principal;
     windowState.write(userId, {
       screen: state.screen,

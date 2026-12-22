@@ -415,7 +415,7 @@ begin
    perform pg_catalog.pg_advisory_xact_lock(pg_catalog.hashtextextended(v_workspace::text,0));
    perform vitally_private.expire_invitations(v_workspace);
   end loop;
-  update public.accounts a set status='active',activated_at=new.last_sign_in_at,expires_at=null,
+  update public.accounts a set status='active',activated_at=new.last_sign_in_at,expires_at=null, -- 072
     revision=a.revision+1,updated_at=now() -- 072
    where a.user_id=new.id and a.status='invited' and a.person_id is null -- 072
     and not exists(select 1 from public.workspaces w where w.id=a.workspace_id and w.paused_at is not null); -- 072

@@ -14094,6 +14094,44 @@ test("a pause drops the window's saved place, so the resume loads on the home sc
   controller.stop();
 });
 
+test("a refresh refused with PAUSED partway through saves no place", async () => {
+  const sessionStorage = fakeSession();
+  const store = fakeStore({
+    cases: [{ id: "case-a", reference: "VT-AAAA-BBBB", stage: "draft", revision: 1, answers: {} }],
+  });
+  const { controller } = pausedWindow({ store, sessionStorage });
+  await controller.start();
+  await controller.selectCase("case-a");
+  const placeKeys = () => sessionStorage.keys().filter((key) => key.startsWith("vitally:client:v1:"));
+  assert.equal(placeKeys().length, 1, "an open window saves its place");
+  // The refresh passes its paused check, then its list read is held.
+  let refuse;
+  const held = new Promise((resolve) => {
+    refuse = resolve;
+  });
+  const listCases = store.listCases;
+  store.listCases = async () => {
+    store.listCases = listCases;
+    await held;
+    throw Object.assign(new Error("ViTally is temporarily unavailable."), { code: "PAUSED" });
+  };
+  const refreshing = controller.refresh();
+  await tick();
+  // The pause lands while the read is out: the window drops its place.
+  store.serviceState = { ...PAUSED_STATE, access: "applicant" };
+  await store.handlers.onChange({ table: "workspaces", eventType: "UPDATE", id: "w1", caseId: null, pausedAt: "2027-02-06T15:00:00Z" });
+  assert.ok(controller.getState().paused);
+  assert.deepEqual(placeKeys(), [], "the pause kept the place");
+  // The held read is refused with PAUSED and the refresh runs to its end.
+  refuse();
+  await refreshing.catch(() => {});
+  await tick();
+  await tick();
+  assert.ok(controller.getState().paused);
+  assert.deepEqual(placeKeys(), [], "the refresh saved the place back while paused");
+  controller.stop();
+});
+
 test("realtime resume reloads", async () => {
   const { store, controller, reloads } = pausedWindow();
   store.serviceState = { ...PAUSED_STATE };
