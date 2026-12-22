@@ -628,7 +628,7 @@ if (!config) {
   // buttons, and found again after every draw while the press runs. A
   // sub-step move is never marked because it is not on the allow-list (its
   // `pressed` stays null); the save chip says Saving.
-  const BUSY_ACTIONS = Object.freeze(["save-office-draft", "send-office-draft"]);
+  const BUSY_ACTIONS = Object.freeze(["save-office-draft", "send-office-draft", "confirm-pause-service", "resume-service"]);
   function busyControl(control) {
     if (!control?.dataset) return false;
     if (control.dataset.caseAction || control.dataset.assistanceAction) return true;

@@ -14340,3 +14340,31 @@ test("a pause closes the open dialog and drops the refusal's message", async () 
   assert.equal(state.dialog, null);
   assert.equal(state.error, null);
 });
+
+test("pauseService is busy while the call is out, and not after a refusal", async () => {
+  const { store, controller } = pausedWindow();
+  await controller.start();
+  controller.openDialog("pause-service");
+  let refuse;
+  store.pauseService = () => new Promise((resolve, reject) => (refuse = reject));
+  const pausing = controller.pauseService();
+  assert.equal(controller.getState().busy, true);
+  refuse(Object.assign(new Error("Not allowed."), { code: "FORBIDDEN" }));
+  await pausing;
+  assert.equal(controller.getState().busy, false);
+  assert.equal(controller.getState().dialog, "pause-service", "the dialog stays to say why");
+});
+
+test("resumeService is busy while the call is out, and not after a refusal", async () => {
+  const { store, controller, reloads } = pausedWindow();
+  store.serviceState = { ...PAUSED_STATE, canResume: true };
+  await controller.start();
+  let refuse;
+  store.resumeService = () => new Promise((resolve, reject) => (refuse = reject));
+  const resuming = controller.resumeService();
+  assert.equal(controller.getState().busy, true);
+  refuse(Object.assign(new Error("Not allowed."), { code: "FORBIDDEN" }));
+  await resuming;
+  assert.equal(controller.getState().busy, false);
+  assert.equal(reloads.length, 0);
+});

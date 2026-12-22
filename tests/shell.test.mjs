@@ -1209,7 +1209,7 @@ test("a pressed control is found again after a redraw (design D5)", () => {
 
 test("app.mjs marks only the allow-listed press while it runs (design D5)", () => {
   const app = appSource();
-  assert.match(app, /const BUSY_ACTIONS = Object\.freeze\(\["save-office-draft", "send-office-draft"\]\);/);
+  assert.match(app, /const BUSY_ACTIONS = Object\.freeze\(\["save-office-draft", "send-office-draft", "confirm-pause-service", "resume-service"\]\);/);
   const allow = app.slice(app.indexOf("function busyControl("), app.indexOf("function busyControl(") + 600);
   assert.match(allow, /dataset\.caseAction \|\| control\.dataset\.assistanceAction/);
   assert.match(allow, /BUSY_ACTIONS\.includes\(control\.dataset\.action\)/);

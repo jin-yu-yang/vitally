@@ -3834,8 +3834,12 @@ export function createController({
     if (servicing) return;
     servicing = true;
     const generation = signOuts;
+    state.busy = true;
+    state.error = null;
+    show();
     try {
       const answer = await store.pauseService();
+      state.busy = false;
       // Signed out while the pause was out: nothing of it is this window's.
       if (signOuts !== generation) return;
       state.dialog = null;
@@ -3843,8 +3847,10 @@ export function createController({
       if (answer?.paused === true) enterPaused(answer);
       else show();
     } catch (error) {
+      state.busy = false;
       if (signOuts === generation) noteLocalFailure(error);
     } finally {
+      state.busy = false;
       servicing = false;
     }
   }
@@ -3852,12 +3858,17 @@ export function createController({
   async function resumeService() {
     if (servicing) return;
     servicing = true;
+    state.busy = true;
+    state.error = null;
+    show();
     try {
       await store.resumeService();
       reload();
     } catch (error) {
+      state.busy = false;
       noteLocalFailure(error);
     } finally {
+      state.busy = false;
       servicing = false;
     }
   }

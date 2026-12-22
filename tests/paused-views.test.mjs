@@ -113,3 +113,9 @@ test("app.mjs wires the paused screens and the Service card", () => {
   assert.match(app, /await controller\.pauseService\(\)/);
   assert.match(app, /await controller\.resumeService\(\)/);
 });
+
+test("Resume service is drawn busy while its call is out", () => {
+  const busy = staffPausedScreen(state({ canResume: true }, { busy: true }));
+  assert.match(busy, /data-action="resume-service" disabled aria-busy="true"/);
+  assert.doesNotMatch(staffPausedScreen(state({ canResume: true })), /disabled|aria-busy/);
+});

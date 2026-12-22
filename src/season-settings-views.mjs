@@ -269,7 +269,7 @@ export function pauseServiceDialogBody({ busy = false } = {}) {
   return confirmBody({
     lead: esc("Everyone signed in to this workspace will see a paused screen at once, and clients will see that ViTally is temporarily unavailable."),
     note: { icon: "help", html: esc("Anything not yet saved is lost. Only a site coordinator can turn ViTally back on.") },
-    confirm: button("Pause service", "confirm-pause-service", "primary full", disabled(busy).trim()),
+    confirm: button("Pause service", "confirm-pause-service", "primary full", busy ? 'disabled aria-busy="true"' : ""),
     keep: "Keep it running",
   });
 }

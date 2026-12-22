@@ -501,7 +501,7 @@ test("the pause dialog: sentence, note, confirm and keep, and no input", () => {
   assert.match(html, /data-action="confirm-pause-service"/);
   assert.match(html, /data-action="close-dialog"/);
   assert.doesNotMatch(html, /<input|<textarea|<select/);
-  assert.match(pauseServiceDialogBody({ busy: true }), /data-action="confirm-pause-service" disabled/);
+  assert.match(pauseServiceDialogBody({ busy: true }), /data-action="confirm-pause-service" disabled aria-busy="true"/);
   const framed = dialog({ dialog: "pause-service" });
   assert.match(framed, /<h2 id="modal-title">Pause service\?<\/h2>/);
   assert.ok(framed.includes(html));

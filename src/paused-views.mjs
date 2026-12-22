@@ -22,7 +22,7 @@ export function staffPausedScreen(state) {
   return screen(
     `<div class="page-intro centered"><h1>ViTally is paused</h1>${who}<p>Use the paper forms until a site coordinator turns ViTally back on.</p><p>${esc(
       "Anything that wasn't saved before the pause wasn't kept.",
-    )}</p></div>${failed}<div class="panel">${canResume ? button("Resume service", "resume-service", "primary full") : ""}${button("Sign out", "sign-out", "text")}</div>`,
+    )}</p></div>${failed}<div class="panel">${canResume ? button("Resume service", "resume-service", "primary full", state.busy ? 'disabled aria-busy="true"' : "") : ""}${button("Sign out", "sign-out", "text")}</div>`,
   );
 }
 
