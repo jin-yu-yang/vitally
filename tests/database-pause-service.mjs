@@ -25,13 +25,8 @@ import { openDatabase } from "../tools/admin/database.mjs";
 // the RPCs come later in 072.
 
 const one = async (f, text, values) => (await f.sql(text, values)).rows[0];
-const pause = (f) =>
-  f.sql("update public.workspaces set paused_at=now(),paused_by_person_id=$2 where id=$1", [
-    f.workspaceId,
-    f.siteCoordinatorId,
-  ]);
-const unpause = (f) =>
-  f.sql("update public.workspaces set paused_at=null,paused_by_person_id=null where id=$1", [f.workspaceId]);
+const pause = (f) => f.sql("update public.workspaces set paused_at=now() where id=$1", [f.workspaceId]);
+const unpause = (f) => f.sql("update public.workspaces set paused_at=null where id=$1", [f.workspaceId]);
 const caseRow = (f, caseId) =>
   one(f, "select stage,revision from public.cases where id=$1 and workspace_id=$2", [caseId, f.workspaceId]);
 // vitally_apply_action called directly: f.act reads the case first, and that
@@ -437,7 +432,7 @@ test("pause service: pause, resume, state and break-glass", async (t) => {
       assert.ok(error !== null || (Array.isArray(data) && data.length === 0), "no rows reach the client");
     });
   } finally {
-    await f.sql("update public.workspaces set paused_at=null,paused_by_person_id=null where id=$1", [f.workspaceId]);
+    await f.sql("update public.workspaces set paused_at=null where id=$1", [f.workspaceId]);
     await f.close();
   }
 });
@@ -531,7 +526,85 @@ test("pause service: completeness", async (t) => {
       assert.deepEqual(open, [], "workspaces and memberships stay readable while paused");
     });
   } finally {
-    await f.sql("update public.workspaces set paused_at=null,paused_by_person_id=null where id=$1", [f.workspaceId]);
+    await f.sql("update public.workspaces set paused_at=null where id=$1", [f.workspaceId]);
+    await f.close();
+  }
+});
+
+// ---------------------------------------------------------------------------
+// The first sign-in (072 §6, design D5). 047's trigger on auth.users accepts a
+// client's invitation when Auth stamps last_sign_in_at, before the window
+// reads anything, so the completeness test above can't see it. Each client
+// signs in again with their password, which stamps it. While the workspace is paused the invitation
+// stays unaccepted, and so does the client's own first read; in another,
+// open workspace a first sign-in still accepts. After the resume the client's
+// first read accepts it.
+
+test("pause service: a client's first sign-in while paused accepts no invitation", async (t) => {
+  const f = await createDatabaseFixture();
+  const statusOf = async (userId, workspaceId) =>
+    (await one(f, "select status from public.accounts where workspace_id=$1 and user_id=$2", [workspaceId, userId]))
+      ?.status;
+  // A real sign-in through Auth, which stamps last_sign_in_at.
+  const signIn = async ({ client, email, password }) => {
+    const { error } = await client.auth.signInWithPassword({ email, password });
+    assert.equal(error, null, `sign-in: ${error?.message}`);
+  };
+  // A client the office invited, as vitally_record_account leaves one: an
+  // applicant membership and an invited account. Made after provisioning,
+  // whose own password sign-in would otherwise accept it.
+  const invite = async (workspaceId) => {
+    const invited = await f.provision();
+    await f.sql("begin");
+    try {
+      await f.sql("insert into public.memberships(workspace_id,user_id,access) values($1,$2,'applicant')", [
+        workspaceId,
+        invited.userId,
+      ]);
+      await f.sql(
+        `insert into public.accounts(workspace_id,user_id,person_id,status,invited_at,expires_at)
+          values($1,$2,null,'invited',now(),now()+interval '7 days')`,
+        [workspaceId, invited.userId],
+      );
+      await f.sql("commit");
+    } catch (error) {
+      await f.sql("rollback").catch(() => {});
+      throw error;
+    }
+    return invited;
+  };
+  try {
+    const paused = await invite(f.workspaceId);
+    const open = await invite(f.foreignWorkspaceId);
+    const { error: pauseError } = await f.siteCoordinator.rpc("vitally_pause_service");
+    assert.equal(pauseError, null);
+
+    await t.test("paused: a first sign-in leaves the invitation unaccepted", async () => {
+      await signIn(paused);
+      assert.equal(await statusOf(paused.userId, f.workspaceId), "invited");
+    });
+
+    await t.test("paused: the client's first read is refused and accepts nothing", async () => {
+      const { error } = await paused.client.rpc("vitally_activate_client_account");
+      assert.equal(error?.message, "PAUSED");
+      assert.equal(error?.code, "VT010");
+      assert.equal(await statusOf(paused.userId, f.workspaceId), "invited");
+    });
+
+    await t.test("open workspace: a first sign-in still accepts", async () => {
+      await signIn(open);
+      assert.equal(await statusOf(open.userId, f.foreignWorkspaceId), "active");
+    });
+
+    await t.test("resumed: the client's first read accepts the invitation", async () => {
+      const { error: resumeError } = await f.siteCoordinator.rpc("vitally_resume_service");
+      assert.equal(resumeError, null);
+      const { error } = await paused.client.rpc("vitally_activate_client_account");
+      assert.equal(error, null);
+      assert.equal(await statusOf(paused.userId, f.workspaceId), "active");
+    });
+  } finally {
+    await f.sql("update public.workspaces set paused_at=null where id=$1", [f.workspaceId]);
     await f.close();
   }
 });

@@ -756,6 +756,35 @@ export const RPC_SIGNATURES = Object.freeze([
     receiptKeys: Object.freeze(["status"]),
     args: () => ({}),
   }),
+  // Pause service (change add-pause-service, design D5, D7): the state, read by
+  // any member; pause and resume, a site coordinator's. All three answer the
+  // state. The pause is undone by the owner afterwards, so the entries after
+  // it run in an open workspace and the workspace ends as it began.
+  Object.freeze({
+    name: "vitally_service_state",
+    signature: "vitally_service_state()",
+    authorized: (f) => f.preparer,
+    receiptKeys: Object.freeze(["access", "canResume", "paused", "pausedAt", "pausedByName"]),
+    args: () => ({}),
+  }),
+  Object.freeze({
+    name: "vitally_pause_service",
+    signature: "vitally_pause_service()",
+    authorized: (f) => f.siteCoordinator,
+    receiptKeys: Object.freeze(["access", "canResume", "paused", "pausedAt", "pausedByName"]),
+    args: () => ({}),
+    cleanup: async (f) => {
+      await f.sql("update public.workspaces set paused_at=null where id=$1", [f.workspaceId]);
+      await f.sql("delete from public.service_pauses where workspace_id=$1", [f.workspaceId]);
+    },
+  }),
+  Object.freeze({
+    name: "vitally_resume_service",
+    signature: "vitally_resume_service()",
+    authorized: (f) => f.siteCoordinator,
+    receiptKeys: Object.freeze(["access", "canResume", "paused", "pausedAt", "pausedByName"]),
+    args: () => ({}),
+  }),
   // Posted updates (OpenSpec change add-posted-updates): a workspace admin writes
   // them; every staff member reads and marks the ones addressed to them. The
   // two reads and the mark store no receipt, so their keys are their answers.

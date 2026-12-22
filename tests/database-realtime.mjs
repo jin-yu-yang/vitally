@@ -814,11 +814,14 @@ test("Realtime carries one applicant's rows to that applicant only", async (t) =
           (change) => change.table === "workspaces",
           "the workspace update",
         );
+        // 072 (add-pause-service, design D6): and whether the workspace is
+        // paused, so a window switches at once or reloads on resume.
         assert.deepEqual(signal, {
           table: "workspaces",
           eventType: "UPDATE",
           id: f.workspaceId,
           caseId: null,
+          pausedAt: null,
         });
       } finally {
         for (const stop of stops) stop();
@@ -852,8 +855,9 @@ test("Realtime carries one applicant's rows to that applicant only", async (t) =
         const onClient = await client.waitFor(ofWorkspace, "the workspace update on the client");
         // Both members get the same row, and the row says nothing private: a
         // workspace id, the default follow-up person, the current season,
-        // which is only a year (migration 010), and the intake version new
-        // cases take (migration 011).
+        // which is only a year (migration 010), the intake version new
+        // cases take (migration 011), and when it was paused (072), with no
+        // one's id: who paused it is read through vitally_service_state.
         for (const seen of [onStaff, onClient]) {
           assert.equal(seen.eventType, "UPDATE");
           assert.deepEqual(Object.keys(seen.new).toSorted(), [
@@ -861,6 +865,7 @@ test("Realtime carries one applicant's rows to that applicant only", async (t) =
             "default_followup_person_id",
             "default_intake_version",
             "id",
+            "paused_at",
           ]);
           assert.equal(seen.new.id, f.workspaceId);
         }

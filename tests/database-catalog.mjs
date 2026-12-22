@@ -98,7 +98,7 @@ const POLICIES = Object.freeze([
   ["workspaces", "member_workspace"],
   ...PAUSED_GATE_TABLES.map((table) => [table, "paused_gate"]),
 ]);
-// The forty-seven public RPCs after 062, by name and identity arguments.
+// The fifty public RPCs after 072, by name and identity arguments.
 const RPCS = Object.freeze([
   "vitally_apply_action(p_action_id uuid, p_case_id uuid, p_expected_revision bigint, p_type text, p_payload jsonb)",
   "vitally_assistance_action(p_action_id uuid, p_item_id uuid, p_expected_revision bigint, p_type text, p_note text)",
@@ -147,6 +147,10 @@ const RPCS = Object.freeze([
   "vitally_save_my_profile(p_action_id uuid, p_expected_revision bigint, p_profile jsonb)",
   "vitally_remove_from_roster(p_action_id uuid, p_volunteer_id uuid, p_expected_revision bigint)",
   "vitally_export_season()",
+  // Pause service (072): the state, the pause and the resume.
+  "vitally_service_state()",
+  "vitally_pause_service()",
+  "vitally_resume_service()",
 ]);
 // The public RPCs that only read: no action id, no digest.
 // The RPCs that take no action id and store no digest: the reads, and (047,
@@ -168,10 +172,15 @@ const READ_ONLY_RPCS = Object.freeze([
   "vitally_my_profile",
   "vitally_my_shifts",
   "vitally_my_updates",
+  // Pause service (072, design D5): no action id and no receipt; a repeat
+  // pause or resume changes nothing and answers the state.
+  "vitally_pause_service",
   "vitally_posted_updates",
   "vitally_prepare_account",
+  "vitally_resume_service",
   "vitally_schedule_day",
   "vitally_season_settings",
+  "vitally_service_state",
 ]);
 // The signatures 043 and 052 drop by name.
 const OLD_SIGNATURES = Object.freeze([
@@ -267,7 +276,7 @@ test("the catalog after the sample-case tools and presenter access are removed",
       );
     });
 
-    await t.test("the public API is exactly forty-seven RPCs", async () => {
+    await t.test("the public API is exactly fifty RPCs", async () => {
       const { rows } = await sql(
         `select p.proname || '(' || pg_get_function_identity_arguments(p.oid) || ')' as signature
            from pg_proc p where p.pronamespace='public'::regnamespace`,

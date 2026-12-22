@@ -3,7 +3,7 @@
 -- A site coordinator can pause ViTally for their workspace. While it is
 -- paused, every RPC a member calls and every read of a gated table is refused
 -- with PAUSED (VT010), until a site coordinator resumes it.
---   §1 the pause columns on workspaces;
+--   §1 the pause column on workspaces;
 --   §2 the pause record, public.service_pauses;
 --   §3 the action gate: require_membership_ungated (003's require_membership),
 --      require_open, and the two membership helpers and vitally_create_case
@@ -11,7 +11,9 @@
 --   §4 the read gate: vitally_policy.workspace_open and one restrictive
 --      paused_gate SELECT policy per gated table;
 --   §5 vitally_service_state, vitally_pause_service, vitally_resume_service and
---      vitally_private.break_glass_resume.
+--      vitally_private.break_glass_resume;
+--   §6 the first sign-in (047's account_signed_in) accepts no client
+--      invitation while the workspace is paused.
 --
 -- Lock order (D4): the pause key, hashtextextended('pause:'||workspace,0),
 -- always before the season lock, hashtextextended(workspace,0). require_open
@@ -19,12 +21,12 @@
 -- season lock. workspace_open takes no lock, so reads never wait for a pause.
 
 -- ---------------------------------------------------------------------------
--- §1. The pause columns. Both set while paused, both null otherwise.
+-- §1. The pause column: set while paused, null otherwise. Who paused is kept
+-- only on the pause record (§2): the workspaces row goes to every member,
+-- clients included, over Realtime, and carries nobody's id (Ruling R7).
 
 alter table public.workspaces
- add column paused_at timestamptz,
- add column paused_by_person_id uuid,
- add constraint workspaces_pause_pair check ((paused_at is null)=(paused_by_person_id is null));
+ add column paused_at timestamptz;
 
 -- ---------------------------------------------------------------------------
 -- §2. The pause record: one row per pause, closed when it is resumed. At most
@@ -269,7 +271,8 @@ $$;
 -- The state of the member's workspace: {paused, pausedAt, pausedByName,
 -- canResume, access}. canResume is the site coordinator flag (as
 -- vitally_start_next_season decides it: staff, with a person, and
--- is_site_coordinator). The name is people.name, as the roster shows it.
+-- is_site_coordinator). The name is people.name, as the roster shows it, of
+-- the person on the workspace's open pause record.
 create function vitally_private.service_state(p_member public.memberships) returns jsonb
 language plpgsql stable security definer set search_path='' as $$
 declare v_workspace public.workspaces;
@@ -281,9 +284,10 @@ begin
   select id into v_person_id from public.people
    where workspace_id=p_member.workspace_id and user_id=p_member.user_id;
  end if;
- if v_workspace.paused_by_person_id is not null then
-  select name into v_name from public.people
-   where workspace_id=v_workspace.id and id=v_workspace.paused_by_person_id;
+ if v_workspace.paused_at is not null then
+  select p.name into v_name from public.service_pauses s
+   join public.people p on p.workspace_id=s.workspace_id and p.id=s.paused_by_person_id
+   where s.workspace_id=v_workspace.id and s.resumed_at is null;
  end if;
  return jsonb_build_object(
   'paused',v_workspace.paused_at is not null,
@@ -348,7 +352,7 @@ begin
  select id into v_person_id from public.people where workspace_id=v_member.workspace_id and user_id=v_member.user_id;
  -- Under the pause key, so a pause that committed while this one waited is seen.
  if not exists(select 1 from public.workspaces where id=v_member.workspace_id and paused_at is not null) then
-  update public.workspaces set paused_at=v_now,paused_by_person_id=v_person_id where id=v_member.workspace_id;
+  update public.workspaces set paused_at=v_now where id=v_member.workspace_id;
   insert into public.service_pauses(workspace_id,paused_by_person_id,paused_at)
   values(v_member.workspace_id,v_person_id,v_now);
  end if;
@@ -368,7 +372,7 @@ begin
  v_member=vitally_private.require_site_coordinator_for_pause();
  select id into v_person_id from public.people where workspace_id=v_member.workspace_id and user_id=v_member.user_id;
  if exists(select 1 from public.workspaces where id=v_member.workspace_id and paused_at is not null) then
-  update public.workspaces set paused_at=null,paused_by_person_id=null where id=v_member.workspace_id;
+  update public.workspaces set paused_at=null where id=v_member.workspace_id;
   update public.service_pauses set resumed_by_person_id=v_person_id,resumed_at=now()
    where workspace_id=v_member.workspace_id and resumed_at is null;
  end if;
@@ -386,9 +390,37 @@ create function vitally_private.break_glass_resume(p_workspace uuid) returns voi
 language plpgsql security definer set search_path='' as $$
 begin
  perform pg_catalog.pg_advisory_xact_lock(pg_catalog.hashtextextended('pause:'||p_workspace::text,0));
- update public.workspaces set paused_at=null,paused_by_person_id=null where id=p_workspace and paused_at is not null;
+ update public.workspaces set paused_at=null where id=p_workspace and paused_at is not null;
  update public.service_pauses set resumed_at=now(),resumed_by_break_glass=true
   where workspace_id=p_workspace and resumed_at is null;
+end;
+$$;
+
+-- ---------------------------------------------------------------------------
+-- §6. The first sign-in (D5). 047's trigger on auth.users accepts a client's
+-- invitation at sign-in, before the window reads anything, so the gate never
+-- sees it. A client who signs in for the first time while their workspace is
+-- paused stays invited: they see only the paused screen, and their first read
+-- after the resume (vitally_activate_client_account, gated) activates them.
+-- It reads paused_at without the pause key: a sign-in that commits before a
+-- pause is a sign-in before the pause. Copied from 047; changed lines marked.
+
+create or replace function vitally_private.account_signed_in()
+returns trigger language plpgsql security definer set search_path='' as $$
+declare v_workspace uuid;
+begin
+ if new.last_sign_in_at is not null and new.last_sign_in_at is distinct from old.last_sign_in_at then
+  for v_workspace in select distinct a.workspace_id from public.accounts a
+   where a.user_id=new.id and a.status='invited' and a.activated_at is null and a.expires_at<now() loop
+   perform pg_catalog.pg_advisory_xact_lock(pg_catalog.hashtextextended(v_workspace::text,0));
+   perform vitally_private.expire_invitations(v_workspace);
+  end loop;
+  update public.accounts a set status='active',activated_at=new.last_sign_in_at,expires_at=null,
+    revision=a.revision+1,updated_at=now() -- 072
+   where a.user_id=new.id and a.status='invited' and a.person_id is null -- 072
+    and not exists(select 1 from public.workspaces w where w.id=a.workspace_id and w.paused_at is not null); -- 072
+ end if;
+ return null;
 end;
 $$;
 
