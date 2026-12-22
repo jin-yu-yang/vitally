@@ -474,8 +474,19 @@ Migration 052 (change `add-season-settings`; the behaviour is in the change's sp
 - **Site coordinators.** `accounts.is_site_coordinator` is changed only by
   `vitally_set_site_coordinator` (site coordinators only; refuses the last one and the default
   follow-up person), and by the roster command's `siteCoordinator: true`, which only grants. Each
-  change is a row in `site_coordinator_changes`. Only a site coordinator changes the Admin role of
-  another volunteer or edits Season settings. Deactivating a site coordinator needs a site coordinator (`FORBIDDEN` otherwise) and clears the flag.
+  change is a row in `site_coordinator_changes`. Only a site coordinator changes the Admin role
+  (next point) or edits Season settings. Deactivating a site coordinator needs a site coordinator (`FORBIDDEN` otherwise) and clears the flag.
+- **The Admin role rule is checked only in the RPCs.** `vitally_save_volunteer` refuses a caller who
+  isn't a site coordinator and adds or removes the Admin role (`VT001` `ADMIN_ROLE`), and
+  `vitally_remove_from_roster` makes the same check for a volunteer who holds it. No trigger or
+  constraint backs them up, so anything that writes `roster_entries` directly (direct SQL, or
+  `seed:local` and the roster command, which have their own database connection) can change the Admin
+  role without a site coordinator. Today `seed:local` gives the role through
+  `vitally_save_volunteer`, acting as the Site Coordinator, but its re-run deletes its own
+  volunteers with SQL, one with the Admin role included; the roster command writes no roles. The
+  certificates rule is different: it is a trigger ([Roster clearance](#roster-clearance)), so it
+  holds for every writer. This is deliberate (#241): a trigger would need to know who is acting,
+  and the tools run without a signed-in user, so they would need a bypass.
 - **Season settings.** `season_settings` holds one row per workspace, kept across seasons: the
   certificate upload link and the client documents link (`https://` or empty). The site's SIDN stays
   in `vitally_private.site_numbers`, where 047 put it, and is set through the same screen. Neither
