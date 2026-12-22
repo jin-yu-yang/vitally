@@ -38,4 +38,4 @@
 ## 7. Checks
 
 - [x] 7.1 `npm test` and `npm run build:hant -- --check` locally
-- [ ] 7.2 A full CI run on the pushed branch (checks, database, sign-in with ty2026, both story legs) linked in `verify.md`, and the story screenshots reviewed
+- [x] 7.2 A full CI run on the pushed branch (checks, database, sign-in with ty2026, both story legs) linked in `verify.md`, and the story screenshots reviewed
