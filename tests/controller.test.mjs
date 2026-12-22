@@ -14081,6 +14081,19 @@ test("realtime pause sets the paused state", async () => {
   controller.stop();
 });
 
+test("a pause drops the window's saved place, so the resume loads on the home screen", async () => {
+  const sessionStorage = fakeSession();
+  const { store, controller } = pausedWindow({ sessionStorage });
+  await controller.start();
+  const placeKeys = () => sessionStorage.keys().filter((key) => key.startsWith("vitally:client:v1:"));
+  assert.equal(placeKeys().length, 1, "an open window saves its place");
+  store.serviceState = { ...PAUSED_STATE };
+  await store.handlers.onChange({ table: "workspaces", eventType: "UPDATE", id: "w1", caseId: null, pausedAt: "2027-02-06T15:00:00Z" });
+  assert.ok(controller.getState().paused);
+  assert.deepEqual(placeKeys(), [], "the paused window still holds its place");
+  controller.stop();
+});
+
 test("realtime resume reloads", async () => {
   const { store, controller, reloads } = pausedWindow();
   store.serviceState = { ...PAUSED_STATE };

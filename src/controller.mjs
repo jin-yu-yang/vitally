@@ -920,6 +920,10 @@ export function createController({
       state.dialogContext = null;
       state.error = null;
       state.retryable = false;
+      // The place this window saved goes too: on resume it loads again on
+      // its home screen (spec service-pause, "Resume reloads other windows"),
+      // not on the page the pause took. Nothing is saved while paused.
+      if (state.principal) windowState.clear(state.principal.userId);
     }
     state.paused = pausedFrom(answer);
   }

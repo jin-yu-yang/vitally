@@ -12703,8 +12703,12 @@ test(
       assertConsoleQuiet(setupWin, { name: "the setup window", allow: REFUSAL_LINES });
     } finally {
       t.diagnostic(`pause-service steps ${JSON.stringify(marks)}`);
-      // Never leave the workspace paused, whatever happened above.
-      await db.siteCoordinator.rpc("vitally_resume_service").catch(() => {});
+      // Never leave the workspace paused, whatever happened above. The
+      // builder is a thenable with no catch.
+      await db.siteCoordinator.rpc("vitally_resume_service").then(
+        () => {},
+        () => {},
+      );
       await fixture.close();
     }
   },
