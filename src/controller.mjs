@@ -3329,6 +3329,10 @@ export function createController({
     // Signed out while the read was out: this load is not the window's now.
     if (signOuts !== generation) return;
     if (service?.paused === true) {
+      // No principal is read, so setPaused cannot clear the place this
+      // window saved before: clear it for the signed-in user here, so the
+      // resume loads on the home screen and not on the pre-pause page.
+      windowState.clear(session.user?.id);
       state.principal = null;
       setPaused(service);
       subscribe();

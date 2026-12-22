@@ -14044,6 +14044,20 @@ test("load in a paused workspace sets the paused state and reads no list", async
   controller.stop();
 });
 
+test("load in a paused workspace clears the place this window saved before", async () => {
+  // A window that first loads while paused reads no principal, so the place
+  // it saved before the pause goes here; the resume then loads on home.
+  const sessionStorage = fakeSession({
+    "vitally:client:v1:user-1": JSON.stringify({ screen: "case", selectedCaseId: "case-a" }),
+  });
+  const { store, controller } = pausedWindow({ sessionStorage });
+  store.serviceState = { ...PAUSED_STATE };
+  await controller.start();
+  assert.ok(controller.getState().paused);
+  assert.equal(sessionStorage.raw("vitally:client:v1:user-1"), null, "the saved place is cleared");
+  controller.stop();
+});
+
 test("a PAUSED refusal sets the paused state", async () => {
   const store = fakeStore({
     cases: [{ id: "case-a", reference: "VT-AAAA-BBBB", stage: "draft", revision: 1, answers: {} }],
