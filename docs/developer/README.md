@@ -49,7 +49,7 @@ flowchart LR
   end
   Auth --> GoTrue
   Store -- "SELECT (row-level security)" --> PostgREST
-  Store -- "45 of the 47 RPC functions (all writes, some reads)" --> PostgREST
+  Store -- "48 of the 50 RPC functions (all writes, some reads)" --> PostgREST
   PostgREST --> PG
   PG -- "INSERT/UPDATE events" --> Realtime
   Realtime -- "row ids only" --> Store

@@ -334,7 +334,7 @@ It is repeated rather than put in a helper function because a helper would need 
 to browsers. A database test checks that all copies agree. If you change the rule, change every
 policy and `vitally_private.lock_case` (which applies the same rule to writes) in one migration.
 
-While a workspace is paused (072), a restrictive `paused_gate` policy on every table above except
+While a workspace is paused (072), a restrictive `paused_gate` policy on every table above that browsers can read, except
 `workspaces` and `memberships` refuses reads of its rows ([Pausing a workspace](#pausing-a-workspace)).
 
 ## The action API
