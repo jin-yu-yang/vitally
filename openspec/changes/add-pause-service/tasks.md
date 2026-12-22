@@ -17,13 +17,13 @@
 
 - [x] 3.1 `src/supabase-store.mjs`: `getServiceState`, `pauseService`, `resumeService`
 - [x] 3.2 `src/controller.mjs`: `state.paused`; read the service state first in `load()` and in `onWake`; set it on any `PAUSED` refusal; on a realtime `workspaces` change, show the paused screen or reload on resume; the connection notice never drawn over the paused screen (D6); controller unit tests
-- [ ] 3.3 Pause and resume flows: the Season settings dialog sends the pause and shows the paused screen; "Resume service" sends the resume and reloads
+- [x] 3.3 Pause and resume flows: the Season settings dialog sends the pause and shows the paused screen; "Resume service" sends the resume and reloads
 
 ## 4. Browser: screens and text
 
-- [ ] 4.1 The staff paused screen (English), with "Resume service" for a site coordinator and sign-out; no sidebar or lists (D8); view unit tests
-- [ ] 4.2 The client paused screen: keys in `src/client-text.mjs` (English and 简体), `npm run build:hant`, commit `src/zh-hant.mjs`; language switcher and sign-out kept
-- [ ] 4.3 Season settings: the Service card for site coordinators only, and its confirmation dialog in the shared shape (D13); view and dialog unit tests
+- [x] 4.1 The staff paused screen (English), with "Resume service" for a site coordinator and sign-out; no sidebar or lists (D8); view unit tests
+- [x] 4.2 The client paused screen: keys in `src/client-text.mjs` (English and 简体), `npm run build:hant`, commit `src/zh-hant.mjs`; language switcher and sign-out kept
+- [x] 4.3 Season settings: the Service card for site coordinators only, and its confirmation dialog in the shared shape (D13); view and dialog unit tests
 
 ## 5. Browser suites
 
