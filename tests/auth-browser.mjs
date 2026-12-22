@@ -16,6 +16,7 @@ import { assertInvitation, latestCode, latestInvitation } from "./support/mail-c
 import { TEST_SITE_NUMBER } from "./support/database-fixture.mjs";
 import { redactAddresses, WORK_BOARD_HEADING } from "./support/story-pages.mjs";
 import { NEUTRAL_SEND_MESSAGE } from "../src/auth.mjs";
+import { t as say } from "../src/client-text.mjs";
 
 // The function's VITALLY_SITE_URL; matches supabase/test-stack.config.example.toml's [edge_runtime.secrets].
 const SITE_URL = "http://127.0.0.1:4173";
@@ -945,6 +946,130 @@ test(
   "Firefox: the real form signs a confirmed user in with a generated code",
   { timeout: ENGINE_TIMEOUT_MS },
   (t) => runEngineGate(t, "firefox"),
+);
+
+// Pause service (change add-pause-service): sign-in still works while the
+// workspace is paused, and leads only to the paused screen. Chrome only, on a
+// fixture of its own, outside the two engines' gates and their time limit.
+// The Site Coordinator pauses through the RPC. A staff member and a client
+// invited by the office (an invited account, as the invite function leaves
+// it) sign in through the real form: the staff member reaches the staff
+// paused screen and the client the client one, and the client's invitation
+// stays unaccepted. After the resume, a reload loads both again, and the
+// client's account is active. Fictional people only; the addresses are the
+// synthetic ones the fixture makes.
+test(
+  "Chrome: staff and an invited client sign in while the workspace is paused",
+  { timeout: ENGINE_TIMEOUT_MS },
+  async (t) => {
+    const fixture = await createBrowserFixture();
+    const db = fixture.database;
+    const PAUSED_HEADING = "ViTally is paused";
+    const accountOf = async (userId) =>
+      (await db.sql("select status from public.accounts where workspace_id=$1 and user_id=$2", [db.workspaceId, userId])).rows.map(
+        (row) => row.status,
+      );
+    const rpc = async (name) => {
+      const { data, error } = await db.siteCoordinator.rpc(name);
+      assert.equal(error, null, `${name}: ${error?.code ?? error?.message}`);
+      return data;
+    };
+    const observed = {};
+    try {
+      // 1. A client the office invited and who never signed in: an applicant
+      //    membership and an invited account, as the invite function makes
+      //    them. The account is made after provisioning, whose own password
+      //    sign-in would otherwise accept it.
+      const invited = await db.provision();
+      await db.sql("begin");
+      try {
+        await db.sql("insert into public.memberships(workspace_id,user_id,access) values($1,$2,'applicant')", [
+          db.workspaceId,
+          invited.userId,
+        ]);
+        await db.sql(
+          `insert into public.accounts(workspace_id,user_id,person_id,status,invited_at,invited_by,expires_at)
+            values($1,$2,null,'invited',now(),$3,now()+interval '7 days')`,
+          [db.workspaceId, invited.userId, db.siteCoordinatorId],
+        );
+        await db.sql("commit");
+      } catch (error) {
+        await db.sql("rollback").catch(() => {});
+        throw error;
+      }
+      assert.deepEqual(await accountOf(invited.userId), ["invited"], "the client's account before the pause");
+
+      // 2. The Site Coordinator pauses.
+      const paused = await rpc("vitally_pause_service");
+      assert.equal(paused?.paused, true, "the pause did not answer paused");
+
+      const engine = await fixture.launch("chrome");
+      const staff = await engine.newPage();
+      const client = await engine.newPage();
+      try {
+        // 3. Staff sign in with their email code and reach the paused screen.
+        //    A paused window saves no place (nothing is read).
+        await loginTestUser({
+          page: staff.page,
+          actor: fixture.actor("preparer"),
+          fixture,
+          heading: PAUSED_HEADING,
+          windowState: false,
+        });
+        const staffMain = staff.page.locator("#main");
+        await staffMain.getByText(/^Paused by Avery Lin on .+\.$/).waitFor();
+        assert.equal(await staffMain.locator('[data-action="resume-service"]').count(), 0, "the Preparer is offered Resume");
+        assert.equal(
+          await staff.page.getByRole("heading", { name: WORK_BOARD_HEADING, exact: true }).count(),
+          0,
+          "the work board shows while paused",
+        );
+
+        // 4. The invited client signs in for the first time and sees the
+        //    client's paused screen. Their invitation stays unaccepted.
+        await loginTestUser({
+          page: client.page,
+          actor: { key: "paused_invited_client", email: invited.email, userId: invited.userId },
+          fixture,
+          heading: say("paused.title"),
+          windowState: false,
+        });
+        const clientMain = client.page.locator("#main");
+        await clientMain.getByText(say("paused.body"), { exact: true }).waitFor();
+        assert.equal(
+          await client.page.getByRole("heading", { name: "My applications", exact: true }).count(),
+          0,
+          "the client's applications show while paused",
+        );
+        observed.whilePaused = (await accountOf(invited.userId))[0] ?? null;
+        assert.equal(observed.whilePaused, "invited", "the client's invitation was accepted while paused");
+
+        // 5. The Site Coordinator resumes. A reload loads each window again:
+        //    the work board, and the client's applications, and the client's
+        //    account is active.
+        const resumed = await rpc("vitally_resume_service");
+        assert.equal(resumed?.paused, false, "the resume did not answer running");
+        await staff.page.reload();
+        await staff.page.getByRole("heading", { name: WORK_BOARD_HEADING, exact: true }).first().waitFor();
+        await client.page.reload();
+        await client.page.getByRole("heading", { name: "My applications", exact: true }).first().waitFor();
+        const by = Date.now() + 10_000;
+        while ((await accountOf(invited.userId))[0] !== "active" && Date.now() < by) await delay(200);
+        observed.afterResume = (await accountOf(invited.userId))[0] ?? null;
+        assert.equal(observed.afterResume, "active", "the client's account after the resume");
+        assert.deepEqual(staff.pageErrors, []);
+        assert.deepEqual(client.pageErrors, []);
+      } finally {
+        await client.context.close();
+        await staff.context.close();
+      }
+    } finally {
+      t.diagnostic(`pause sign-in evidence ${JSON.stringify(observed)}`);
+      // Never leave the workspace paused, whatever happened above.
+      await db.siteCoordinator.rpc("vitally_resume_service").then(() => {}, () => {});
+      await fixture.close();
+    }
+  },
 );
 
 // The site-response guard (design D11), last in this file so it runs after
