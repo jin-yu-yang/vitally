@@ -325,6 +325,27 @@ test("pause service: pause, resume, state and break-glass", async (t) => {
       assert.equal(await pausedAtOf(f), null);
     });
 
+    await t.test("resume: refused for an admin who isn't a site coordinator; a second site coordinator resumes", async () => {
+      await rpcOk(pauseBy(sc));
+      try {
+        const { data, error } = await resumeBy(admin.client);
+        assert.equal(data, null);
+        assert.equal(error?.message, "FORBIDDEN");
+        assert.notEqual(await pausedAtOf(f), null);
+        assert.equal((await openPauses(f)).length, 1);
+        const state = await rpcOk(resumeBy(secondSc.client));
+        assert.equal(state.paused, false);
+        const last = (await pausesOf(f)).at(-1);
+        assert.equal(last.paused_by_person_id, f.siteCoordinatorId);
+        assert.equal(last.resumed_by_person_id, secondSc.personId);
+        assert.notEqual(last.resumed_at, null);
+        assert.equal(last.resumed_by_break_glass, false);
+        assert.equal(await pausedAtOf(f), null);
+      } finally {
+        await rpcOk(resumeBy(sc));
+      }
+    });
+
     await t.test("pause waits for a save in flight", async () => {
       const caseId = await f.readyCase();
       const held = await openAs(f.preparerUserId);
@@ -431,6 +452,26 @@ test("pause service: pause, resume, state and break-glass", async (t) => {
       const { data, error } = await sc.from("service_pauses").select("id");
       assert.ok(error !== null || (Array.isArray(data) && data.length === 0), "no rows reach the client");
     });
+
+    await t.test("record table refuses a direct insert and update", async () => {
+      const before = await pausesOf(f);
+      assert.ok(before.length > 0, "the earlier steps left records to update");
+      for (const client of [sc, f.preparer]) {
+        const inserted = await client.from("service_pauses").insert({
+          workspace_id: f.workspaceId,
+          paused_by_person_id: f.siteCoordinatorId,
+          paused_at: new Date().toISOString(),
+        });
+        assert.notEqual(inserted.error, null, "a direct insert is refused");
+        const updated = await client
+          .from("service_pauses")
+          .update({ resumed_by_break_glass: true, resumed_by_person_id: null })
+          .eq("workspace_id", f.workspaceId);
+        assert.notEqual(updated.error, null, "a direct update is refused");
+      }
+      assert.deepEqual(await pausesOf(f), before);
+      assert.equal(await pausedAtOf(f), null);
+    });
   } finally {
     await f.sql("update public.workspaces set paused_at=null where id=$1", [f.workspaceId]);
     await f.close();
@@ -508,7 +549,9 @@ test("pause service: completeness", async (t) => {
         `select c.relname as name, c.relrowsecurity as rls,
             exists(select 1 from pg_policies p where p.schemaname='public' and p.tablename=c.relname
               and p.policyname='paused_gate' and p.permissive='RESTRICTIVE' and p.cmd='SELECT'
-              and 'authenticated'=any(p.roles)) as gated
+              and 'authenticated'=any(p.roles)) as gated,
+            (select p.qual from pg_policies p where p.schemaname='public' and p.tablename=c.relname
+              and p.policyname='paused_gate') as qual
           from pg_class c join pg_namespace n on n.oid=c.relnamespace
           where n.nspname='public' and c.relkind in ('r','p','v','m','f')
             and has_any_column_privilege('authenticated',c.oid,'select')
@@ -522,6 +565,12 @@ test("pause service: completeness", async (t) => {
         .filter((row) => !UNGATED_TABLES.includes(row.name) && !(row.gated && row.rls))
         .map((row) => `${row.name}: ${row.rls ? "no restrictive paused_gate SELECT policy" : "row-level security is off"}`);
       assert.deepEqual(offenders, [], `readable while paused:\n${offenders.join("\n")}`);
+      // The policy's expression, not only its name: it must call workspace_open
+      // on the row's own workspace.
+      const wrongExpression = rows
+        .filter((row) => row.gated && !/\bworkspace_open\(workspace_id\)/.test(row.qual ?? ""))
+        .map((row) => `${row.name}: paused_gate is ${row.qual}`);
+      assert.deepEqual(wrongExpression, [], `paused_gate doesn't call workspace_open(workspace_id):\n${wrongExpression.join("\n")}`);
       const open = rows.filter((row) => UNGATED_TABLES.includes(row.name) && row.gated).map((row) => row.name);
       assert.deepEqual(open, [], "workspaces and memberships stay readable while paused");
     });
