@@ -335,7 +335,7 @@ to browsers. A database test checks that all copies agree. If you change the rul
 policy and `vitally_private.lock_case` (which applies the same rule to writes) in one migration.
 
 While a workspace is paused (072), a restrictive `paused_gate` policy on every table above that browsers can read, except
-`workspaces` and `memberships` refuses reads of its rows ([Pausing a workspace](#pausing-a-workspace)).
+`workspaces` and `memberships`, refuses reads of its rows ([Pausing a workspace](#pausing-a-workspace)).
 
 ## The action API
 
@@ -1284,7 +1284,9 @@ exceptions from an application path; the browser would show them as `SERVER_ERRO
 - **One lock order (065).** An RPC that takes the workspace lock gets the caller's membership through
   `vitally_private.require_membership_under_workspace_lock()`, so it takes the workspace lock first and
   the caller's membership `FOR SHARE` second. Every other RPC uses `require_membership()` and takes no
-  workspace lock. An admin action that locks another person's membership (Deactivate, Start next
+  workspace lock. Three exceptions take no workspace lock and don't use `require_membership()`
+  ([Pausing a workspace](#pausing-a-workspace)): `vitally_create_case` reads its membership itself, `vitally_service_state` uses `require_membership_ungated()`, and
+  `vitally_pause_service` and `vitally_resume_service` use `require_site_coordinator_for_pause()`. An admin action that locks another person's membership (Deactivate, Start next
   season, Remove from roster) holds the workspace lock first, so it can't deadlock with that person's
   own call. `tests/database-catalog.mjs` checks that every public RPC that takes the workspace lock
   calls the helper and not `require_membership()`. `vitally_activate_client_account` takes the

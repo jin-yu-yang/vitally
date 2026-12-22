@@ -150,8 +150,8 @@ These are load-bearing. Changing any of them is an architecture decision, not a 
 4. **Clients never see staff information.** Internal history, findings, follow-up notes and
    the contact log is unreadable to applicants by row-level security, and the client adapter
    never even asks for them.
-5. **Errors are codes, not messages.** Database errors carry `SQLSTATE` codes `VT001`-`VT007`
-   and `VT009`, mapped once to domain codes in [`src/errors.mjs`](../../src/errors.mjs). (`VT008`
+5. **Errors are codes, not messages.** Database errors carry `SQLSTATE` codes `VT001`-`VT007`,
+   `VT009` and `VT010`, mapped once to domain codes in [`src/errors.mjs`](../../src/errors.mjs). (`VT008`
    never reaches the browser: only a migration that refuses to run raises it.) Nothing parses
    error text.
 6. **Fictional data only.** Until the production security work is done (see the

@@ -264,9 +264,10 @@ $$;
 -- the season lock. They take it before their membership row lock: they first
 -- find the workspace and check the site coordinator without locking (as 065's
 -- helper does), then take the key, then lock the membership and check again.
--- A call through the gate holds the shared key before it locks any membership
--- (Deactivate, Start next season), so it never waits on a pause that holds a
--- membership it needs.
+-- A call through the gate takes the shared key before any FOR UPDATE on a
+-- membership (Deactivate, Start next season); require_membership() holds only
+-- the caller's own row FOR SHARE before it. So it never waits on a pause that
+-- holds a membership it needs.
 
 -- The state of the member's workspace: {paused, pausedAt, pausedByName,
 -- canResume, access}. canResume is the site coordinator flag (as
@@ -300,9 +301,7 @@ end;
 $$;
 
 -- The caller's membership, when they are an active site
--- coordinator of their workspace; FORBIDDEN otherwise. With p_lock, the
--- exclusive pause key is taken after an unlocked check and before the
--- membership is locked FOR SHARE, and the check runs again under it.
+-- coordinator of their workspace; FORBIDDEN otherwise.
 create function vitally_private.require_site_coordinator_for_pause() returns public.memberships
 language plpgsql security definer set search_path='' as $$
 declare v_user uuid=auth.uid();
