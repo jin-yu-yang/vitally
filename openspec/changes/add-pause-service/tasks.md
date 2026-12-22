@@ -27,8 +27,8 @@
 
 ## 5. Browser suites
 
-- [ ] 5.1 `tests/auth-browser.mjs`: sign-in while paused reaches the paused screen (staff and an invited client); resume reloads
-- [ ] 5.2 The story (`tests/browser.mjs`): a site coordinator pauses from Season settings, a second window (preparer with a case open, and a client) switches at once, a window with no channel switches on focus, and resume restores both; screenshots of the three paused screens
+- [x] 5.1 `tests/auth-browser.mjs`: sign-in while paused reaches the paused screen (staff and an invited client); resume reloads
+- [x] 5.2 The story (`tests/browser.mjs`): a site coordinator pauses from Season settings, a second window (preparer with a case open, and a client) switches at once, a window with no channel switches on focus, and resume restores both; screenshots of the three paused screens
 
 ## 6. Docs
 
