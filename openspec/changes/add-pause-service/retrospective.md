@@ -17,7 +17,7 @@
 - **Bugs encountered post-merge:** none yet; the change is not merged
 - **OpenSpec validate state at archive:** pass. `validate --all` passed 30/30 at verify.
 - **Test coverage signal:**
-  - `npm test`: 2851, up from 2790-something on main; the main baseline wasn't recorded.
+  - `npm test`: 2851 passed. The count on `main` before this change wasn't recorded.
   - The story keeps 41 phases. Its tests went from 17 to 18 and its asserts from 990 to 1015.
   - Sign-in has 32 tests and ty2026 has 4.
   - The full database suite (48 files) passed in run 50964762832.
