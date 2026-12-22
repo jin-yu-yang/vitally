@@ -483,8 +483,10 @@ Migration 052 (change `add-season-settings`; the behaviour is in the change's sp
   `seed:local` and the roster command, which have their own database connection) can change the Admin
   role without a site coordinator. Today `seed:local` gives the role through
   `vitally_save_volunteer`, acting as the Site Coordinator, but its re-run deletes its own
-  volunteers with SQL, one with the Admin role included; the roster command writes no roles. The
-  certificates rule is different: it is a trigger ([Roster clearance](#roster-clearance)), so it
+  volunteers with SQL, one with the Admin role included. It also inserts the previous season's
+  `roster_entries` rows with SQL, with no Admin role among them today. The roster command writes no
+  roles. `tools/admin/relabel-season.mjs` also writes the table on its own connection, copying each
+  row to the new season with its roles as they are. The certificates rule is different: it is a trigger ([Roster clearance](#roster-clearance)), so it
   holds for every writer. This is deliberate (#241): a trigger would need to know who is acting,
   and the tools run without a signed-in user, so they would need a bypass.
 - **Season settings.** `season_settings` holds one row per workspace, kept across seasons: the
