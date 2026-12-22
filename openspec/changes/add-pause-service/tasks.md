@@ -1,11 +1,11 @@
 ## 1. Database: migration 072
 
 - [x] 1.1 Write `tests/database-pause-service.mjs` first (failing): pause/resume authority and idempotence, the record, RPC refusal, direct-read refusal and `[]` for zero rows, another workspace unaffected, service state, the in-flight save waits, the pause-during-save refusal, no deadlock with the season lock, break-glass (and its refusal for signed-in users), and the completeness check over every executable function and readable table (design D9)
-- [x] 1.2 `072_pause_service.sql` §1: `workspaces.paused_at` and `paused_by_person_id` (both null or both set), the `service_pauses` table with one open pause per workspace, RLS on and no grants
+- [x] 1.2 `072_pause_service.sql` §1: `workspaces.paused_at` (who paused is kept only on the pause record), the `service_pauses` table with one open pause per workspace, RLS on and no grants
 - [x] 1.3 §2: `vitally_private.require_membership_ungated()`, `require_open()` (shared pause key, then `VT010 PAUSED`), and both membership helpers re-created to call it, with the pause key before the season lock (D4, D5)
 - [x] 1.4 §3: `vitally_create_case` re-created from 045 with the gate after its inline membership read; any RPC the completeness test finds validating before the gate is re-created with the gate first
-- [x] 1.5 §4: `vitally_private.workspace_open()` (no lock; raises only for the caller's own paused workspace) and one restrictive `paused_gate` SELECT policy per gated table, from an explicit list (D2)
-- [x] 1.6 §5: `vitally_service_state`, `vitally_pause_service`, `vitally_resume_service` (site coordinators only, idempotent by state, no clearance check) and `vitally_private.break_glass_resume` (owner only), with grants (D5, D7, D11)
+- [x] 1.5 §4: `vitally_policy.workspace_open()` (no lock; raises only for the caller's own paused workspace) and one restrictive `paused_gate` SELECT policy per gated table, from an explicit list (D2)
+- [x] 1.6 §5: `vitally_service_state`, `vitally_pause_service`, `vitally_resume_service` (site coordinators only, idempotent by state, no clearance check) and `vitally_private.break_glass_resume` (owner only), with grants, and §6: 047's first-sign-in trigger re-created to accept no invitation while paused (D5, D7, D11)
 - [x] 1.7 Run the new file through `database-quick.yml` and record how Realtime behaves when `paused_gate` raises for a subscriber (refinement 5, design Open Questions)
 
 ## 2. Error code and edge function

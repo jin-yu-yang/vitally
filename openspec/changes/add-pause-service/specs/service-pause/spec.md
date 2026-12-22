@@ -139,7 +139,7 @@ Every window SHALL read `vitally_service_state` before any other read on load, a
 - **THEN** the window shows the paused screen, not an empty documents list
 
 ### Requirement: Sign-in still works while paused
-Signing in SHALL work while a workspace is paused, and SHALL lead only to the paused screen. A client whose account is activated on first sign-in SHALL NOT be activated while paused; activation SHALL happen on their first sign-in after the resume.
+Signing in SHALL work while a workspace is paused, and SHALL lead only to the paused screen. A client whose account is activated on first sign-in SHALL NOT be activated while paused; activation SHALL happen on their window's first read after the resume, with no new sign-in needed.
 
 #### Scenario: Staff sign in while paused
 - **WHEN** a staff member signs in with their email code while the workspace is paused
@@ -147,7 +147,7 @@ Signing in SHALL work while a workspace is paused, and SHALL lead only to the pa
 
 #### Scenario: An invited client signs in while paused
 - **WHEN** an invited client signs in for the first time while the workspace is paused
-- **THEN** they see the client paused screen, and their invitation stays unaccepted until they sign in after the resume
+- **THEN** they see the client paused screen, and their invitation stays unaccepted until their window's first read after the resume
 
 ### Requirement: No invitation email is sent while paused
 The accounts function SHALL read the service state immediately before sending an invitation email, and SHALL send nothing and report that no email was sent when the workspace is paused or the state can't be read. Preparing and recording an invitation SHALL be refused with `PAUSED` while paused. An invitation recorded before a pause commits MAY still be sent if its final check came before the pause.
