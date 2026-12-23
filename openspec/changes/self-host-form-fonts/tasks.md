@@ -6,9 +6,9 @@
 
 ## 2. The loader
 
-- [ ] 2.1 `createFontLoader`: decompress when gzip'd, SHA-256 on the decompressed bytes, shared downloads, 30-second stall limit
-- [ ] 2.2 Keep fonts in Cache Storage by hash; drop damaged and outdated entries; work without Cache Storage
-- [ ] 2.3 Use the loader for the drafts and the editing copy in `app.mjs`; fetch the optional fonts of a chain one at a time
+- [x] 2.1 `createFontLoader`: decompress when gzip'd, SHA-256 on the decompressed bytes, shared downloads, 30-second stall limit
+- [x] 2.2 Keep fonts in Cache Storage by hash; drop damaged and outdated entries; work without Cache Storage
+- [x] 2.3 Use the loader for the drafts and the editing copy in `app.mjs`; fetch the optional fonts of a chain one at a time
 
 ## 3. Label font and widths
 

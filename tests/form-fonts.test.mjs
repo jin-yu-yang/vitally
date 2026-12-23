@@ -2,7 +2,8 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
 import { stat } from "node:fs/promises";
-import { FORM_FONTS } from "../src/form-fonts.mjs";
+import { gzipSync } from "node:zlib";
+import { FONT_CACHE, FORM_FONTS, createFontLoader } from "../src/form-fonts.mjs";
 import { fontBytes } from "./support/form-fonts.mjs";
 
 const sha256 = (bytes) => createHash("sha256").update(bytes).digest("hex");
@@ -13,5 +14,232 @@ test("each committed font is the pinned one, at the size the waiting tab announc
     assert.match(file.url, /^src\/fonts\/NotoSans(?:SC|TC)?-(?:Regular|Bold)\.ttf\.gz$/);
     assert.equal(sha256(await fontBytes(file)), file.sha256, file.url);
     assert.equal((await stat(new URL("../" + file.url, import.meta.url))).size, file.bytes, file.url);
+  }
+});
+
+// ---- the loader, with a fake site, browser store and clock ----------------
+
+const FONT = new TextEncoder().encode("a fictional font ".repeat(64));
+const ZIPPED = new Uint8Array(gzipSync(FONT));
+const entry = (bytes = FONT, url = "src/fonts/Fiction.ttf.gz") => ({ url, sha256: sha256(bytes), bytes: bytes.length });
+const resolve = (url) => `https://vitally.test/${url}`;
+const digest = async (bytes) => sha256(bytes);
+const tick = () => new Promise(setImmediate);
+
+/** A fetch that answers each call with `answer()`, and records the URLs asked for. */
+function fakeFetch(answer = () => new Response(ZIPPED)) {
+  const requests = [];
+  const fetch = async (url) => {
+    requests.push(url);
+    return answer();
+  };
+  return { fetch, requests };
+}
+
+function fakeCaches() {
+  const entries = new Map();
+  const cache = {
+    match: async (key) => (entries.has(key) ? new Response(entries.get(key)) : undefined),
+    put: async (key, response) => void entries.set(key, new Uint8Array(await response.arrayBuffer())),
+    keys: async () => [...entries.keys()].map((url) => ({ url })),
+    delete: async (request) => entries.delete(request.url ?? request),
+  };
+  const opened = [];
+  return { entries, cache, opened, open: async (name) => (opened.push(name), cache) };
+}
+
+function fakeClock() {
+  let now = 0;
+  const timers = new Set();
+  return {
+    setTimer: (run, ms) => {
+      const timer = { run, at: now + ms };
+      timers.add(timer);
+      return timer;
+    },
+    clearTimer: (timer) => timers.delete(timer),
+    timers,
+    async advance(ms) {
+      now += ms;
+      for (const timer of [...timers])
+        if (timer.at <= now) {
+          timers.delete(timer);
+          timer.run();
+        }
+      await tick();
+    },
+  };
+}
+
+const loader = (options) => createFontLoader({ digest, resolve, ...options });
+
+test("a gzip'd font is decompressed and checked", async () => {
+  const site = fakeFetch();
+  const checked = [];
+  const { load } = loader({ fetch: site.fetch, digest: async (bytes) => (checked.push(bytes.length), sha256(bytes)) });
+  assert.deepEqual(await load(entry()), FONT);
+  assert.deepEqual(checked, [FONT.length], "the hash is of the decompressed font");
+  assert.deepEqual(site.requests, ["https://vitally.test/src/fonts/Fiction.ttf.gz"]);
+});
+
+test("a font already decompressed is used as it is", async () => {
+  const site = fakeFetch(() => new Response(FONT));
+  assert.deepEqual(await loader({ fetch: site.fetch }).load(entry()), FONT);
+});
+
+test("wrong bytes are refused and not kept", async () => {
+  const caches = fakeCaches();
+  const site = fakeFetch(() => new Response(gzipSync("another font")));
+  await assert.rejects(loader({ fetch: site.fetch, caches }).load(entry()), (error) => error.draftFont === true);
+  assert.equal(caches.entries.size, 0);
+});
+
+test("a bad status and bytes that don't decompress are ordinary failures", async () => {
+  for (const answer of [() => new Response("", { status: 404 }), () => new Response(ZIPPED.slice(0, 20))]) {
+    const site = fakeFetch(answer);
+    await assert.rejects(loader({ fetch: site.fetch }).load(entry()), (error) => error instanceof Error && !error.draftFont);
+  }
+});
+
+test("the second load makes no request", async () => {
+  const caches = fakeCaches();
+  const site = fakeFetch();
+  const first = loader({ fetch: site.fetch, caches });
+  const downloads = [];
+  const onDownload = (file) => downloads.push(file);
+  const file = entry();
+  await first.load(file, { onDownload });
+  assert.deepEqual(await first.load(file, { onDownload }), FONT);
+  assert.deepEqual(await loader({ fetch: site.fetch, caches }).load(file, { onDownload }), FONT);
+  assert.equal(site.requests.length, 1);
+  assert.deepEqual(downloads, [file], "only the download is announced");
+  assert.equal(caches.opened[0], FONT_CACHE);
+  assert.equal(FONT_CACHE, "vitally-fonts");
+  const key = `${resolve(file.url)}?sha256=${file.sha256}`;
+  assert.deepEqual([...caches.entries], [[key, ZIPPED]], "kept as downloaded, under its hash");
+});
+
+test("a damaged kept copy is downloaded again", async () => {
+  const caches = fakeCaches();
+  const site = fakeFetch();
+  const key = `${resolve(entry().url)}?sha256=${entry().sha256}`;
+  for (const damaged of [new Uint8Array(gzipSync("damaged")), ZIPPED.slice(0, 20)]) {
+    caches.entries.set(key, damaged);
+    site.requests.length = 0;
+    assert.deepEqual(await loader({ fetch: site.fetch, caches }).load(entry()), FONT);
+    assert.equal(site.requests.length, 1);
+    assert.deepEqual([...caches.entries], [[key, ZIPPED]]);
+  }
+});
+
+test("a new hash drops the old entry", async () => {
+  const caches = fakeCaches();
+  let font = FONT;
+  const site = fakeFetch(() => new Response(font));
+  const { load } = loader({ fetch: site.fetch, caches });
+  await load(entry(font, "src/fonts/Other.ttf.gz"));
+  await load(entry(font));
+  font = new TextEncoder().encode("a newer fictional font");
+  await load(entry(font));
+  assert.deepEqual([...caches.entries.keys()].sort(), [
+    `${resolve("src/fonts/Fiction.ttf.gz")}?sha256=${sha256(font)}`,
+    `${resolve("src/fonts/Other.ttf.gz")}?sha256=${sha256(FONT)}`,
+  ]);
+});
+
+test("two callers share one download", async () => {
+  let answer;
+  const site = fakeFetch(() => new Promise((done) => (answer = done)));
+  const { load } = loader({ fetch: site.fetch });
+  const announced = [];
+  const first = load(entry(), { onDownload: () => announced.push("first") });
+  const second = load(entry(), { onDownload: () => announced.push("second") });
+  await tick();
+  // One who joins once the request is out is told too.
+  const third = load(entry(), { onDownload: () => announced.push("third") });
+  assert.equal(site.requests.length, 1);
+  assert.deepEqual(announced, ["first", "second", "third"]);
+  answer(new Response(ZIPPED));
+  assert.deepEqual(await Promise.all([first, second, third]), [FONT, FONT, FONT]);
+});
+
+test("a failed download can be tried again", async () => {
+  let status = 500;
+  const site = fakeFetch(() => new Response(ZIPPED, { status }));
+  const { load } = loader({ fetch: site.fetch });
+  const both = await Promise.allSettled([load(entry()), load(entry())]);
+  assert.deepEqual(both.map((result) => result.status), ["rejected", "rejected"]);
+  assert.equal(site.requests.length, 1);
+  status = 200;
+  assert.deepEqual(await load(entry()), FONT);
+  assert.equal(site.requests.length, 2);
+});
+
+test("no data for 30 seconds fails; slow data doesn't", async () => {
+  const stream = () => {
+    const made = { cancelled: false };
+    made.body = new ReadableStream({
+      start: (controller) => (made.controller = controller),
+      cancel: () => void (made.cancelled = true),
+    });
+    return made;
+  };
+  const start = (answer) => {
+    const clock = fakeClock();
+    const result = { clock };
+    result.done = loader({ fetch: fakeFetch(answer).fetch, ...clock }).load(entry()).then(
+      (bytes) => (result.bytes = bytes),
+      (error) => (result.error = error),
+    );
+    return result;
+  };
+
+  // No answer at all.
+  const silent = start(() => new Promise(() => {}));
+  await tick();
+  await silent.clock.advance(29_999);
+  assert.equal(silent.error, undefined);
+  await silent.clock.advance(1);
+  assert.ok(silent.error instanceof Error && !silent.error.draftFont);
+
+  // An answer, one chunk, then nothing: the reader is cancelled.
+  const stalled = stream();
+  const half = start(() => new Response(stalled.body));
+  await tick();
+  stalled.controller.enqueue(ZIPPED.slice(0, 10));
+  await tick();
+  await half.clock.advance(30_000);
+  assert.ok(half.error instanceof Error && !half.error.draftFont);
+  assert.equal(stalled.cancelled, true);
+
+  // A chunk every 29 s for ten chunks.
+  const moving = stream();
+  const slow = start(() => new Response(moving.body));
+  await tick();
+  const size = Math.ceil(ZIPPED.length / 10);
+  for (let i = 0; i < 10; i += 1) {
+    await slow.clock.advance(29_000);
+    moving.controller.enqueue(ZIPPED.slice(i * size, (i + 1) * size));
+    await tick();
+  }
+  moving.controller.close();
+  await slow.done;
+  assert.equal(slow.error, undefined);
+  assert.deepEqual(slow.bytes, FONT);
+  assert.equal(slow.clock.timers.size, 0, "no timer is left running");
+});
+
+test("a cache that throws doesn't stop the font", async () => {
+  const refuse = async () => {
+    throw new Error("QuotaExceededError");
+  };
+  const full = fakeCaches();
+  full.cache.put = refuse;
+  for (const [name, caches] of [["no caches", undefined], ["open", { open: refuse }], ["put", full]]) {
+    const site = fakeFetch();
+    const { load } = loader({ fetch: site.fetch, caches });
+    assert.deepEqual(await load(entry()), FONT, name);
+    assert.deepEqual(await load(entry()), FONT, name);
+    assert.equal(site.requests.length, 2, `${name}: the next one downloads again`);
   }
 });

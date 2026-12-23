@@ -410,6 +410,20 @@ test("draftFontFiles fetches the 繁體 form's Simplified font only when TC lack
   assert.deepEqual(hans.fetched, ["NotoSans-Regular.ttf.gz", "NotoSansSC-Regular.ttf.gz"]);
 });
 
+test("optional fonts are fetched one at a time", async () => {
+  const { latin, sc, tc } = FORM_FONTS;
+  const chain = { files: [latin, { ...sc, ifMissing: true }, { ...tc, ifMissing: true }] };
+  const fetched = [];
+  const fetchFont = (file) => {
+    fetched.push(file.url);
+    return fontBytes(file);
+  };
+  // 陈 is in the second file, so the third is never asked for.
+  const files = await draftFontFiles(chain, { text: { name: "陈" } }, { fetchFont, fontkit });
+  assert.deepEqual(fetched, [latin.url, sc.url]);
+  assert.equal(files.length, 2);
+});
+
 test("the 繁體 13614-C prints 陈 as typed, with no missing-character notice", async () => {
   const fields = draftFields({ ...BASE, tp_last_name: "陈" }, { ...OPTIONS, form: "zh-t" });
   const fontFiles = await draftFontFiles(draftFontsFor("zh-t"), fields, { fetchFont: fontBytes, fontkit });

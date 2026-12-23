@@ -936,7 +936,7 @@ test("app.mjs writes no client text of its own: toasts and patched text go throu
   // The draft's own messages are keys now.
   assert.doesNotMatch(app, /DRAFT_FAILED|DRAFT_FONT_UNCHECKED/);
   assert.match(app, /"draft\.failed"/);
-  assert.match(app, /"draft\.font_unchecked"/);
+  assert.match(readFileSync(new URL("../src/form-fonts.mjs", import.meta.url), "utf8"), /t\("draft\.font_unchecked"\)/);
   // The resend countdown and button, and the in-place form text, take the view language.
   for (const key of ["signin.countdown", "signin.resend_in", "signin.resend", "draft.link", "draft.preparing", "draft.tab_title", "draft14446.tab_title"])
     assert.match(app, new RegExp(`"${key.replace(".", "\\.")}"`), key);

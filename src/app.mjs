@@ -1,5 +1,6 @@
 import { createAuth } from "./auth.mjs";
 import { siteUrl } from "./site-root.mjs";
+import { createFontLoader } from "./form-fonts.mjs";
 import { createStore } from "./supabase-store.mjs";
 import { createController } from "./controller.mjs";
 import { CASE_ACTIONS, ASSISTANCE_ACTIONS, SHADED_EDITOR, SHADED_UPLOAD, isStaffWindow } from "./contracts.mjs";
@@ -223,6 +224,21 @@ if (!config) {
   const draftOffers = createDraftOffer({
     revoke: (url) => URL.revokeObjectURL(url),
     onExpire: () => showDraftLink(),
+  });
+  // The PDFs' fonts, from our own site, kept in Cache Storage. Some browsers
+  // and private modes have no window.caches, or throw on reading it.
+  let cacheStorage;
+  try {
+    cacheStorage = window.caches;
+  } catch {
+    cacheStorage = undefined;
+  }
+  const fontLoader = createFontLoader({
+    fetch: (url, options) => fetch(url, options),
+    caches: cacheStorage,
+    digest: async (bytes) =>
+      Array.from(new Uint8Array(await crypto.subtle.digest("SHA-256", bytes)), (byte) => byte.toString(16).padStart(2, "0")).join(""),
+    resolve: siteUrl,
   });
 
   function screenFor(state) {
@@ -1768,18 +1784,6 @@ if (!config) {
     return new Uint8Array(await response.arrayBuffer());
   }
 
-  async function fetchCheckedFont(file) {
-    const bytes = await fetchBytes(file.url);
-    const digest = new Uint8Array(await crypto.subtle.digest("SHA-256", bytes));
-    const hex = Array.from(digest, (byte) => byte.toString(16).padStart(2, "0")).join("");
-    if (hex !== file.sha256) {
-      const error = new Error(t("draft.font_unchecked"));
-      error.draftFont = true;
-      throw error;
-    }
-    return bytes;
-  }
-
   // The blocked-tab link, drawn into #draft-ready from draftOffers: after
   // every render (which replaced it; before the render's focus restore, which
   // finds it by its id) and whenever the offer changes. It is drawn only for
@@ -1874,7 +1878,7 @@ if (!config) {
     const PDFLib = await import("./vendor/pdf-lib.mjs");
     const [formBytes, fontFiles] = await Promise.all([
       fetchBytes(FORM_FILES[taxYear].en),
-      fieldsNeedFont(fields) ? draftFontFiles(draftFontsFor("en"), fields, { fetchFont: fetchCheckedFont, fontkit: PDFLib.fontkit }) : [],
+      fieldsNeedFont(fields) ? draftFontFiles(draftFontsFor("en"), fields, { fetchFont: fontLoader.load, fontkit: PDFLib.fontkit }) : [],
     ]);
     const bytes = await buildEditingCopy({
       PDFLib, fontkit: PDFLib.fontkit, formBytes, fontFiles, fields,
@@ -2113,7 +2117,7 @@ if (!config) {
       const PDFLib = await import("./vendor/pdf-lib.mjs");
       const [formBytes, fontFiles] = await Promise.all([
         fetchBytes(files[form]),
-        fieldsNeedFont(fields) ? draftFontFiles(draftFontsFor(form), fields, { fetchFont: fetchCheckedFont, fontkit: PDFLib.fontkit }) : [],
+        fieldsNeedFont(fields) ? draftFontFiles(draftFontsFor(form), fields, { fetchFont: fontLoader.load, fontkit: PDFLib.fontkit }) : [],
       ]);
       const bytes = await buildDraftPdf({
         PDFLib, fontkit: PDFLib.fontkit, formBytes, fontFiles, fields,
@@ -2186,7 +2190,7 @@ if (!config) {
       const [formBytes, fontFiles] = await Promise.all([
         fetchBytes(EXIT_FORM_FILE),
         exitFormNeedsFont(marks)
-          ? draftFontFiles(draftFontsFor("zh-t"), exitFormFontFields(marks), { fetchFont: fetchCheckedFont, fontkit: PDFLib.fontkit })
+          ? draftFontFiles(draftFontsFor("zh-t"), exitFormFontFields(marks), { fetchFont: fontLoader.load, fontkit: PDFLib.fontkit })
           : [],
       ]);
       const bytes = await buildExitFormPdf({ PDFLib, fontkit: PDFLib.fontkit, formBytes, fontFiles, marks });

@@ -94,23 +94,29 @@ export const fieldsNeedFont = (fields) => printedValues(fields).some(needsEmbedd
 
 /**
  * The bytes of `entry.files` (draftFontsFor's entry) this draft needs, in the
- * entry's order. Files are fetched with `fetchFont(file)`, together; a file
- * marked `ifMissing` is fetched afterwards, and only when the others lack some
- * character of a value that will be drawn in the downloaded fonts. Call it only
- * when fieldsNeedFont(fields).
+ * entry's order. Files are fetched with `fetchFont(file)`, together; the files
+ * marked `ifMissing` are fetched afterwards, one at a time in order, and only
+ * while the ones loaded lack some character of a value that will be drawn in
+ * the downloaded fonts. Call it only when fieldsNeedFont(fields).
  */
 export async function draftFontFiles(entry, fields, { fetchFont, fontkit }) {
-  const fetchAll = (files) => Promise.all(files.map(async (file) => [file, await fetchFont(file)]));
-  const got = new Map(await fetchAll(entry.files.filter((file) => !file.ifMissing)));
+  const required = entry.files.filter((file) => !file.ifMissing);
+  const got = new Map(await Promise.all(required.map(async (file) => [file, await fetchFont(file)])));
   const optional = entry.files.filter((file) => file.ifMissing);
   if (optional.length) {
     const loaded = [...got.values()].map((bytes) => fontkit.create(bytes));
-    const missing = printedValues(fields).filter(needsEmbeddedFont).some((value) =>
-      [...String(value).normalize("NFC")].some((ch) => {
-        const cp = ch.codePointAt(0);
-        return !LAYOUT.has(cp) && !loaded.some((font) => font.hasGlyphForCodePoint(cp));
-      }));
-    if (missing) for (const [file, bytes] of await fetchAll(optional)) got.set(file, bytes);
+    let missing = [...new Set(printedValues(fields).filter(needsEmbeddedFont)
+      .flatMap((value) => [...String(value).normalize("NFC")].map((ch) => ch.codePointAt(0))))]
+      .filter((cp) => !LAYOUT.has(cp));
+    const lacking = (font) => missing.filter((cp) => !font.hasGlyphForCodePoint(cp));
+    for (const font of loaded) missing = lacking(font);
+    for (const file of optional) {
+      if (!missing.length) break;
+      const bytes = await fetchFont(file);
+      got.set(file, bytes);
+      // The last one's characters change nothing: don't parse it for that.
+      if (file !== optional.at(-1)) missing = lacking(fontkit.create(bytes));
+    }
   }
   return entry.files.filter((file) => got.has(file)).map((file) => got.get(file));
 }
