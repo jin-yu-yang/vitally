@@ -6604,6 +6604,7 @@ html:lang(zh-Hant) {
    region it already has), and takes no room while empty. Never display: none. */
 .remarks-preview .field-note {
   margin: 0;
+  color: var(--vt-stage-amend);
 }
 .remarks-preview .field-note:not(:empty) {
   margin: -10px 0 14px;

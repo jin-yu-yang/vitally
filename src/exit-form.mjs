@@ -212,8 +212,11 @@ export async function exitFormFonts(marks, { fetchFont, fontkit }) {
 export const blanksText = (blanks) =>
   `A font could not be downloaded, so this Exit Form has blanks. Write in by hand: ${blanks.join("; ")}.`;
 
-/** The marks without the values named in `blanks`, which are left blank whole. */
-export const withBlanks = (marks, blanks) => ({ ...marks, text: marks.text.filter((mark) => !blanks.includes(mark.name)) });
+/** The marks without the values named in `blanks`, which are left blank whole. A mark with no name always stays. */
+export const withBlanks = (marks, blanks) => ({
+  ...marks,
+  text: marks.text.filter((mark) => !mark.name || !blanks.includes(mark.name)),
+});
 
 /**
  * The filled Exit Form's bytes. `labelFont` is EXIT_FORM_LABEL_FONT's bytes;

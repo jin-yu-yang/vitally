@@ -1,5 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
 import { REMARKS_WIDTH, exitFormRemarks, layoutRemarks, localEntriesFrom, paintRemarksPreview, remarksLineWidth } from "../src/exit-form-remarks.mjs";
 import { remarksPreview } from "../src/staff-views.mjs";
 
@@ -200,6 +201,23 @@ test("an empty preview keeps its status region on the page, and a long paste wri
   assert.equal(box.querySelector("[data-remarks-print]").hidden, false);
   shownInTree();
   assert.deepEqual(writes, [WARNING]);
+});
+
+test("the warning has the app's warning colour, readable on a staff page", () => {
+  const css = readFileSync(new URL("../src/styles.css", import.meta.url), "utf8");
+  const [, token] = css.match(/^\.remarks-preview \.field-note \{[^}]*\bcolor: var\((--vt-[\w-]+)\)/m) ?? [];
+  assert.equal(token, "--vt-stage-amend");
+  const [, hex] = css.match(/--vt-stage-amend: (#[\da-f]{6});/);
+  const luminance = (color) => {
+    const [r, g, b] = [1, 3, 5].map((i) => parseInt(color.slice(i, i + 2), 16) / 255)
+      .map((c) => (c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4));
+    return 0.2126 * r + 0.7152 * g + 0.0722 * b;
+  };
+  // A panel's white, and the page's own background.
+  for (const background of ["#ffffff", css.match(/--vt-background: (#[\da-f]{6});/)[1]]) {
+    const ratio = (luminance(background) + 0.05) / (luminance(hex) + 0.05);
+    assert.ok(ratio >= 4.5, `${ratio.toFixed(2)}:1 on ${background}`);
+  }
 });
 
 test("markup typed in the Remarks stays text", () => {

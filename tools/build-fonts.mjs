@@ -40,9 +40,12 @@ async function helveticaBoldWidths() {
   );
 }
 
-// Controls and invisible separators are written as escapes, to keep the module readable as text.
-const INVISIBLE = /[\x00-\x1f\x7f-\x9f\xad\u{2028}\u{2029}\u{feff}]/gu;
-const escaped = (ch) => "\\" + "u" + ch.charCodeAt(0).toString(16).padStart(4, "0");
+// Controls, invisible formatting and separators are written as escapes, so the
+// module hides nothing from a reader. Above U+FFFF that is one escape for each
+// half of the surrogate pair.
+const INVISIBLE = /[\p{Cc}\p{Cf}\p{Zl}\p{Zp}]/gu;
+const escaped = (ch) =>
+  ch.split("").map((unit) => "\\" + "u" + unit.charCodeAt(0).toString(16).padStart(4, "0")).join("");
 const quoted = (text) => JSON.stringify(text).replace(INVISIBLE, escaped);
 
 // { "<width>": "<characters>" }, widths and characters both in numeric order.

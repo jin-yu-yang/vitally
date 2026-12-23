@@ -39,6 +39,12 @@ test("the committed files are what the script builds", async () => {
   assert.equal(await readFile(new URL("../src/exit-form-widths.mjs", import.meta.url), "utf8"), widths);
 });
 
+test("the widths file holds no raw control or invisible formatting character", async () => {
+  const text = await readFile(new URL("../src/exit-form-widths.mjs", import.meta.url), "utf8");
+  const raw = [...text].filter((ch) => ch !== "\n" && /[\p{Cc}\p{Cf}\p{Zl}\p{Zp}]/u.test(ch));
+  assert.deepEqual([...new Set(raw)].map((ch) => `U+${ch.codePointAt(0).toString(16)}`), []);
+});
+
 test("the widths are the fonts' own", async () => {
   for (const table of [HELVETICA_BOLD, NOTO_SANS_BOLD, OTHER_WIDTHS]) assert.ok(Object.isFrozen(table));
   const [helveticaWidths, boldWidths, otherWidths] = [HELVETICA_BOLD, NOTO_SANS_BOLD, OTHER_WIDTHS].map(widthsOf);

@@ -2009,6 +2009,56 @@ test("Try again after leaving the case says the form could not be made", async (
   assert.equal(made.builds.length, 1);
 });
 
+test("Try again while another client's case is open makes no form for either client", async () => {
+  const page = fakeTab();
+  const { state, viewExitForm, made, review, otherReview } = downloadOfferHarness({ tab: page.tab, fonts: nameBlank });
+  state.savedCase = staffCase();
+  await viewExitForm("review-1", "user-1");
+  state.savedCase = { id: "case-2", reviews: [{ id: "review-2" }] };
+  page.press("Try again");
+  await new Promise(setImmediate);
+  assert.equal(page.text(), "The Exit Form could not be made. Close this tab and try again.");
+  assert.deepEqual(page.buttons(), []);
+  assert.equal(page.tab.location.href, "about:blank");
+  assert.equal(made.builds.length, 1, "only the first press built a form");
+  assert.deepEqual(made.urls, []);
+  assert.deepEqual([review.children, otherReview.children], [[], []]);
+  assert.deepEqual(made.failures, [], "refused before any work, not failed in the middle");
+});
+
+test("an Exit Form whose user changes while its fonts load is never shown", async () => {
+  const whole = async () => ({ fontFiles: [], blanks: [] });
+  for (const [what, change] of [
+    ["signed out", (harness) => harness.signIn(null)],
+    ["another user", (harness) => harness.signIn("user-2")],
+    ["no longer staff", (harness) => (harness.state.principal = { access: "applicant" })],
+  ])
+    for (const retried of [false, true])
+      for (const [result, last] of [["whole", whole], ["with blanks", nameBlank]]) {
+        const name = `${what}, ${retried ? "Try again" : "first press"}, ${result}`;
+        const page = fakeTab();
+        const changing = () => (change(harness), last());
+        const loads = retried ? [nameBlank, changing] : [changing];
+        const harness = downloadOfferHarness({ tab: page.tab, fonts: () => loads.shift()() });
+        harness.state.savedCase = staffCase();
+        await harness.viewExitForm("review-1", "user-1");
+        if (retried) {
+          assert.equal(page.tab.closed, false, name);
+          page.press("Try again");
+          await new Promise(setImmediate);
+        }
+        assert.deepEqual(loads, [], `${name}: the user changed during the load`);
+        assert.equal(page.tab.closed, true, name);
+        assert.equal(page.tab.location.href, "about:blank", name);
+        assert.deepEqual(harness.made.urls, [], name);
+        // Signed in again as the same person: a link kept back would show now.
+        harness.state.principal = { access: "staff" };
+        harness.signIn("user-1");
+        assert.deepEqual(harness.review.children, [], name);
+        assert.deepEqual(harness.made.failures, [], name);
+      }
+});
+
 test("the blanks tab closes when its user is no longer the one signed in", async () => {
   for (const name of ["Open the form", "Try again"])
     for (const change of [

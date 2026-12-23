@@ -554,6 +554,14 @@ test("with no season anywhere the tax year is left blank", () => {
   assert.equal(exitFormTaxYear(undefined, undefined), null);
 });
 
+test("only a mark with a name can be left blank", () => {
+  const named = { name: "Remarks", value: "Call" };
+  const unnamed = [{ value: "2026" }, { name: undefined, value: "45.00" }];
+  const marks = { fileName: "exit-form.pdf", text: [named, ...unnamed] };
+  assert.deepEqual(withBlanks(marks, [undefined]).text, [named, ...unnamed]);
+  assert.deepEqual(withBlanks(marks, ["Remarks", undefined]), { fileName: "exit-form.pdf", text: unnamed });
+});
+
 test("the blanks sentence names the fields to write in by hand", () => {
   assert.equal(blanksText(["Remarks"]), "A font could not be downloaded, so this Exit Form has blanks. Write in by hand: Remarks.");
   assert.equal(

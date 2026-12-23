@@ -199,14 +199,14 @@ export function preloadForm(answers) {
  * the browser is `idle`, unless `saveData()` then says to save data. A
  * failure is silent: the press that needs the font downloads it again.
  */
-export function createPreloader({ idle, saveData, run = (job) => job() }) {
+export function createPreloader({ idle, saveData }) {
   const considered = new Set();
   return (key, job) => {
     if (considered.has(key)) return;
     considered.add(key);
     idle(async () => {
       try {
-        if (!saveData()) await run(job);
+        if (!saveData()) await job();
       } catch {
         // Nobody asked for this download, so nothing is said.
       }
