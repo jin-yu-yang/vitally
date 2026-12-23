@@ -41,4 +41,4 @@
 
 - [x] 9.1 Update the story: fonts from the local server, the cache, the blanks tab and retry, a real failure, the preview and warning
 - [x] 9.2 Update `backend.md` (remove the jsDelivr exception), `frontend.md`, the developer `README.md`, `setup.md` and `CLAUDE.md`
-- [ ] 9.3 Full checks and a CI run on the final commit; review the printed form and the preview in the screenshots
+- [x] 9.3 Full checks and a CI run on the final commit; review the printed form and the preview in the screenshots
