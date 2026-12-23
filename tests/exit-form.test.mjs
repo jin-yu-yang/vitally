@@ -324,6 +324,23 @@ test("a name typed with separate accents is drawn composed", async () => {
   assert.deepEqual(fonts, ["Helvetica-Bold"]);
 });
 
+test("a name wider than its place is drawn whole and smaller", async () => {
+  const { text, sizes, right } = await lineAt(marksFor({ firstName: "Maximiliana Alexandrina", lastName: "Fictionalname-Testperson" }), L.taxpayer);
+  assert.equal(text, "Maximiliana Alexandrina Fictionalname-Testperson");
+  assert.ok(sizes.every((size) => size < 15 && size >= 6), JSON.stringify(sizes));
+  assert.ok(right <= L.taxpayer.x + L.taxpayer.width + 0.5, `ends at ${right}`);
+});
+
+test("a name too long for its place at 6 pt is cut there, in Latin letters and with Chinese", async () => {
+  for (const firstName of ["Fictional ".repeat(20).trim(), `美 ${"Fictional ".repeat(20).trim()}`]) {
+    const { text, sizes, right } = await lineAt(marksFor({ firstName }), L.taxpayer);
+    assert.ok(text.endsWith("…"), text);
+    assert.ok(unspaced(firstName).startsWith(unspaced(text.slice(0, -1))), text);
+    allSize(sizes, 6);
+    assert.ok(right <= L.taxpayer.x + L.taxpayer.width + 0.5, `ends at ${right}`);
+  }
+});
+
 // fetchFont that records what it was asked for and fails for `failing`.
 function fonts(...failing) {
   const asked = [];

@@ -116,9 +116,9 @@ function groupMarks(layout, entry, out) {
  * 'YYYY-MM-DD'. Returns { text: [{x, y, width, value, size}] (`embedded`: a
  * label; `name`: a value that is left blank if its font fails; `remarks`: laid
  * out by layoutRemarks), checks: [{x, y}], covers and squares: [{x, y, width,
- * height}], rules: [{from, to, y}], fileName }. "Other Tax" has a row for each Local tax; the ones that
- * apply are ticked with their amount and Owe or Refund. Nothing about a bank
- * account is ever drawn.
+ * height}], rules: [{from, to, y}], fileName }. "Other Tax" has a row for each
+ * Local tax; the ones that apply are ticked with their amount and Owe or
+ * Refund. Nothing about a bank account is ever drawn.
  */
 export function exitFormMarks(
   questionnaire,
