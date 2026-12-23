@@ -128,7 +128,7 @@ const CUT_WARNING = "Too long for the Exit Form: only the text above prints. The
  */
 export function paintRemarksPreview(box, values) {
   const { lines, cut } = layoutRemarks(exitFormRemarks(localEntriesFrom(values), values?.remarks));
-  box.hidden = lines.length === 0;
+  box.querySelector("[data-remarks-print]").hidden = lines.length === 0;
   box.querySelector("[data-remarks-lines]").replaceChildren(
     ...lines.map((line) => {
       const row = box.ownerDocument.createElement("span");

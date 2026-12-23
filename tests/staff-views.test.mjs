@@ -3550,5 +3550,5 @@ test("the staff answers panel never prints a choice the tax year doesn't offer (
 test("the reviewer questionnaire has one Remarks preview, under the Remarks box", () => {
   const html = stepFor(REVIEWING, MORGAN);
   assert.equal((html.match(/data-remarks-preview/g) ?? []).length, 1);
-  assert.match(html, /name="remarks"[^>]*><\/textarea><\/label><div class="remarks-preview" data-remarks-preview hidden><span>Prints on the Exit Form as:<\/span><p data-remarks-lines><\/p><p class="field-note" data-remarks-cut role="status"><\/p><\/div>/);
+  assert.match(html, /name="remarks"[^>]*><\/textarea><\/label><div class="remarks-preview" data-remarks-preview><div data-remarks-print hidden><span>Prints on the Exit Form as:<\/span><p data-remarks-lines><\/p><\/div><p class="field-note" data-remarks-cut role="status"><\/p><\/div>/);
 });

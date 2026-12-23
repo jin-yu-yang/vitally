@@ -2311,7 +2311,7 @@ test("the Remarks preview is painted while typing and after anything else that c
   assert.match(sync, /paintRemarksPreview\(box, formValuesWithLists\(form\)\)/);
   assert.doesNotMatch(sync, /render\(|\.focus\(/);
   const input = between('root.addEventListener("input"', 'root.addEventListener("change"');
-  assert.match(input, /syncRemarksPreview\(field\.form, \{ typed: true \}\);/);
+  assert.match(input, /syncRemarksPreview\(field\.form\);/);
   const change = between('root.addEventListener("change"', 'root.addEventListener("submit"');
   assert.match(change, /syncRemarksPreview\(field\.form\);/);
   const restore = between("function restoreFormDrafts() {", "function findField(");

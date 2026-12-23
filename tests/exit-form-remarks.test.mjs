@@ -1,6 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { REMARKS_WIDTH, exitFormRemarks, layoutRemarks, localEntriesFrom, paintRemarksPreview, remarksLineWidth } from "../src/exit-form-remarks.mjs";
+import { remarksPreview } from "../src/staff-views.mjs";
 
 const LONG = "Bring the corrected W-2 from the restaurant job and the state notice to the signing visit. Call us.";
 
@@ -103,12 +104,13 @@ function fakeBox() {
     get textContent() { return warned; },
     set textContent(text) { writes.push(text); warned = text; },
   };
+  const print = { hidden: true };
+  const parts = { "[data-remarks-print]": print, "[data-remarks-lines]": lines, "[data-remarks-cut]": warning };
   const box = {
-    hidden: true,
     ownerDocument: { createElement: (tag) => ({ tag, textContent: "" }) },
-    querySelector: (selector) => ({ "[data-remarks-lines]": lines, "[data-remarks-cut]": warning })[selector],
+    querySelector: (selector) => parts[selector],
   };
-  return { box, writes, shown: () => lines.children.map((line) => line.textContent), warning: () => warned };
+  return { box, print, writes, shown: () => lines.children.map((line) => line.textContent), warning: () => warned };
 }
 const WARNING = "Too long for the Exit Form: only the text above prints. The full text stays in ViTally.";
 
@@ -116,7 +118,7 @@ test("the preview is hidden while there is nothing to print", () => {
   const fake = fakeBox();
   paintRemarksPreview(fake.box, { remarks: "Old." });
   paintRemarksPreview(fake.box, { remarks: "  ", "local.SIT.amount": "45.00" });
-  assert.equal(fake.box.hidden, true);
+  assert.equal(fake.print.hidden, true);
   assert.deepEqual(fake.shown(), []);
   assert.equal(fake.warning(), "");
 });
@@ -124,7 +126,7 @@ test("the preview is hidden while there is nothing to print", () => {
 test("the preview shows a short remark on one line, with no warning", () => {
   const fake = fakeBox();
   paintRemarksPreview(fake.box, { remarks: "Bring the corrected W-2." });
-  assert.equal(fake.box.hidden, false);
+  assert.equal(fake.print.hidden, false);
   assert.deepEqual(fake.shown(), ["Bring the corrected W-2."]);
   assert.equal(fake.warning(), "");
 });
@@ -146,7 +148,7 @@ test("the Local tax details show, with no Remarks too", () => {
     "local.SIT.oweBy": "direct_debit",
     "local.SIT.debitOn": "2027-04-15",
   });
-  assert.equal(fake.box.hidden, false);
+  assert.equal(fake.print.hidden, false);
   assert.deepEqual(fake.shown(), ["SIT: e-filed, direct debit on 04/15/2027"]);
 });
 
@@ -155,6 +157,49 @@ test("the warning is written only when cutting starts or stops", () => {
   for (const remarks of ["x".repeat(2000), "x".repeat(1999), "Short.", "Shorter", "y".repeat(2000)])
     paintRemarksPreview(fake.box, { remarks });
   assert.deepEqual(fake.writes, [WARNING, "", WARNING]);
+});
+
+// The real markup as a tree of fake elements, so what hides what is the page's.
+function parsedPreview() {
+  const root = { attrs: "", children: [], parent: null };
+  let at = root;
+  for (const [, closing, tag, attrs] of remarksPreview().matchAll(/<(\/?)(\w+)([^>]*)>/g)) {
+    if (closing) {
+      at = at.parent;
+      continue;
+    }
+    const node = { tag, attrs, children: [], parent: at, hidden: /\shidden\b/.test(attrs), textContent: "" };
+    node.replaceChildren = (...nodes) => (node.children = nodes);
+    at.children.push(node);
+    at = node;
+  }
+  const all = (node) => [node, ...(node.children ?? []).flatMap(all)];
+  const box = root.children[0];
+  box.ownerDocument = { createElement: (tag) => ({ tag, textContent: "" }) };
+  box.querySelector = (selector) => all(box).find((node) => node.attrs?.includes(selector.slice(1, -1)));
+  return box;
+}
+
+test("an empty preview keeps its status region on the page, and a long paste writes it once", () => {
+  const box = parsedPreview();
+  const status = box.querySelector("[data-remarks-cut]");
+  assert.match(status.attrs, /role="status"/);
+  const writes = [];
+  let text = "";
+  Object.defineProperty(status, "textContent", {
+    get: () => text,
+    set: (value) => writes.push((text = value)),
+  });
+  const shownInTree = () => {
+    for (let node = status; node; node = node.parent) assert.ok(!node.hidden, `hidden: <${node.tag}${node.attrs}>`);
+  };
+  paintRemarksPreview(box, { remarks: "" });
+  assert.equal(box.querySelector("[data-remarks-print]").hidden, true);
+  shownInTree();
+  paintRemarksPreview(box, { remarks: "x".repeat(2000) });
+  assert.equal(box.querySelector("[data-remarks-print]").hidden, false);
+  shownInTree();
+  assert.deepEqual(writes, [WARNING]);
 });
 
 test("markup typed in the Remarks stays text", () => {

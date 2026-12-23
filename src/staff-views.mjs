@@ -1758,10 +1758,11 @@ export function exitGroup(title, prefix, { scope = "rev", fixedMethod = null } =
   )}</div><button type="button" class="btn secondary" data-action="clear-exit-group" data-group="${esc(prefix)}">Clear this section</button></div></details>`;
 }
 
-// Under a Remarks box: what the Exit Form will print. Empty and hidden until
-// app.mjs fills it (paintRemarksPreview).
+// Under a Remarks box: what the Exit Form will print, filled by app.mjs
+// (paintRemarksPreview). The printed part is hidden while empty; the warning's
+// status region stays in the accessibility tree, so filling it is announced.
 export const remarksPreview = () =>
-  `<div class="remarks-preview" data-remarks-preview hidden><span>Prints on the Exit Form as:</span><p data-remarks-lines></p><p class="field-note" data-remarks-cut role="status"></p></div>`;
+  `<div class="remarks-preview" data-remarks-preview><div data-remarks-print hidden><span>Prints on the Exit Form as:</span><p data-remarks-lines></p></div><p class="field-note" data-remarks-cut role="status"></p></div>`;
 
 /**
  * The reviewer questionnaire's fields, ending where the Approve button goes.
