@@ -6580,6 +6580,27 @@ html:lang(zh-Hant) {
   .q-exit-when-debit {
   display: block;
 }
+/* What the Exit Form will print, under a Remarks box (#122): a line of the
+   form to a row, wrapping on a narrow screen. */
+.remarks-preview {
+  margin: 8px 0 14px;
+  font-size: 12px;
+  line-height: 1.65;
+  color: #8b9797;
+  overflow-wrap: anywhere;
+}
+.remarks-preview p {
+  margin: 0;
+}
+.remarks-preview [data-remarks-lines] {
+  color: var(--vt-muted);
+}
+.remarks-preview [data-remarks-lines] span {
+  display: block;
+}
+.remarks-preview .field-note {
+  margin: 4px 0 0;
+}
 .q-compare {
   margin-bottom: 8px;
   overflow-x: auto;

@@ -2303,3 +2303,19 @@ test("the draft view and the editing copy refuse a tax year without a form befor
   const opener = app.slice(app.indexOf("const bytes = editingCopy(state)") - 400, app.indexOf("const bytes = editingCopy(state)"));
   assert.match(opener, /if \(refuseNoForm\(state\)\) return;/);
 });
+
+test("the Remarks preview is painted while typing and after anything else that changes the form (#122)", () => {
+  const app = readFileSync(fileURLToPath(new URL("../src/app.mjs", import.meta.url)), "utf8");
+  const between = (from, to) => app.slice(app.indexOf(from), app.indexOf(to));
+  const sync = between("function syncRemarksPreview(", "function restoreFormDrafts() {");
+  assert.match(sync, /paintRemarksPreview\(box, formValuesWithLists\(form\)\)/);
+  assert.doesNotMatch(sync, /render\(|\.focus\(/);
+  const input = between('root.addEventListener("input"', 'root.addEventListener("change"');
+  assert.match(input, /syncRemarksPreview\(field\.form, \{ typed: true \}\);/);
+  const change = between('root.addEventListener("change"', 'root.addEventListener("submit"');
+  assert.match(change, /syncRemarksPreview\(field\.form\);/);
+  const restore = between("function restoreFormDrafts() {", "function findField(");
+  assert.ok(restore.indexOf("syncRemarksPreview(") > restore.indexOf("restoreDraft("), "after the drafts are back");
+  const clear = between('case "clear-exit-group": {', 'case "clear-pool-filters":');
+  assert.ok(clear.indexOf("syncRemarksPreview(") > clear.indexOf('field.value = ""'), "after the fields are emptied");
+});

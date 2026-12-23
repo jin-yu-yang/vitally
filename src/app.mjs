@@ -33,6 +33,7 @@ import {
 import { cardsFor } from "./document-cards.mjs";
 import { FORM_FILES, draftFields, hasForm } from "./draft-form.mjs";
 import { FORM_14446_FILES, draft14446Fields } from "./draft-virtual-consent.mjs";
+import { paintRemarksPreview } from "./exit-form-remarks.mjs";
 import { exitFormSource } from "./exit-form-source.mjs";
 import {
   EXIT_FORM_FILE,
@@ -617,6 +618,22 @@ if (!config) {
     if (pick && add) add.disabled = pick.value === "" || pick.disabled;
   }
 
+  // What the Exit Form will print, under a Remarks box (#122): filled in place
+  // from what the form holds now, never by a redraw. A box that typing has just
+  // shown already cut (a paste) was not yet in the accessibility tree, so its
+  // warning is written again a frame later, to be read out.
+  function syncRemarksPreview(form, { typed = false } = {}) {
+    const box = form?.querySelector("[data-remarks-preview]");
+    if (!box) return;
+    const appearing = box.hidden;
+    paintRemarksPreview(box, formValuesWithLists(form));
+    const warning = box.querySelector("[data-remarks-cut]");
+    if (typed && appearing && warning.textContent) {
+      warning.textContent = "";
+      requestAnimationFrame(() => paintRemarksPreview(box, formValuesWithLists(form)));
+    }
+  }
+
   function restoreFormDrafts() {
     dropStaleCloseConfirmation();
     const userId = signedInUserId();
@@ -628,6 +645,7 @@ if (!config) {
     if (caseId !== null) draftsCase = caseId;
     for (const [id, value] of formDrafts)
       restoreDraft(root.querySelector(`#${CSS.escape(id)}`), value);
+    for (const box of root.querySelectorAll("[data-remarks-preview]")) syncRemarksPreview(box.closest("form"));
     syncSiteCoordinatorAdd();
     // An open reason row's Send back follows its restored pick or note.
     for (const row of root.querySelectorAll(".volunteer-review")) syncSendBack(row);
@@ -2717,6 +2735,7 @@ if (!config) {
           formDrafts,
           fields.map((field) => field.id).filter(Boolean),
         );
+        syncRemarksPreview(group.closest("form"));
         break;
       }
       case "clear-pool-filters":
@@ -3413,6 +3432,7 @@ if (!config) {
       // is.
       else if (!field.matches("[data-action], #field-confirmed"))
         for (const [id, draft] of checkDrafts(field)) keepDraft(id, draft);
+      syncRemarksPreview(field.form, { typed: true });
       if (field.closest("#volunteer-form")) syncCreateAccount();
       if (field.closest("#start-season-form")) syncStartSeason();
       // The site hours card's draft keeps the revision it began at (ruling R13).
@@ -3448,6 +3468,7 @@ if (!config) {
   root.addEventListener("change", (event) => {
     const field = event.target;
     syncSendBack(field);
+    syncRemarksPreview(field.form);
     if (field.closest?.("#update-form")) {
       syncUpdateForm(field.form);
       return;

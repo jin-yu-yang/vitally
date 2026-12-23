@@ -1877,3 +1877,9 @@ test("at most one line", () => {
   assert.equal((html.match(/role="note"[^>]*>You/g) ?? []).length, 1);
   assert.equal((html.match(/Switch to Cases/g) ?? []).length, 1);
 });
+
+test("Return to signing dialog: one Remarks preview, under the Remarks box", () => {
+  const html = returnToSigningDialogBody({ savedCase: { federalMethod: "efile", federalResult: "rejected" } });
+  assert.equal((html.match(/data-remarks-preview/g) ?? []).length, 1);
+  assert.match(html, /name="remarks"[^>]*><\/textarea><\/label><div class="remarks-preview" data-remarks-preview hidden><span>Prints on the Exit Form as:<\/span><p data-remarks-lines><\/p><p class="field-note" data-remarks-cut role="status"><\/p><\/div>/);
+});

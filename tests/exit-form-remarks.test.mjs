@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { REMARKS_WIDTH, exitFormRemarks, layoutRemarks, localEntriesFrom, remarksLineWidth } from "../src/exit-form-remarks.mjs";
+import { REMARKS_WIDTH, exitFormRemarks, layoutRemarks, localEntriesFrom, paintRemarksPreview, remarksLineWidth } from "../src/exit-form-remarks.mjs";
 
 const LONG = "Bring the corrected W-2 from the restaurant job and the state notice to the signing visit. Call us.";
 
@@ -92,4 +92,73 @@ test("form values give the entry the questionnaire will save", () => {
   assert.deepEqual(localEntriesFrom(values), [SIT]);
   const changed = localEntriesFrom({ ...values, "local.SIT.result": "refund" });
   assert.equal(exitFormRemarks(changed, ""), "SIT: e-filed, direct deposit");
+});
+
+// Just the DOM paintRemarksPreview uses; `writes` records what the warning is told.
+function fakeBox() {
+  const writes = [];
+  let warned = "";
+  const lines = { children: [], replaceChildren(...nodes) { this.children = nodes; } };
+  const warning = {
+    get textContent() { return warned; },
+    set textContent(text) { writes.push(text); warned = text; },
+  };
+  const box = {
+    hidden: true,
+    ownerDocument: { createElement: (tag) => ({ tag, textContent: "" }) },
+    querySelector: (selector) => ({ "[data-remarks-lines]": lines, "[data-remarks-cut]": warning })[selector],
+  };
+  return { box, writes, shown: () => lines.children.map((line) => line.textContent), warning: () => warned };
+}
+const WARNING = "Too long for the Exit Form: only the text above prints. The full text stays in ViTally.";
+
+test("the preview is hidden while there is nothing to print", () => {
+  const fake = fakeBox();
+  paintRemarksPreview(fake.box, { remarks: "Old." });
+  paintRemarksPreview(fake.box, { remarks: "  ", "local.SIT.amount": "45.00" });
+  assert.equal(fake.box.hidden, true);
+  assert.deepEqual(fake.shown(), []);
+  assert.equal(fake.warning(), "");
+});
+
+test("the preview shows a short remark on one line, with no warning", () => {
+  const fake = fakeBox();
+  paintRemarksPreview(fake.box, { remarks: "Bring the corrected W-2." });
+  assert.equal(fake.box.hidden, false);
+  assert.deepEqual(fake.shown(), ["Bring the corrected W-2."]);
+  assert.equal(fake.warning(), "");
+});
+
+test("the preview shows the PDF's two lines and warns of the cut", () => {
+  const fake = fakeBox();
+  const remarks = "word ".repeat(400);
+  paintRemarksPreview(fake.box, { remarks });
+  assert.equal(fake.shown().length, 2);
+  assert.deepEqual(fake.shown(), layoutRemarks(exitFormRemarks([], remarks)).lines);
+  assert.equal(fake.warning(), WARNING);
+});
+
+test("the Local tax details show, with no Remarks too", () => {
+  const fake = fakeBox();
+  paintRemarksPreview(fake.box, {
+    "local.SIT.method": "efile",
+    "local.SIT.result": "owe",
+    "local.SIT.oweBy": "direct_debit",
+    "local.SIT.debitOn": "2027-04-15",
+  });
+  assert.equal(fake.box.hidden, false);
+  assert.deepEqual(fake.shown(), ["SIT: e-filed, direct debit on 04/15/2027"]);
+});
+
+test("the warning is written only when cutting starts or stops", () => {
+  const fake = fakeBox();
+  for (const remarks of ["x".repeat(2000), "x".repeat(1999), "Short.", "Shorter", "y".repeat(2000)])
+    paintRemarksPreview(fake.box, { remarks });
+  assert.deepEqual(fake.writes, [WARNING, "", WARNING]);
+});
+
+test("markup typed in the Remarks stays text", () => {
+  const fake = fakeBox();
+  paintRemarksPreview(fake.box, { remarks: "<b>Call</b>" });
+  assert.deepEqual(fake.shown(), ["<b>Call</b>"]);
 });

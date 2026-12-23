@@ -31,7 +31,7 @@
 
 ## 7. The Remarks preview
 
-- [ ] 7.1 Preview and warning under both Remarks boxes, filled on input and after each render
+- [x] 7.1 Preview and warning under both Remarks boxes, filled on input and after each render
 
 ## 8. Loading ahead
 

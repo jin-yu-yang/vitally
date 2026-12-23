@@ -118,3 +118,25 @@ export function layoutRemarks(text) {
   const last = fitEnd(chars, start, room(10) - widthOf("…", table), table);
   return { size: 10, lines: [first, `${line(start, last)}…`], cut: true };
 }
+
+const CUT_WARNING = "Too long for the Exit Form: only the text above prints. The full text stays in ViTally.";
+
+/**
+ * Fills the preview under a Remarks box from the form's raw values, with the
+ * lines the PDF will draw. The warning is a status region, so it is written
+ * only when it changes: a screen reader says it once, not on every key.
+ */
+export function paintRemarksPreview(box, values) {
+  const { lines, cut } = layoutRemarks(exitFormRemarks(localEntriesFrom(values), values?.remarks));
+  box.hidden = lines.length === 0;
+  box.querySelector("[data-remarks-lines]").replaceChildren(
+    ...lines.map((line) => {
+      const row = box.ownerDocument.createElement("span");
+      row.textContent = line;
+      return row;
+    }),
+  );
+  const warning = box.querySelector("[data-remarks-cut]");
+  const text = cut ? CUT_WARNING : "";
+  if (warning.textContent !== text) warning.textContent = text;
+}
