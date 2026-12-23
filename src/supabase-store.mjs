@@ -975,6 +975,20 @@ export function createStore(client) {
       });
     },
 
+    // Pausing the service (migration 072). These stay callable while the
+    // workspace is paused; the RPCs enforce who may call them.
+    async getServiceState() {
+      return await call("vitally_service_state");
+    },
+
+    async pauseService() {
+      return await call("vitally_pause_service");
+    },
+
+    async resumeService() {
+      return await call("vitally_resume_service");
+    },
+
     // Season settings (migration 052). The RPCs enforce who may call them:
     // any workspace admin reads, only a site coordinator writes.
     async getSeasonSettings() {
@@ -1237,6 +1251,9 @@ export function createStore(client) {
           // Whose check-in moved, so a window re-reads its strip only for
           // its own (design D9).
           ...(table === "check_ins" ? { personId: row.person_id ?? null } : {}),
+          // Whether the workspace is paused, so a window switches at once or
+          // reloads on resume (change add-pause-service, design D6).
+          ...(table === "workspaces" && "paused_at" in row ? { pausedAt: row.paused_at } : {}),
         });
       };
       const open = async () => {

@@ -5,7 +5,7 @@ import { SHADED_EDITOR, SHADED_UPLOAD } from "../src/contracts.mjs";
 import { POOL_FILTER_KEYS } from "../src/pool-views.mjs";
 import { saveStatus } from "../src/client-views.mjs";
 import { closeUnsignedDialogBody, closeUnsignedListKey } from "../src/office-views.mjs";
-import { dialog, showsNoAccess, staffScreen } from "../src/views.mjs";
+import { connectionNotice, dialog, showsNoAccess, staffScreen } from "../src/views.mjs";
 import { staffEligibility } from "../src/staff-views.mjs";
 import { CONTACT_FIELDS, activeTaxYear, findQuestion, isMemberId, spouseShown, useTaxYear } from "../src/intake-catalogue.mjs";
 import { createAppError } from "../src/errors.mjs";
@@ -378,6 +378,38 @@ function fakeStore({
       const status = { POST: "posted", UNPUBLISH: "unpublished", DELETE: "deleted" }[request.type];
       return { actionId: request.actionId, updateId: request.updateId, revision: request.expectedRevision + 1, status };
     },
+    // The service state (change add-pause-service). Not paused by default;
+    // `serviceState` is what the next read answers: a value or an Error.
+    // An account with no membership is refused this read too.
+    serviceState: principal instanceof Error ? principal : {
+      paused: false,
+      pausedAt: null,
+      pausedByName: null,
+      canResume: false,
+      access: principal?.access === "staff" ? "staff" : "applicant",
+    },
+    async getServiceState() {
+      store.calls.push("getServiceState");
+      const answer = store.serviceState;
+      if (answer instanceof Error) throw answer;
+      return { ...answer };
+    },
+    async pauseService() {
+      store.calls.push("pauseService");
+      store.serviceState = {
+        ...store.serviceState,
+        paused: true,
+        pausedAt: "2027-02-06T15:00:00Z",
+        pausedByName: "Jordan Lee",
+        canResume: true,
+      };
+      return { ...store.serviceState };
+    },
+    async resumeService() {
+      store.calls.push("resumeService");
+      store.serviceState = { ...store.serviceState, paused: false, pausedAt: null, pausedByName: null };
+      return { ...store.serviceState };
+    },
     subscribe(handlers) {
       store.subscriptions += 1;
       store.handlers = handlers;
@@ -421,6 +453,7 @@ function build(options = {}) {
     localStorage: options.localStorage,
     languages: options.languages,
     demoTools: options.demoTools,
+    reload: options.reload,
   });
   return { controller, events, documents, sessionStorage, renders };
 }
@@ -575,7 +608,8 @@ test("start reads the principal before subscribing and makes no staff read as an
   });
   const { controller, events } = build({ store });
   await controller.start();
-  assert.equal(store.calls[0], "getPrincipal");
+  // The service state comes first (change add-pause-service), then identity.
+  assert.deepEqual(store.calls.slice(0, 2), ["getServiceState", "getPrincipal"]);
   assert.ok(!store.calls.includes("listPeople"));
   assert.equal(store.subscriptions, 1);
   // The subscription is opened only after identity is known.
@@ -6669,7 +6703,7 @@ function noMembership() {
     const calls = store.calls.length;
     await trigger({ controller, events });
     assert.deepEqual(
-      store.calls.slice(calls).filter((call) => call !== "getPrincipal"),
+      store.calls.slice(calls).filter((call) => call !== "getServiceState" && call !== "getPrincipal"),
       [],
     );
     assert.equal(store.subscriptions, 0);
@@ -6684,7 +6718,7 @@ function noMembership() {
 test("a window with no membership shows no-access and loads nothing", async () => {
   const { store, quiet } = noMembership();
   await quiet(async () => {});
-  assert.deepEqual(store.calls, ["getPrincipal"]);
+  assert.deepEqual(store.calls, ["getServiceState", "getPrincipal"]);
 });
 
 test("a window with no membership reads and saves nothing on tab focus", async () => {
@@ -6700,7 +6734,7 @@ test("a window with no membership reads and saves nothing on Try again (retry-co
   await noMembership().quiet(({ controller }) => controller.refresh());
 });
 
-test("a window with no membership makes no store call but getPrincipal, however often it is woken", async () => {
+test("a window with no membership makes no store call but the service state and getPrincipal, however often it is woken", async () => {
   const { store, quiet } = noMembership();
   await quiet(async ({ controller, events }) => {
     await events.emit("focus");
@@ -6709,7 +6743,7 @@ test("a window with no membership makes no store call but getPrincipal, however 
     await controller.refresh();
   });
   assert.ok(store.calls.length >= 1);
-  assert.ok(store.calls.every((call) => call === "getPrincipal"), store.calls.join());
+  assert.ok(store.calls.every((call) => call === "getServiceState" || call === "getPrincipal"), store.calls.join());
 });
 
 test("a window with no membership stays on no-access after Dismiss and after the logo, and reads nothing", async () => {
@@ -6724,7 +6758,7 @@ test("a window with no membership stays on no-access after Dismiss and after the
     controller.navigate("progress");
     assert.equal(controller.getState().screen, "no-access");
   });
-  assert.deepEqual(store.calls, ["getPrincipal"]);
+  assert.deepEqual(store.calls, ["getServiceState", "getPrincipal"]);
 });
 
 test("a no-access window whose account is later given a membership leaves no-access on refresh", async () => {
@@ -6755,7 +6789,7 @@ test("a principal whose access is neither staff nor applicant gets no-access and
   assert.equal(controller.getState().screen, "no-access");
   assert.equal(controller.getState().principal, null);
   assert.equal(store.subscriptions, 0);
-  assert.ok(store.calls.every((call) => call === "getPrincipal"), store.calls.join());
+  assert.ok(store.calls.every((call) => call === "getServiceState" || call === "getPrincipal"), store.calls.join());
   controller.stop();
 });
 
@@ -8343,6 +8377,8 @@ test("focus, visibility and a refusal while a check is out send one request, the
   store.nextClearance = () => gate;
   const focus = events.emit("focus");
   const visible = documents.emit("visibilitychange");
+  // The wake reads the service state first: its check is out after that.
+  await tick();
   store.failNext = Object.assign(new Error("Not yours."), { code: "FORBIDDEN" });
   const refused = controller.runAction("CLAIM_PREPARATION", { caseId: "case-a" }).catch(() => {});
   await tick();
@@ -10232,12 +10268,16 @@ test("a wake check refused because the membership is gone shows no-access and dr
   assert.deepEqual(state.assistance, []);
   assert.equal(state.workspace, null);
   assert.equal(state.selectedCaseId, null);
-  // Once: the clearance read, the principal read, and nothing after them.
-  assert.deepEqual(store.calls.slice(from), ["getClearance", "getPrincipal"]);
+  // Once: the service state, the clearance read, the principal read, and
+  // nothing after them.
+  assert.deepEqual(store.calls.slice(from), ["getServiceState", "getClearance", "getPrincipal"]);
   // Later wakes ask only for the principal, as the first load's window does.
   const after = store.calls.length;
   await events.emit("focus");
-  assert.ok(store.calls.slice(after).every((call) => call === "getPrincipal"), store.calls.slice(after).join());
+  assert.ok(
+    store.calls.slice(after).every((call) => call === "getServiceState" || call === "getPrincipal"),
+    store.calls.slice(after).join(),
+  );
   assert.equal(controller.getState().screen, "no-access");
   controller.stop();
 });
@@ -13956,4 +13996,440 @@ test("season export: a second press while one is in flight sends nothing", async
   assert.ok(await first);
   assert.equal(controller.getState().seasonSettingsUi.exportBusy, false);
   controller.stop();
+});
+
+// ---------------------------------------------------------------------------
+// Pausing the service (change add-pause-service, design D6).
+// ---------------------------------------------------------------------------
+
+const PAUSED_STATE = Object.freeze({
+  paused: true,
+  pausedAt: "2027-02-06T15:00:00Z",
+  pausedByName: "Jordan Lee",
+  canResume: false,
+  access: "staff",
+});
+
+function pausedWindow({ store = adminStaffStore({ cases: [sampleCase()] }), ...options } = {}) {
+  const reloads = [];
+  const built = build({ store, reload: () => reloads.push("reload"), ...options });
+  return { store, reloads, ...built };
+}
+
+test("load reads the service state before the principal", async () => {
+  const { store, controller } = pausedWindow();
+  await controller.start();
+  assert.equal(store.calls[0], "getServiceState");
+  assert.ok(store.calls.indexOf("getPrincipal") > 0, store.calls.join());
+  assert.equal(controller.getState().paused, null, "an open workspace is not paused");
+  controller.stop();
+});
+
+test("load in a paused workspace sets the paused state and reads no list", async () => {
+  const sessionStorage = fakeSession();
+  const { store, controller } = pausedWindow({ sessionStorage });
+  store.serviceState = { ...PAUSED_STATE };
+  await controller.start();
+  const state = controller.getState();
+  assert.deepEqual(state.paused, {
+    pausedAt: "2027-02-06T15:00:00Z",
+    pausedByName: "Jordan Lee",
+    canResume: false,
+    access: "staff",
+  });
+  assert.equal(state.principal, null);
+  assert.deepEqual(store.calls, ["getServiceState"], "nothing else is read");
+  assert.equal(store.subscriptions, 1, "the channel opens, so the resume arrives");
+  assert.deepEqual(sessionStorage.keys(), [], "no place is saved");
+  controller.stop();
+});
+
+test("load in a paused workspace clears the place this window saved before", async () => {
+  // A window that first loads while paused reads no principal, so the place
+  // it saved before the pause goes here; the resume then loads on home.
+  const sessionStorage = fakeSession({
+    "vitally:client:v1:user-1": JSON.stringify({ screen: "case", selectedCaseId: "case-a" }),
+  });
+  const { store, controller } = pausedWindow({ sessionStorage });
+  store.serviceState = { ...PAUSED_STATE };
+  await controller.start();
+  assert.ok(controller.getState().paused);
+  assert.equal(sessionStorage.raw("vitally:client:v1:user-1"), null, "the saved place is cleared");
+  controller.stop();
+});
+
+test("a PAUSED refusal sets the paused state", async () => {
+  const store = fakeStore({
+    cases: [{ id: "case-a", reference: "VT-AAAA-BBBB", stage: "draft", revision: 1, answers: {} }],
+  });
+  const { controller } = pausedWindow({ store });
+  await controller.start();
+  await controller.selectCase("case-a");
+  controller.editAnswers({ tp_first_name: "Mei" });
+  store.serviceState = { ...PAUSED_STATE, access: "applicant" };
+  store.failNext = Object.assign(new Error("ViTally is temporarily unavailable."), { code: "PAUSED" });
+  const before = store.calls.length;
+  await assert.rejects(controller.saveAnswers(), (error) => error.code === "PAUSED");
+  await tick();
+  await tick();
+  const state = controller.getState();
+  assert.equal(store.calls.slice(before).filter((call) => call === "getServiceState").length, 1);
+  assert.deepEqual(state.paused, {
+    pausedAt: "2027-02-06T15:00:00Z",
+    pausedByName: "Jordan Lee",
+    canResume: false,
+    access: "applicant",
+  });
+  controller.stop();
+});
+
+test("realtime pause sets the paused state", async () => {
+  const { store, controller } = pausedWindow();
+  await controller.start();
+  store.serviceState = { ...PAUSED_STATE };
+  const before = store.calls.length;
+  await store.handlers.onChange({ table: "workspaces", eventType: "UPDATE", id: "w1", caseId: null, pausedAt: "2027-02-06T15:00:00Z" });
+  assert.equal(controller.getState().paused?.pausedAt, "2027-02-06T15:00:00Z");
+  assert.equal(controller.getState().paused?.pausedByName, "Jordan Lee");
+  assert.deepEqual(store.calls.slice(before), ["getServiceState"], "no list is re-read");
+  controller.stop();
+});
+
+test("a pause drops the window's saved place, so the resume loads on the home screen", async () => {
+  const sessionStorage = fakeSession();
+  const { store, controller } = pausedWindow({ sessionStorage });
+  await controller.start();
+  const placeKeys = () => sessionStorage.keys().filter((key) => key.startsWith("vitally:client:v1:"));
+  assert.equal(placeKeys().length, 1, "an open window saves its place");
+  store.serviceState = { ...PAUSED_STATE };
+  await store.handlers.onChange({ table: "workspaces", eventType: "UPDATE", id: "w1", caseId: null, pausedAt: "2027-02-06T15:00:00Z" });
+  assert.ok(controller.getState().paused);
+  assert.deepEqual(placeKeys(), [], "the paused window still holds its place");
+  controller.stop();
+});
+
+test("a refresh refused with PAUSED partway through saves no place", async () => {
+  const sessionStorage = fakeSession();
+  const store = fakeStore({
+    cases: [{ id: "case-a", reference: "VT-AAAA-BBBB", stage: "draft", revision: 1, answers: {} }],
+  });
+  const { controller } = pausedWindow({ store, sessionStorage });
+  await controller.start();
+  await controller.selectCase("case-a");
+  const placeKeys = () => sessionStorage.keys().filter((key) => key.startsWith("vitally:client:v1:"));
+  assert.equal(placeKeys().length, 1, "an open window saves its place");
+  // The refresh passes its paused check, then its list read is held.
+  let refuse;
+  const held = new Promise((resolve) => {
+    refuse = resolve;
+  });
+  const listCases = store.listCases;
+  store.listCases = async () => {
+    store.listCases = listCases;
+    await held;
+    throw Object.assign(new Error("ViTally is temporarily unavailable."), { code: "PAUSED" });
+  };
+  const refreshing = controller.refresh();
+  await tick();
+  // The pause lands while the read is out: the window drops its place.
+  store.serviceState = { ...PAUSED_STATE, access: "applicant" };
+  await store.handlers.onChange({ table: "workspaces", eventType: "UPDATE", id: "w1", caseId: null, pausedAt: "2027-02-06T15:00:00Z" });
+  assert.ok(controller.getState().paused);
+  assert.deepEqual(placeKeys(), [], "the pause kept the place");
+  // The held read is refused with PAUSED and the refresh runs to its end.
+  refuse();
+  await refreshing.catch(() => {});
+  await tick();
+  await tick();
+  assert.ok(controller.getState().paused);
+  assert.deepEqual(placeKeys(), [], "the refresh saved the place back while paused");
+  controller.stop();
+});
+
+test("realtime resume reloads", async () => {
+  const { store, controller, reloads } = pausedWindow();
+  store.serviceState = { ...PAUSED_STATE };
+  await controller.start();
+  assert.ok(controller.getState().paused);
+  // Another workspaces change during the pause changes nothing.
+  await store.handlers.onChange({ table: "workspaces", eventType: "UPDATE", id: "w1", caseId: null, pausedAt: "2027-02-06T15:00:00Z" });
+  assert.deepEqual(reloads, []);
+  await store.handlers.onChange({ table: "workspaces", eventType: "UPDATE", id: "w1", caseId: null, pausedAt: null });
+  assert.deepEqual(reloads, ["reload"]);
+  controller.stop();
+});
+
+test("a workspaces change with no pause on an open window re-reads as before and never reloads", async () => {
+  const { store, controller, reloads } = pausedWindow();
+  await controller.start();
+  const before = store.calls.length;
+  await store.handlers.onChange({ table: "workspaces", eventType: "UPDATE", id: "w1", caseId: null, pausedAt: null });
+  assert.deepEqual(reloads, []);
+  assert.equal(controller.getState().paused, null);
+  assert.ok(store.calls.slice(before).includes("getWorkspace"));
+  controller.stop();
+});
+
+test("a late pause on a released channel changes nothing for a signed-out window", async () => {
+  const { store, controller, reloads } = pausedWindow();
+  await controller.start();
+  const late = store.handlers;
+  await controller.signOut();
+  store.serviceState = { ...PAUSED_STATE };
+  const before = store.calls.length;
+  await late.onChange({ table: "workspaces", eventType: "UPDATE", id: "w1", caseId: null, pausedAt: "2027-02-06T15:00:00Z" });
+  assert.equal(controller.getState().paused, null);
+  assert.deepEqual(store.calls.slice(before), []);
+  assert.deepEqual(reloads, []);
+  controller.stop();
+});
+
+test("signing out while a pause read is out leaves the signed-out window as it is", async () => {
+  const { store, controller } = pausedWindow();
+  await controller.start();
+  let release;
+  store.getServiceState = () => new Promise((resolve) => (release = resolve));
+  const change = store.handlers.onChange({ table: "workspaces", eventType: "UPDATE", id: "w1", caseId: null, pausedAt: "2027-02-06T15:00:00Z" });
+  await controller.signOut();
+  release({ ...PAUSED_STATE });
+  await change;
+  assert.equal(controller.getState().paused, null);
+  controller.stop();
+});
+
+test("sign out while a paused wake's read is out", async () => {
+  const { store, controller, events, reloads } = pausedWindow();
+  store.serviceState = { ...PAUSED_STATE };
+  await controller.start();
+  assert.ok(controller.getState().paused);
+  let release;
+  store.getServiceState = () => new Promise((resolve) => (release = resolve));
+  const wake = events.emit("focus");
+  await controller.signOut();
+  release({ ...PAUSED_STATE });
+  await wake;
+  assert.equal(controller.getState().paused, null, "the sign-in form stays");
+  assert.deepEqual(reloads, []);
+  controller.stop();
+});
+
+test("sign out while an open window's wake read is out", async () => {
+  const { store, controller, events } = pausedWindow();
+  await controller.start();
+  let release;
+  store.getServiceState = () => new Promise((resolve) => (release = resolve));
+  const wake = events.emit("focus");
+  await controller.signOut();
+  release({ ...PAUSED_STATE });
+  await wake;
+  assert.equal(controller.getState().paused, null);
+  controller.stop();
+});
+
+test("sign out while load's service-state read is out", async () => {
+  const { store, controller } = pausedWindow();
+  let release;
+  store.getServiceState = () => new Promise((resolve) => (release = resolve));
+  const started = controller.start();
+  await tick();
+  await controller.signOut();
+  release({ ...PAUSED_STATE });
+  await started;
+  assert.equal(controller.getState().paused, null);
+  assert.equal(store.subscriptions, 0, "no channel for the signed-out window");
+  assert.ok(!store.calls.includes("getPrincipal"));
+  controller.stop();
+});
+
+test("a PAUSED refusal of load's getPrincipal after a sign-out leaves the window signed out", async () => {
+  const { store, controller, reloads } = pausedWindow();
+  let reject;
+  store.getPrincipal = () => {
+    store.calls.push("getPrincipal");
+    return new Promise((_, fail) => (reject = fail));
+  };
+  const started = controller.start();
+  await tick();
+  await tick();
+  assert.ok(reject, "getPrincipal is out");
+  await controller.signOut();
+  // The read made after the sign-out fails: unreadable.
+  store.serviceState = Object.assign(new Error("no session"), { code: "FORBIDDEN" });
+  reject(Object.assign(new Error("ViTally is temporarily unavailable."), { code: "PAUSED" }));
+  await started;
+  await tick();
+  await tick();
+  const state = controller.getState();
+  assert.equal(state.paused, null, "no paused screen over the sign-in form");
+  assert.equal(state.session, "none");
+  assert.equal(state.error, null);
+  assert.deepEqual(reloads, []);
+  controller.stop();
+});
+
+test("a sign-out while pauseService is out applies nothing of its answer", async () => {
+  const { store, controller } = pausedWindow();
+  await controller.start();
+  let release;
+  store.pauseService = () => new Promise((resolve) => (release = resolve));
+  const pausing = controller.pauseService();
+  await controller.signOut();
+  release({ ...PAUSED_STATE, canResume: true });
+  await pausing;
+  assert.equal(controller.getState().paused, null);
+  controller.stop();
+});
+
+test("a new user's PAUSED refusal never joins the old user's pending pause read", async () => {
+  const store = fakeStore({
+    cases: [{ id: "case-a", reference: "VT-AAAA-BBBB", stage: "draft", revision: 1, answers: {} }],
+  });
+  const auth = { ...idleAuth(), verifyCode: async () => {} };
+  const { controller } = pausedWindow({ store, auth });
+  await controller.start();
+  await controller.selectCase("case-a");
+  controller.editAnswers({ tp_first_name: "Mei" });
+  // The old user's pause read stays out.
+  const answer = store.getServiceState.bind(store);
+  let releaseOld;
+  store.getServiceState = () => {
+    store.calls.push("getServiceState");
+    return new Promise((resolve) => (releaseOld = resolve));
+  };
+  store.failNext = Object.assign(new Error("ViTally is temporarily unavailable."), { code: "PAUSED" });
+  await assert.rejects(controller.saveAnswers());
+  await tick();
+  assert.ok(releaseOld, "the old user's read is out");
+  await controller.signOut();
+  store.getServiceState = answer;
+  await controller.verifyCode("123456");
+  assert.ok(controller.getState().principal, "the new user is signed in");
+  await controller.selectCase("case-a");
+  controller.editAnswers({ tp_first_name: "Lan" });
+  store.serviceState = { ...PAUSED_STATE, access: "applicant" };
+  const before = store.calls.filter((call) => call === "getServiceState").length;
+  store.failNext = Object.assign(new Error("ViTally is temporarily unavailable."), { code: "PAUSED" });
+  await assert.rejects(controller.saveAnswers());
+  await tick();
+  await tick();
+  assert.equal(store.calls.filter((call) => call === "getServiceState").length, before + 1, "a read of its own");
+  assert.equal(controller.getState().paused?.pausedByName, "Jordan Lee");
+  // The old read lands late and changes nothing.
+  releaseOld({ paused: false, pausedAt: null, pausedByName: null, canResume: false, access: "applicant" });
+  await tick();
+  assert.equal(controller.getState().paused?.pausedByName, "Jordan Lee");
+  controller.stop();
+});
+
+test("a sign-out in another tab reaches a paused window", async () => {
+  let onAuth = null;
+  const auth = { ...idleAuth(), subscribe: (handler) => ((onAuth = handler), () => {}) };
+  const { store, controller } = pausedWindow({ auth });
+  store.serviceState = { ...PAUSED_STATE };
+  await controller.start();
+  assert.ok(controller.getState().paused);
+  assert.equal(store.subscriptions, 1);
+  onAuth({ event: "SIGNED_OUT" });
+  assert.equal(controller.getState().paused, null);
+  assert.equal(store.released, 1, "the channel is released");
+  controller.stop();
+});
+
+test("wake while paused re-checks, and reloads once resumed", async () => {
+  const { store, controller, events, reloads } = pausedWindow();
+  store.serviceState = { ...PAUSED_STATE };
+  await controller.start();
+  await events.emit("focus");
+  assert.deepEqual(reloads, [], "still paused: no reload");
+  assert.deepEqual(store.calls.filter((call) => call !== "getServiceState"), [], "a paused wake reads nothing else");
+  store.serviceState = { ...PAUSED_STATE, paused: false, pausedAt: null, pausedByName: null };
+  await events.emit("focus");
+  assert.deepEqual(reloads, ["reload"]);
+  controller.stop();
+});
+
+test("wake while open finds a pause (a window with no channel)", async () => {
+  const { store, controller, events } = pausedWindow();
+  await controller.start();
+  store.serviceState = { ...PAUSED_STATE };
+  const before = store.calls.length;
+  await events.emit("focus");
+  assert.equal(store.calls[before], "getServiceState", "the service state is read first");
+  assert.equal(controller.getState().paused?.pausedByName, "Jordan Lee");
+  assert.deepEqual(store.calls.slice(before), ["getServiceState"], "nothing else is read");
+  controller.stop();
+});
+
+test("no connection notice over the paused screen", async () => {
+  const { store, controller } = pausedWindow();
+  store.serviceState = { ...PAUSED_STATE };
+  await controller.start();
+  store.handlers.onConnection("reconnecting");
+  assert.equal(connectionNotice(controller.getState()), "");
+  controller.stop();
+});
+
+test("resumeService calls the store and then reloads", async () => {
+  const { store, controller, reloads } = pausedWindow();
+  store.serviceState = { ...PAUSED_STATE, canResume: true };
+  await controller.start();
+  await controller.resumeService();
+  assert.equal(store.calls.at(-1), "resumeService");
+  assert.deepEqual(reloads, ["reload"]);
+  controller.stop();
+});
+
+test("pauseService calls the store and sets the paused state from its answer", async () => {
+  const { store, controller, reloads } = pausedWindow();
+  await controller.start();
+  await controller.pauseService();
+  assert.equal(store.calls.at(-1), "pauseService");
+  assert.deepEqual(controller.getState().paused, {
+    pausedAt: "2027-02-06T15:00:00Z",
+    pausedByName: "Jordan Lee",
+    canResume: true,
+    access: "staff",
+  });
+  assert.deepEqual(reloads, []);
+  controller.stop();
+});
+
+test("a pause closes the open dialog and drops the refusal's message", async () => {
+  const { store, controller } = pausedWindow();
+  await controller.start();
+  controller.openDialog("help");
+  store.serviceState = PAUSED_STATE;
+  await store.handlers.onChange({ table: "workspaces", eventType: "UPDATE", id: "w1", pausedAt: PAUSED_STATE.pausedAt });
+  const state = controller.getState();
+  assert.ok(state.paused);
+  assert.equal(state.dialog, null);
+  assert.equal(state.error, null);
+});
+
+test("pauseService is busy while the call is out, and not after a refusal", async () => {
+  const { store, controller } = pausedWindow();
+  await controller.start();
+  controller.openDialog("pause-service");
+  let refuse;
+  store.pauseService = () => new Promise((resolve, reject) => (refuse = reject));
+  const pausing = controller.pauseService();
+  assert.equal(controller.getState().busy, true);
+  refuse(Object.assign(new Error("Not allowed."), { code: "FORBIDDEN" }));
+  await pausing;
+  assert.equal(controller.getState().busy, false);
+  assert.equal(controller.getState().dialog, "pause-service", "the dialog stays to say why");
+});
+
+test("resumeService is busy while the call is out, and not after a refusal", async () => {
+  const { store, controller, reloads } = pausedWindow();
+  store.serviceState = { ...PAUSED_STATE, canResume: true };
+  await controller.start();
+  let refuse;
+  store.resumeService = () => new Promise((resolve, reject) => (refuse = reject));
+  const resuming = controller.resumeService();
+  assert.equal(controller.getState().busy, true);
+  refuse(Object.assign(new Error("Not allowed."), { code: "FORBIDDEN" }));
+  await resuming;
+  assert.equal(controller.getState().busy, false);
+  assert.equal(reloads.length, 0);
 });

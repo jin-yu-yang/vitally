@@ -58,6 +58,7 @@ import {
 } from "./ui.mjs";
 import * as views from "./views.mjs";
 import * as client from "./client-views.mjs";
+import { staffPausedScreen, clientPausedScreen } from "./paused-views.mjs";
 import { POOL_FILTER_KEYS } from "./pool-views.mjs";
 import { createSidebarPeek, peekZone, toggleLabel } from "./sidebar-peek.mjs";
 import { createRedrawHold } from "./redraw-hold.mjs";
@@ -146,6 +147,7 @@ if (!config) {
     localStorage: readLocalStorage(),
     languages: [...(navigator.languages ?? [navigator.language])],
     demoTools: demoToolsFromConfig(config),
+    reload: () => location.reload(),
   });
   // The screen language now, for text this file writes itself.
   const screenLang = () => viewLang(controller.getState());
@@ -224,6 +226,10 @@ if (!config) {
   });
 
   function screenFor(state) {
+    // A paused workspace (change add-pause-service): one screen for staff, one
+    // for clients, chosen by the pause's own `access` (the principal may be none).
+    if (state.paused)
+      return state.paused.access === "staff" ? staffPausedScreen(state) : clientPausedScreen(state, viewLang(state));
     if (!state.principal) {
       // The sign-in form is only for a visitor who is known to be signed out.
       if (views.showsNoAccess(state)) return views.noAccessScreen(state);
@@ -273,7 +279,8 @@ if (!config) {
   function render(focus = false) {
     // Signed out in another tab, or the case left: the editor's session is
     // gone, so it closes without asking, and #app is usable again.
-    if (shadedEditor && editorGone(controller.getState(), shadedEditorCase)) shadedEditor.close();
+    if (shadedEditor && (controller.getState().paused || editorGone(controller.getState(), shadedEditorCase)))
+      shadedEditor.close();
     if (quiet) return;
     // On every page a render waits for the press and the composition to end;
     // `flushHeld` draws it then, unless another render drew first. The
@@ -379,7 +386,7 @@ if (!config) {
     // The page under the toast may have changed (a staff screen, Add a case's bar).
     placeToast();
     // Back online after a real loss, never on the first connection (design D7).
-    if (["offline", "reconnecting"].includes(drawnConnection) && state.connection === "online")
+    if (views.announcesBackOnline(drawnConnection, state))
       notify("info", t("toast.back_online", {}, lang));
     drawnConnection = state.connection;
   }
@@ -621,7 +628,7 @@ if (!config) {
   // buttons, and found again after every draw while the press runs. A
   // sub-step move is never marked because it is not on the allow-list (its
   // `pressed` stays null); the save chip says Saving.
-  const BUSY_ACTIONS = Object.freeze(["save-office-draft", "send-office-draft"]);
+  const BUSY_ACTIONS = Object.freeze(["save-office-draft", "send-office-draft", "confirm-pause-service", "resume-service"]);
   function busyControl(control) {
     if (!control?.dataset) return false;
     if (control.dataset.caseAction || control.dataset.assistanceAction) return true;
@@ -2346,6 +2353,22 @@ if (!config) {
         controller.dismissError();
         formDrafts.delete("start-season-year");
         openDialog("start-season", null, describeFocus(target));
+        break;
+      // ---- the service pause (change add-pause-service) ----
+      case "pause-service":
+        controller.dismissError();
+        openDialog("pause-service", null, describeFocus(target));
+        break;
+      case "confirm-pause-service":
+        // A refusal is said in the dialog, which stays.
+        await controller.pauseService();
+        if (controller.getState().paused) {
+          focusBeforeDialog = null;
+          root.querySelector("#main")?.focus();
+        }
+        break;
+      case "resume-service":
+        await controller.resumeService();
         break;
       case "open-export-season":
         controller.dismissError();

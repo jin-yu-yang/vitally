@@ -12383,6 +12383,341 @@ test(
   },
 );
 
+// Pause service (change add-pause-service) has its own test, outside the
+// story and its time limit, like Season settings': it adds no phase to either
+// order. Chrome only, on a fixture of its own (a pause stops the whole
+// workspace, so nothing else may share it). Four windows: the Site
+// Coordinator on Season settings; the Preparer with a claimed case open; the
+// client on their applications; and a volunteer on Finish your setup, which
+// has no realtime channel. The Site Coordinator asks, keeps it running, then
+// pauses: the Preparer's and the client's windows switch with no action, the
+// setup window switches when it regains focus. Resume loads every window
+// again. The landings after the resume are recorded and asserted at the end,
+// so every window is read even when one lands elsewhere. Fictional people only.
+test(
+  "A site coordinator pauses ViTally, and every window switches until the resume",
+  { timeout: 300_000 },
+  async (t) => {
+    const fixture = await createBrowserFixture();
+    const db = fixture.database;
+    const PAUSED_HEADING = "ViTally is paused";
+    const SETUP_HEADING = "Finish your setup for this season";
+    const DIALOG_LEAD =
+      "Everyone signed in to this workspace will see a paused screen at once, and clients will see that ViTally is temporarily unavailable.";
+    const DIALOG_NOTE = "Anything not yet saved is lost. Only a site coordinator can turn ViTally back on.";
+    const CLIENT_TITLE = say("paused.title");
+    const CLIENT_BODY = say("paused.body");
+    const PAUSED_BY = new RegExp(`^Paused by ${ROLE_NAMES.siteCoordinator} on .+\\.$`);
+    const marks = [];
+    const started = Date.now();
+    const step = (name) => marks.push(`${name} ${Date.now() - started}ms`);
+    const heading = (page) => page.evaluate(() => document.querySelector("#main h1")?.textContent.trim() ?? null);
+    const pausedNow = async () =>
+      (await db.sql("select paused_at from public.workspaces where id=$1", [db.workspaceId])).rows[0].paused_at;
+    // What a paused window holds: its heading, its texts, the controls it
+    // offers, and nothing of a page behind it.
+    const pausedScreen = (page) =>
+      page.evaluate(() => ({
+        heading: document.querySelector("#main h1")?.textContent.trim() ?? null,
+        lines: [...document.querySelectorAll("#main .page-intro p")].map((node) => node.textContent.trim()),
+        actions: [...document.querySelectorAll("#main [data-action]")].map((node) => node.dataset.action),
+        sidebar: document.querySelectorAll("#app-sidebar, .sidebar-account").length,
+        page: document.querySelectorAll(".staff-board, .board-row, #case-title, .case-tabs, .start-row, #lookup-form").length,
+        dialog: document.querySelectorAll(".modal").length,
+      }));
+    const waitForHeading = (page, wanted, what) =>
+      waitFor(
+        page,
+        `${what}: the heading ${JSON.stringify(wanted)}`,
+        (text) => (document.querySelector("#main h1")?.textContent ?? "").trim() === text,
+        wanted,
+        ARRIVAL_MS,
+      );
+    // A window told nothing re-reads the service state on focus: bring it
+    // forward and fire focus until the page says what is wanted. A reload
+    // under the focus is a page that is changing, not a failure.
+    const regainFocusUntil = async (page, what, wanted) => {
+      const until = Date.now() + ARRIVAL_MS;
+      let seen = false;
+      while (!seen && Date.now() < until) {
+        await page.bringToFront();
+        await page.evaluate(() => window.dispatchEvent(new Event("focus"))).catch(() => {});
+        seen = await page
+          .waitForFunction((text) => (document.querySelector("#main h1")?.textContent ?? "").trim() === text, wanted, {
+            timeout: 3_000,
+            polling: 100,
+          })
+          .then(() => true, () => false);
+      }
+      assert.ok(seen, `${what}: the heading ${JSON.stringify(wanted)} did not appear on focus within ${ARRIVAL_MS}ms`);
+    };
+    // Holds one RPC's POST until released, so the pressed control is read
+    // while the call is out. Counts the POSTs it saw.
+    const holdRpc = async (page, name) => {
+      let release;
+      const gate = new Promise((resolve) => {
+        release = resolve;
+      });
+      const held = { posts: 0, release: () => release() };
+      const pattern = `**/rest/v1/rpc/${name}*`;
+      await page.route(pattern, async (route) => {
+        if (route.request().method() === "POST") {
+          held.posts += 1;
+          await gate;
+        }
+        await route.continue();
+      });
+      held.unroute = () => page.unroute(pattern);
+      return held;
+    };
+    const shoot = async (page, name) => {
+      await waitForQuiet(page);
+      await page.evaluate(() => window.scrollTo(0, 0));
+      const shot = await capture(page, SHOTS, name);
+      assert.equal(shot.overflow.scrollWidth, shot.overflow.clientWidth, `${name}: the page scrolls sideways at ${MOBILE_WIDTH}px`);
+    };
+    try {
+      // 1. A claimed case for the Preparer, the client's own (applicant A's),
+      //    and a volunteer with no roles yet.
+      const caseId = await db.readyCase();
+      await db.act(db.preparer, caseId, "CLAIM_PREPARATION", {});
+      const { reference } = await caseById(fixture, caseId);
+      const setupVolunteer = await db.staff({ key: "pause_setup", name: "Jules Marsh", capabilities: [], cleared: false });
+
+      const engine = await fixture.launch("chrome");
+      const adminWin = await engine.newPage({ viewport: DESKTOP });
+      const admin = adminWin.page;
+      await guardToast(admin);
+      await loginTestUser({ page: admin, actor: fixture.actor("siteCoordinator"), fixture, heading: OFFICE_BOARD_HEADING });
+      await watchAlerts(admin);
+      // Each staff window's home screen, as its page heading reads at sign-in
+      // (the Site Coordinator's office board is headed "Follow-ups").
+      const adminHome = await heading(admin);
+      const preparerWin = await engine.newPage({ viewport: DESKTOP });
+      const preparer = preparerWin.page;
+      await guardToast(preparer);
+      await loginTestUser({ page: preparer, actor: fixture.actor("preparer"), fixture, heading: WORK_BOARD_HEADING });
+      const preparerHome = await heading(preparer);
+      await openCaseByReference(preparer, reference);
+      const clientWin = await engine.newPage({ viewport: DESKTOP });
+      const client = clientWin.page;
+      await guardToast(client);
+      await loginTestUser({ page: client, actor: fixture.actor("applicantA"), fixture });
+      const setupWin = await engine.newPage({ viewport: DESKTOP });
+      const setup = setupWin.page;
+      await guardToast(setup);
+      await loginTestUser({
+        page: setup,
+        actor: { key: "pause_setup", email: setupVolunteer.email, userId: setupVolunteer.userId },
+        fixture,
+        heading: SETUP_HEADING,
+      });
+      // The two windows that should switch with no action have their
+      // realtime channels joined first.
+      await warmUpLiveRedraw(t, preparer, fixture, "pause-service Preparer");
+      await warmUpLiveRedraw(t, client, fixture, "pause-service client");
+      step("1 signed in");
+
+      // 2. Season settings ends with the Service card. Pause service asks
+      //    once: the sentence, the note, the two buttons and nothing to type.
+      await admin.bringToFront();
+      await clickAction(admin, "open-season-settings");
+      await admin.getByRole("heading", { name: "Season settings", exact: true }).waitFor({ timeout: ARRIVAL_MS });
+      await admin.locator('[data-action="pause-service"]').waitFor({ timeout: ARRIVAL_MS });
+      assert.equal(
+        await admin.evaluate(() => [...document.querySelectorAll(".season-settings > section h2")].at(-1)?.textContent.trim()),
+        "Service",
+        "the Service card is not the last card",
+      );
+      const pauseCall = await holdRpc(admin, "vitally_pause_service");
+      await clickAction(admin, "pause-service");
+      await waitFor(
+        admin,
+        "the Pause service dialog",
+        () => Boolean(document.querySelector('.modal [data-action="confirm-pause-service"]')),
+        undefined,
+        RENDER_MS,
+      );
+      const asked = await admin.locator(".modal").innerText();
+      assert.ok(asked.includes(DIALOG_LEAD), `the dialog does not say who sees the pause: ${asked}`);
+      assert.ok(asked.includes(DIALOG_NOTE), `the dialog does not say what is lost: ${asked}`);
+      assert.equal(await admin.locator(".modal input, .modal textarea, .modal select").count(), 0, "the dialog asks for input");
+      assert.equal((await admin.locator('.modal [data-action="confirm-pause-service"]').innerText()).trim(), "Pause service");
+      step("2 asked");
+
+      // 3. Keep it running: the dialog closes, nothing is sent, and the
+      //    keyboard is back on Pause service.
+      await waitForQuiet(admin);
+      await admin.locator(".modal").getByRole("button", { name: "Keep it running", exact: true }).click({ timeout: CLICK_MS });
+      await waitFor(admin, "the dialog to close", () => !document.querySelector(".modal"), undefined, RENDER_MS);
+      await waitFor(
+        admin,
+        "the keyboard back on Pause service",
+        () => document.activeElement?.dataset?.action === "pause-service",
+        undefined,
+        RENDER_MS,
+      );
+      assert.equal(pauseCall.posts, 0, "Keep it running sent a pause");
+      assert.equal(await pausedNow(), null, "Keep it running paused the workspace");
+      step("3 kept");
+
+      // 4. Pause service, confirmed: the confirm shows it is working while
+      //    the call is out, then the Site Coordinator's window is the paused
+      //    screen with Resume service.
+      await clickAction(admin, "pause-service");
+      await waitFor(
+        admin,
+        "the Pause service dialog again",
+        () => Boolean(document.querySelector('.modal [data-action="confirm-pause-service"]')),
+        undefined,
+        RENDER_MS,
+      );
+      await clickAction(admin, "confirm-pause-service");
+      await waitFor(
+        admin,
+        "the confirm to show it is working",
+        () => {
+          const button = document.querySelector('.modal [data-action="confirm-pause-service"]');
+          return button?.getAttribute("aria-busy") === "true" && button.disabled;
+        },
+        undefined,
+        RENDER_MS,
+      );
+      assert.equal(pauseCall.posts, 1, "the confirm sent no single pause");
+      pauseCall.release();
+      await waitForHeading(admin, PAUSED_HEADING, "the Site Coordinator's window");
+      await pauseCall.unroute();
+      assert.ok(await pausedNow(), "the workspace is not paused");
+      const coordinatorScreen = await pausedScreen(admin);
+      assert.equal(coordinatorScreen.lines.length, 3, `the Site Coordinator's paused lines: ${JSON.stringify(coordinatorScreen.lines)}`);
+      assert.match(coordinatorScreen.lines[0], PAUSED_BY, "the paused screen does not say who paused it and when");
+      assert.deepEqual(
+        { ...coordinatorScreen, lines: coordinatorScreen.lines.slice(1) },
+        {
+          heading: PAUSED_HEADING,
+          lines: [
+            "Use the paper forms until a site coordinator turns ViTally back on.",
+            "Anything that wasn't saved before the pause wasn't kept.",
+          ],
+          actions: ["resume-service", "sign-out"],
+          sidebar: 0,
+          page: 0,
+          dialog: 0,
+        },
+        "the Site Coordinator's paused screen",
+      );
+      await shoot(admin, "pause-service-site-coordinator");
+      step("4 paused");
+
+      // 5. The Preparer's window, with the case open, switches by itself: the
+      //    pauser and the time, no Resume, and the case page is gone.
+      await waitForHeading(preparer, PAUSED_HEADING, "the Preparer's window, with no action");
+      const preparerScreen = await pausedScreen(preparer);
+      assert.match(preparerScreen.lines[0] ?? "", PAUSED_BY, "the Preparer's screen does not say who paused it and when");
+      assert.deepEqual(
+        { actions: preparerScreen.actions, sidebar: preparerScreen.sidebar, page: preparerScreen.page },
+        { actions: ["sign-out"], sidebar: 0, page: 0 },
+        "the Preparer's paused screen",
+      );
+      await shoot(preparer, "pause-service-staff");
+      step("5 preparer");
+
+      // 6. The client's window switches by itself, to the client's own
+      //    words: nobody's name, no paper forms, and the language switch and
+      //    sign-out stay.
+      await waitForHeading(client, CLIENT_TITLE, "the client's window, with no action");
+      const clientScreen = await pausedScreen(client);
+      assert.deepEqual(clientScreen.lines, [CLIENT_BODY], "the client's paused text");
+      assert.ok(clientScreen.actions.includes("sign-out"), "the client's paused screen has no sign-out");
+      assert.equal(clientScreen.page, 0, "the client's applications are still shown");
+      assert.equal(await client.locator('#main [data-action="resume-service"]').count(), 0, "the client is offered Resume");
+      const clientText = await client.locator("#main").innerText();
+      for (const word of [ROLE_NAMES.siteCoordinator, "paper", "Airtable"])
+        assert.equal(clientText.includes(word), false, `the client's paused screen says ${JSON.stringify(word)}`);
+      await shoot(client, "pause-service-client");
+      step("6 client");
+
+      // 7. The setup window has no channel: it switches when it regains focus.
+      await regainFocusUntil(setup, "the setup window", PAUSED_HEADING);
+      assert.deepEqual((await pausedScreen(setup)).actions, ["sign-out"], "the setup window's paused screen");
+      step("7 setup");
+
+      // 8. Resume service: the button shows it is working while the call is
+      //    out, then every window loads again. Each window carries a mark that
+      //    a reload drops.
+      for (const page of [admin, preparer, client, setup]) await page.evaluate(() => (window.__beforeResume = true));
+      await admin.bringToFront();
+      const resumeCall = await holdRpc(admin, "vitally_resume_service");
+      await clickAction(admin, "resume-service");
+      await waitFor(
+        admin,
+        "Resume service to show it is working",
+        () => {
+          const button = document.querySelector('[data-action="resume-service"]');
+          return button?.getAttribute("aria-busy") === "true" && button.disabled;
+        },
+        undefined,
+        RENDER_MS,
+      );
+      assert.equal(resumeCall.posts, 1, "Resume sent no single resume");
+      resumeCall.release();
+      const reloaded = (page) =>
+        page.waitForFunction(
+          (paused) =>
+            !window.__beforeResume &&
+            Boolean(document.querySelector("#main h1")) &&
+            document.querySelector("#main h1").textContent.trim() !== paused,
+          PAUSED_HEADING,
+          { timeout: ARRIVAL_MS, polling: 150 },
+        );
+      const landings = {};
+      const land = async (name, page, wake) => {
+        try {
+          if (wake) await regainFocusUntil(page, `the ${name} window after the resume`, SETUP_HEADING);
+          else await reloaded(page);
+          await waitForQuiet(page);
+          landings[name] = await heading(page);
+        } catch (error) {
+          landings[name] = `not loaded again: ${String(error?.message ?? error).split("\n")[0]}`;
+        }
+      };
+      await land("siteCoordinator", admin);
+      await resumeCall.unroute();
+      assert.equal(await pausedNow(), null, "the workspace is still paused");
+      await land("preparer", preparer);
+      await land("client", client);
+      await land("setup", setup, true);
+      step("8 resumed");
+      t.diagnostic(`pause-service landings ${JSON.stringify(landings)}`);
+      // Each window loads again on its home screen (spec: service-pause,
+      // "A site coordinator resumes" and "Resume reloads other windows").
+      assert.deepEqual(
+        landings,
+        {
+          siteCoordinator: adminHome,
+          preparer: preparerHome,
+          client: "My applications",
+          setup: SETUP_HEADING,
+        },
+        "where each window landed after the resume",
+      );
+      assertConsoleQuiet(adminWin, { name: "the Site Coordinator's window", allow: REFUSAL_LINES });
+      assertConsoleQuiet(preparerWin, { name: "the Preparer's window", allow: REFUSAL_LINES });
+      assertConsoleQuiet(clientWin, { name: "the client's window", allow: REFUSAL_LINES });
+      assertConsoleQuiet(setupWin, { name: "the setup window", allow: REFUSAL_LINES });
+    } finally {
+      t.diagnostic(`pause-service steps ${JSON.stringify(marks)}`);
+      // Never leave the workspace paused, whatever happened above. The
+      // builder is a thenable with no catch.
+      await db.siteCoordinator.rpc("vitally_resume_service").then(
+        () => {},
+        () => {},
+      );
+      await fixture.close();
+    }
+  },
+);
+
 // The site-response guard (design D11), last in this file so it runs after
 // every other test, in both CI story legs (its name matches neither leg's
 // skip pattern). Every fixture records into the same file-wide list, so a

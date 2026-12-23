@@ -86,6 +86,8 @@ export const STATES = Object.freeze({
       postedUpdates: [{ id: "r-1", status: "posted", title: 'Office <closed> & "early"', revision: 2 }],
     },
   ],
+  // The service pause (change add-pause-service).
+  pauseService: ["dialog", { dialog: "pause-service" }],
   deleteUpdate: [
     "dialog",
     {

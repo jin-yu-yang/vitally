@@ -1209,7 +1209,7 @@ test("a pressed control is found again after a redraw (design D5)", () => {
 
 test("app.mjs marks only the allow-listed press while it runs (design D5)", () => {
   const app = appSource();
-  assert.match(app, /const BUSY_ACTIONS = Object\.freeze\(\["save-office-draft", "send-office-draft"\]\);/);
+  assert.match(app, /const BUSY_ACTIONS = Object\.freeze\(\["save-office-draft", "send-office-draft", "confirm-pause-service", "resume-service"\]\);/);
   const allow = app.slice(app.indexOf("function busyControl("), app.indexOf("function busyControl(") + 600);
   assert.match(allow, /dataset\.caseAction \|\| control\.dataset\.assistanceAction/);
   assert.match(allow, /BUSY_ACTIONS\.includes\(control\.dataset\.action\)/);
@@ -1240,7 +1240,9 @@ test("errors share one look (design D7)", () => {
 test("app.mjs says back online only after a real loss (design D7)", () => {
   const app = appSource();
   const renderBody = app.slice(app.indexOf("function render(focus = false) {"), app.indexOf("function v2OnPage("));
-  assert.match(renderBody, /if \(\["offline", "reconnecting"\]\.includes\(drawnConnection\) && state\.connection === "online"\)\s*notify\("info", t\("toast\.back_online", \{\}, lang\)\);\s*drawnConnection = state\.connection;/);
+  // The condition is announcesBackOnline's (views.mjs), unit-tested in
+  // paused-views.test.mjs.
+  assert.match(renderBody, /if \(views\.announcesBackOnline\(drawnConnection, state\)\)\s*notify\("info", t\("toast\.back_online", \{\}, lang\)\);\s*drawnConnection = state\.connection;/);
   assert.match(app, /let drawnConnection = "unknown";/);
 });
 

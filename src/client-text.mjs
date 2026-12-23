@@ -24,6 +24,9 @@ export const TEXT = Object.freeze({
   // The footer: PCDC's own Chinese name
   "footer.org": { en: "ViTally · Philadelphia Chinatown Development Corporation (PCDC)", zh: "ViTally · 费城华埠发展会（PCDC）" },
   "footer.note": { en: "Course prototype · Tax year {taxYear} · No real taxpayer data", zh: "课程原型 · {taxYear} 报税年度 · 不含真实纳税人资料" },
+  // The client's paused screen (paused-views.mjs, change add-pause-service).
+  "paused.title": { en: "ViTally is temporarily unavailable.", zh: "ViTally 暂时无法使用。" },
+  "paused.body": { en: "Anything you've already saved is safe. We'll restore service as soon as we can.", zh: "您已保存的资料不会丢失。我们会尽快恢复服务。" },
   // The unreachable and no-access screens (views.mjs)
   "unreachable.overline": { en: "NO CONNECTION", zh: "无法连接" },
   "unreachable.title": { en: "ViTally cannot reach the server", zh: "ViTally 无法连接到服务器" },
@@ -476,6 +479,7 @@ export const SENTENCES = Object.freeze({
   "A different volunteer has to review this application.": "这份申请必须由另一位志愿者审核。",
   "This volunteer is not qualified for this step.": "这位志愿者不具备进行这一步的资格。",
   "Please check the information and try again.": "请检查信息后再试一次。",
+  "ViTally is temporarily unavailable.": "ViTally 暂时无法使用。",
   "Network error. Please try again later.": "网络连接失败，请稍后再试。",
   "Something went wrong. Please try again.": "出了点问题。请再试一次。",
   // case-actions.mjs: the client's Withdraw refuses without its box ticked (draft translation, for the group's wording review)

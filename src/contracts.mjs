@@ -113,6 +113,7 @@ export const ERROR_CODES = Object.freeze([
   "INELIGIBLE",
   "VALIDATION",
   "NOT_CLEARED",
+  "PAUSED",
   "OFFLINE",
   "SERVER_ERROR",
 ]);
@@ -126,6 +127,7 @@ export const SQLSTATE_ERROR_CODES = Object.freeze({
   VT006: "INELIGIBLE",
   VT007: "VALIDATION",
   VT009: "NOT_CLEARED",
+  VT010: "PAUSED",
 });
 
 // True for a staff account only: the principal that gets the staff screens.

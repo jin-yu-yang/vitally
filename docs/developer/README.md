@@ -49,7 +49,7 @@ flowchart LR
   end
   Auth --> GoTrue
   Store -- "SELECT (row-level security)" --> PostgREST
-  Store -- "45 of the 47 RPC functions (all writes, some reads)" --> PostgREST
+  Store -- "48 of the 50 RPC functions (all writes, some reads)" --> PostgREST
   PostgREST --> PG
   PG -- "INSERT/UPDATE events" --> Realtime
   Realtime -- "row ids only" --> Store
@@ -59,7 +59,7 @@ flowchart LR
 
 There is no application server. The browser talks to Supabase directly with the public
 (publishable) key. Every read goes through row-level security, and **every write goes through one
-of forty-seven database functions** that check who may do what, in a fixed order, inside one
+of fifty database functions** that check who may do what, in a fixed order, inside one
 transaction. The database is the back end.
 
 ## Repository map
@@ -74,7 +74,7 @@ src/
   app.mjs                  Bootstrap and DOM event wiring. No state, no HTML, no queries.
   controller.mjs           All browser state and every user-level operation.
   window-state.mjs         Per-window, per-user navigation memory (sessionStorage).
-  supabase-store.mjs       The only data adapter: reads, forty-five of the forty-seven RPCs, Realtime,
+  supabase-store.mjs       The only data adapter: reads, forty-eight of the fifty RPCs, Realtime,
                            row mapping. (The accounts Edge Function calls the other two.)
   auth.mjs                 Email one-time-code sign-in, resend cooldown, neutral messages.
   contact-log.mjs          The contact log's summary line, labels and New York time helpers.
@@ -111,7 +111,7 @@ src/
   vendor/pdfjs.mjs, vendor/pdfjs-worker.mjs
                            Committed copy of pdfjs-dist's legacy build (the shaded-section editor).
 supabase/
-  migrations/001-071       The whole schema, RLS, business logic and intake catalogue, in order.
+  migrations/001-072       The whole schema, RLS, business logic and intake catalogue, in order.
   test-stack.config.example.toml   Reference config for the local test stack.
 tools/
   admin/                   Privileged tooling: target guards, migrate, roster, workspace setup.
@@ -141,7 +141,7 @@ These are load-bearing. Changing any of them is an architecture decision, not a 
    in PostgreSQL. The browser predicts what is allowed so it can hide buttons, but a prediction is
    never permission. See [Database: the action API](database.md#the-action-api).
 2. **Browser roles can read, never write, tables.** `authenticated` has `SELECT` only; all
-   changes go through the forty-seven `SECURITY DEFINER` functions. See
+   changes go through the fifty `SECURITY DEFINER` functions. See
    [Database: visibility](database.md#who-can-see-what).
 3. **Every write is idempotent and revision-fenced.** A write carries a client-generated action
    id and the revision the person saw. Replaying the same envelope returns the same receipt;
@@ -150,8 +150,8 @@ These are load-bearing. Changing any of them is an architecture decision, not a 
 4. **Clients never see staff information.** Internal history, findings, follow-up notes and
    the contact log is unreadable to applicants by row-level security, and the client adapter
    never even asks for them.
-5. **Errors are codes, not messages.** Database errors carry `SQLSTATE` codes `VT001`-`VT007`
-   and `VT009`, mapped once to domain codes in [`src/errors.mjs`](../../src/errors.mjs). (`VT008`
+5. **Errors are codes, not messages.** Database errors carry `SQLSTATE` codes `VT001`-`VT007`,
+   `VT009` and `VT010`, mapped once to domain codes in [`src/errors.mjs`](../../src/errors.mjs). (`VT008`
    never reaches the browser: only a migration that refuses to run raises it.) Nothing parses
    error text.
 6. **Fictional data only.** Until the production security work is done (see the

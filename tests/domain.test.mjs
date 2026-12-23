@@ -171,6 +171,7 @@ test("shared case contracts expose readable references and frozen vocabularies",
     "INELIGIBLE",
     "VALIDATION",
     "NOT_CLEARED",
+    "PAUSED",
     "OFFLINE",
     "SERVER_ERROR",
   ]);
@@ -183,6 +184,7 @@ test("shared case contracts expose readable references and frozen vocabularies",
     VT006: "INELIGIBLE",
     VT007: "VALIDATION",
     VT009: "NOT_CLEARED",
+    VT010: "PAUSED",
   });
   assert.equal(Object.isFrozen(STAGES), true);
   assert.equal(Object.isFrozen(CASE_ACTIONS), true);

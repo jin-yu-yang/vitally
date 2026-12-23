@@ -86,7 +86,7 @@ test("safe copy never repeats database wording", () => {
       {},
     ].map((original) => createAppError(original).code),
   );
-  assert.equal(codes.size, 10);
+  assert.equal(codes.size, 11);
   for (const original of [{ code: "VT002" }, { code: "42501" }, {}]) {
     const mapped = createAppError(original);
     assert.ok(!mapped.message.includes(mapped.code));
@@ -98,6 +98,12 @@ test("VT009 becomes NOT_CLEARED with its safe message", () => {
   const mapped = safe(createAppError({ code: "VT009", message: "internal" }));
   assert.equal(mapped.code, "NOT_CLEARED");
   assert.equal(mapped.message, "Finish your setup for this season first.");
+});
+
+test("VT010 maps to PAUSED", () => {
+  const mapped = safe(createAppError({ code: "VT010", message: "PAUSED" }));
+  assert.equal(mapped.code, "PAUSED");
+  assert.equal(mapped.message, "ViTally is temporarily unavailable.");
 });
 
 test("a PAST_SEASON refusal shows the not-available text", () => {

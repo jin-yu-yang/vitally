@@ -10,7 +10,7 @@ const ACTION = "11111111-1111-4111-8111-111111111111";
 const VOLUNTEER = "22222222-2222-4222-8222-222222222222";
 const USER = "33333333-3333-4333-8333-333333333333";
 
-function fakes({ prepare, record, createUser, send, getUser } = {}) {
+function fakes({ prepare, record, createUser, send, getUser, state } = {}) {
   const calls = [];
   const userClient = (jwt) => {
     calls.push(`userClient:${jwt}`);
@@ -23,6 +23,10 @@ function fakes({ prepare, record, createUser, send, getUser } = {}) {
       },
       rpc: async (fn, args) => {
         calls.push({ rpc: fn, args });
+        if (fn === "vitally_service_state") {
+          if (typeof state === "function") return state();
+          return state ?? { data: { paused: false }, error: null };
+        }
         if (fn === "vitally_prepare_account") {
           const next = Array.isArray(prepare) ? prepare.shift() : prepare;
           return (
@@ -102,7 +106,7 @@ test("create runs prepare, createUser, record, then sends a volunteer invitation
   const response = await handleAccountRequest(post({ op: "create", actionId: ACTION, volunteerId: VOLUNTEER }), deps);
   assert.equal(response.status, 200);
   assert.deepEqual(await response.json(), { status: "invited", emailSent: true, accountRevision: 1 });
-  assert.deepEqual(names(calls), ["getUser", "vitally_prepare_account", "createUser", "vitally_record_account", "sendInvitation"]);
+  assert.deepEqual(names(calls), ["getUser", "vitally_prepare_account", "createUser", "vitally_record_account", "vitally_service_state", "sendInvitation"]);
   const rpc = (fn) => calls.find((c) => c.rpc === fn).args;
   assert.deepEqual(rpc("vitally_prepare_account"), { p_action_id: ACTION, p_op: "create", p_target: { volunteerId: VOLUNTEER } });
   assert.deepEqual(calls.find((c) => c.createUser).createUser, { email: "ada@example.org", email_confirm: true });
@@ -156,7 +160,7 @@ test("a reusable user id skips createUser", async () => {
   });
   const response = await handleAccountRequest(post({ op: "create", actionId: ACTION, volunteerId: VOLUNTEER }), deps);
   assert.equal(response.status, 200);
-  assert.deepEqual(names(calls), ["getUser", "vitally_prepare_account", "vitally_record_account", "sendInvitation"]);
+  assert.deepEqual(names(calls), ["getUser", "vitally_prepare_account", "vitally_record_account", "vitally_service_state", "sendInvitation"]);
   assert.equal(calls.find((c) => c.rpc === "vitally_record_account").args.p_user_id, USER);
 });
 
@@ -183,7 +187,7 @@ test("resend runs prepare, restarts the seven days, then sends", async () => {
   });
   const response = await handleAccountRequest(post({ op: "resend", volunteerId: VOLUNTEER }), deps);
   assert.deepEqual(await response.json(), { status: "invited", emailSent: true, accountRevision: 5 });
-  assert.deepEqual(names(calls), ["getUser", "vitally_prepare_account", "vitally_record_account", "sendInvitation"]);
+  assert.deepEqual(names(calls), ["getUser", "vitally_prepare_account", "vitally_record_account", "vitally_service_state", "sendInvitation"]);
   assert.deepEqual(calls.find((c) => c.rpc === "vitally_prepare_account").args, {
     p_action_id: null,
     p_op: "resend",
@@ -315,7 +319,7 @@ test("email_exists from createUser re-checks and continues with the reusable use
   });
   const response = await handleAccountRequest(post({ op: "create", actionId: ACTION, volunteerId: VOLUNTEER }), deps);
   assert.equal(response.status, 200);
-  assert.deepEqual(names(calls), ["getUser", "vitally_prepare_account", "createUser", "vitally_prepare_account", "vitally_record_account", "sendInvitation"]);
+  assert.deepEqual(names(calls), ["getUser", "vitally_prepare_account", "createUser", "vitally_prepare_account", "vitally_record_account", "vitally_service_state", "sendInvitation"]);
   assert.equal(calls.find((c) => c.rpc === "vitally_record_account").args.p_user_id, USER);
 });
 
@@ -351,4 +355,36 @@ test("a createUser 422 that is not email_exists is 500 without a re-check", asyn
   assert.equal(response.status, 500);
   assert.deepEqual(await response.json(), { code: "SERVER_ERROR" });
   assert.deepEqual(names(calls), ["getUser", "vitally_prepare_account", "createUser"]);
+});
+
+// OpenSpec change add-pause-service, design D10: the state is read right before the send.
+const createWithState = async (state) => {
+  const { deps, calls } = fakes({ state });
+  const response = await handleAccountRequest(post({ op: "create", actionId: ACTION, volunteerId: VOLUNTEER }), deps);
+  return { response, calls, body: await response.json() };
+};
+
+test("email when open", async () => {
+  const { body, calls } = await createWithState({ data: { paused: false }, error: null });
+  assert.equal(body.emailSent, true);
+  assert.equal(names(calls).filter((name) => name === "sendInvitation").length, 1);
+  assert.deepEqual(names(calls).slice(-2), ["vitally_service_state", "sendInvitation"]);
+});
+
+const noEmail = async (state) => {
+  const { response, body, calls } = await createWithState(state);
+  assert.equal(response.status, 200);
+  assert.deepEqual(body, { status: "invited", emailSent: false, accountRevision: 1 });
+  assert.ok(names(calls).includes("vitally_service_state"));
+  assert.ok(!names(calls).includes("sendInvitation"));
+};
+
+test("no email when paused", () => noEmail({ data: { paused: true }, error: null }));
+
+test("no email when the state can't be read", async () => {
+  await noEmail({ data: null, error: { code: "XX000", message: "boom" } });
+  await noEmail({ data: null, error: null });
+  await noEmail(() => {
+    throw new Error("fetch failed");
+  });
 });

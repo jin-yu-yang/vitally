@@ -11,6 +11,8 @@ import {
   seasonLabel,
   LINK_MESSAGE,
   scheduleSettingsFromForm,
+  serviceCard,
+  pauseServiceDialogBody,
 } from "../src/season-settings-views.mjs";
 import { staffScreen, dialog } from "../src/views.mjs";
 import { cleared } from "./support/clearance.mjs";
@@ -144,9 +146,9 @@ test("a notice is said in its own card", () => {
 
 test("busy disables the page's buttons", () => {
   const html = renderSeasonSettings(view(), { canEdit: true, ui: { busy: true } });
-  // Save, Change…, Export this season…, Start next season…, Add, and Remove
-  // on each of the two rows; idle, only Add (nothing picked).
-  assert.equal((html.match(/<button[^>]* disabled/g) ?? []).length, 7);
+  // Save, Change…, Export this season…, Start next season…, Add, Remove on
+  // each of the two rows, and Pause service; idle, only Add (nothing picked).
+  assert.equal((html.match(/<button[^>]* disabled/g) ?? []).length, 8);
   assert.equal((renderSeasonSettings(view(), { canEdit: true, ui: {} }).match(/<button[^>]* disabled/g) ?? []).length, 1);
 });
 
@@ -475,4 +477,32 @@ test("the export dialog", () => {
   assert.doesNotMatch(html, /disabled/);
   const busy = exportSeasonDialogBody({ season: 2026, busy: true });
   assert.match(busy, /<button[^>]*data-action="export-season"[^>]*disabled[^>]*>Preparing…<\/button>/);
+});
+
+test("the Service card is a site coordinator's only, and ends the page", () => {
+  assert.equal(serviceCard({ canEdit: false }), "");
+  const card = serviceCard({ canEdit: true });
+  assert.match(card, /<h2 id="service-title">Service<\/h2>/);
+  assert.match(card, /data-action="pause-service"[^>]*>Pause service<\/button>/);
+  const page = renderSeasonSettings(view(), { canEdit: true, ui: {} });
+  assert.ok(page.indexOf('id="service-title"') > page.indexOf('id="sc-title"'));
+  assert.doesNotMatch(renderSeasonSettings(view({ canEdit: false }), { canEdit: false, ui: {} }), /pause-service|service-title/);
+});
+
+test("the pause dialog: sentence, note, confirm and keep, and no input", () => {
+  const html = pauseServiceDialogBody();
+  const parts = [
+    "Everyone signed in to this workspace will see a paused screen at once, and clients will see that ViTally is temporarily unavailable.",
+    "Anything not yet saved is lost. Only a site coordinator can turn ViTally back on.",
+    ">Pause service</button>",
+    ">Keep it running</button>",
+  ].map((part) => html.indexOf(part));
+  assert.ok(parts.every((at, i) => at >= 0 && (i === 0 || at > parts[i - 1])), String(parts));
+  assert.match(html, /data-action="confirm-pause-service"/);
+  assert.match(html, /data-action="close-dialog"/);
+  assert.doesNotMatch(html, /<input|<textarea|<select/);
+  assert.match(pauseServiceDialogBody({ busy: true }), /data-action="confirm-pause-service" disabled aria-busy="true"/);
+  const framed = dialog({ dialog: "pause-service" });
+  assert.match(framed, /<h2 id="modal-title">Pause service\?<\/h2>/);
+  assert.ok(framed.includes(html));
 });

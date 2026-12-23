@@ -1229,9 +1229,10 @@ test("workflow records stay owner-visible, staff-only, and write-protected", asy
             );
           }
         }
+        // The permissive policies only: 072 adds a restrictive paused_gate to each.
         const policies = (
           await f.sql(
-            "select c.relname as name,p.polcmd,p.polroles::regrole[]::text[] as roles,pg_get_expr(p.polqual,p.polrelid) as expression from pg_policy p join pg_class c on c.oid=p.polrelid where c.relname=any($1) order by c.relname",
+            "select c.relname as name,p.polcmd,p.polroles::regrole[]::text[] as roles,pg_get_expr(p.polqual,p.polrelid) as expression from pg_policy p join pg_class c on c.oid=p.polrelid where c.relname=any($1) and p.polpermissive order by c.relname",
             [WORKFLOW_TABLES],
           )
         ).rows;

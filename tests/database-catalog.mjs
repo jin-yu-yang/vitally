@@ -22,6 +22,43 @@ import { openDatabase } from "../tools/admin/database.mjs";
 // 049 adds the two posted_updates policies (an admin's and the audience's).
 // 051 adds the two staff-only case label policies. 058 adds the two schedule
 // viewer policies (shifts and schedule_settings). update_reads has none.
+// 072 (add-pause-service, design D2): one restrictive paused_gate SELECT
+// policy on every table authenticated reads, except workspaces and memberships.
+const PAUSED_GATE_TABLES = Object.freeze([
+  "accounts",
+  "admin_followups",
+  "assistance_items",
+  "case_contacts",
+  "case_document_cards",
+  "case_events",
+  "case_label_links",
+  "case_labels",
+  "case_materials",
+  "cases",
+  "certificates",
+  "check_ins",
+  "client_events",
+  "contact_attempts",
+  "contact_log",
+  "contact_log_versions",
+  "document_requests",
+  "documents",
+  "filing_attempts",
+  "filing_notes",
+  "filing_returns",
+  "people",
+  "posted_updates",
+  "preparation_participants",
+  "preparer_questionnaires",
+  "preparer_shaded_fields",
+  "return_to_signing_exit_forms",
+  "reviewer_questionnaires",
+  "reviews",
+  "roster_entries",
+  "schedule_settings",
+  "shifts",
+  "volunteer_profiles",
+]);
 const POLICIES = Object.freeze([
   ["accounts", "admin_accounts"],
   ["admin_followups", "staff_admin_followups"],
@@ -59,8 +96,9 @@ const POLICIES = Object.freeze([
   ["shifts", "viewer_shifts"],
   ["volunteer_profiles", "admin_volunteer_profiles"],
   ["workspaces", "member_workspace"],
+  ...PAUSED_GATE_TABLES.map((table) => [table, "paused_gate"]),
 ]);
-// The forty-seven public RPCs after 062, by name and identity arguments.
+// The fifty public RPCs after 072, by name and identity arguments.
 const RPCS = Object.freeze([
   "vitally_apply_action(p_action_id uuid, p_case_id uuid, p_expected_revision bigint, p_type text, p_payload jsonb)",
   "vitally_assistance_action(p_action_id uuid, p_item_id uuid, p_expected_revision bigint, p_type text, p_note text)",
@@ -109,6 +147,10 @@ const RPCS = Object.freeze([
   "vitally_save_my_profile(p_action_id uuid, p_expected_revision bigint, p_profile jsonb)",
   "vitally_remove_from_roster(p_action_id uuid, p_volunteer_id uuid, p_expected_revision bigint)",
   "vitally_export_season()",
+  // Pause service (072): the state, the pause and the resume.
+  "vitally_service_state()",
+  "vitally_pause_service()",
+  "vitally_resume_service()",
 ]);
 // The public RPCs that only read: no action id, no digest.
 // The RPCs that take no action id and store no digest: the reads, and (047,
@@ -130,10 +172,15 @@ const READ_ONLY_RPCS = Object.freeze([
   "vitally_my_profile",
   "vitally_my_shifts",
   "vitally_my_updates",
+  // Pause service (072, design D5): no action id and no receipt; a repeat
+  // pause or resume changes nothing and answers the state.
+  "vitally_pause_service",
   "vitally_posted_updates",
   "vitally_prepare_account",
+  "vitally_resume_service",
   "vitally_schedule_day",
   "vitally_season_settings",
+  "vitally_service_state",
 ]);
 // The signatures 043 and 052 drop by name.
 const OLD_SIGNATURES = Object.freeze([
@@ -229,7 +276,7 @@ test("the catalog after the sample-case tools and presenter access are removed",
       );
     });
 
-    await t.test("the public API is exactly forty-seven RPCs", async () => {
+    await t.test("the public API is exactly fifty RPCs", async () => {
       const { rows } = await sql(
         `select p.proname || '(' || pg_get_function_identity_arguments(p.oid) || ')' as signature
            from pg_proc p where p.pronamespace='public'::regnamespace`,
@@ -461,7 +508,7 @@ test("the catalog after the sample-case tools and presenter access are removed",
       );
     });
 
-    await t.test("vitally_policy holds exactly the admin check, the clearance check, the update audience check, the schedule viewer check, the own-person check and the unpublished window, with exactly their grants", async () => {
+    await t.test("vitally_policy holds exactly the admin check, the clearance check, the update audience check, the schedule viewer check, the own-person check, the unpublished window and the pause check, with exactly their grants", async () => {
       const { rows } = await sql(
         `select p.oid, p.oid::regprocedure::text as signature, p.prosecdef, p.provolatile, p.proconfig,
                 p.proargnames, p.pronargs
@@ -477,9 +524,10 @@ test("the catalog after the sample-case tools and presenter access are removed",
           "is_schedule_viewer(uuid)",
           "is_workspace_admin(uuid)",
           "unpublished_read_window()",
+          "workspace_open(uuid)",
         ],
       );
-      const [cleared, audience, ownPerson, viewer, admin, readWindow] = rows;
+      const [cleared, audience, ownPerson, viewer, admin, readWindow, workspaceOpen] = rows;
       assert.equal(cleared.proargnames, null);
       assert.equal(cleared.pronargs, 0);
       assert.deepEqual(ownPerson.proargnames, ["p_workspace_id", "p_person_id"]); // 060
@@ -490,6 +538,8 @@ test("the catalog after the sample-case tools and presenter access are removed",
       assert.equal(admin.pronargs, 1);
       assert.deepEqual(audience.proargnames, ["p_workspace_id", "p_audience", "p_roles"]);
       assert.equal(audience.pronargs, 3);
+      assert.deepEqual(workspaceOpen.proargnames, ["p_workspace"]); // 072
+      assert.equal(workspaceOpen.pronargs, 1);
       // The unpublished window (049, design D7) is a constant: immutable, and
       // not security definer, because it reads nothing.
       assert.equal(readWindow.pronargs, 0);
