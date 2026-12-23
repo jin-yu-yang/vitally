@@ -1,6 +1,6 @@
 import { createAuth } from "./auth.mjs";
 import { siteUrl } from "./site-root.mjs";
-import { createFontLoader, downloadMeter } from "./form-fonts.mjs";
+import { createFontLoader, createPreloader, downloadMeter, preloadForm } from "./form-fonts.mjs";
 import { createStore } from "./supabase-store.mjs";
 import { createController } from "./controller.mjs";
 import { CASE_ACTIONS, ASSISTANCE_ACTIONS, SHADED_EDITOR, SHADED_UPLOAD, isStaffWindow } from "./contracts.mjs";
@@ -41,6 +41,7 @@ import {
   blanksText,
   buildExitFormPdf,
   exitFormFonts,
+  exitFormNeedsFont,
   exitFormMarks,
   exitFormTaxYear,
   withBlanks,
@@ -254,6 +255,12 @@ if (!config) {
       Array.from(new Uint8Array(await crypto.subtle.digest("SHA-256", bytes)), (byte) => byte.toString(16).padStart(2, "0")).join(""),
     resolve: siteUrl,
   });
+  // The fonts a staff window is likely to need, loaded while the browser is
+  // idle (design D10).
+  const preload = createPreloader({
+    idle: window.requestIdleCallback ? (job) => window.requestIdleCallback(job) : (job) => setTimeout(job, 1000),
+    saveData: () => navigator.connection?.saveData === true,
+  });
 
   function screenFor(state) {
     // A paused workspace (change add-pause-service): one screen for staff, one
@@ -419,6 +426,40 @@ if (!config) {
     if (views.announcesBackOnline(drawnConnection, state))
       notify("info", t("toast.back_online", {}, lang));
     drawnConnection = state.connection;
+    preloadFonts(state);
+  }
+
+  // After every render, so cheap: each case's Intake answers tab and each Exit
+  // Form button is considered once. A job runs later, so it looks again at who
+  // is signed in and which case is open. The keys hold ids only.
+  function preloadFonts(state) {
+    if (!isStaffWindow(state.principal) || !state.savedCase) return;
+    const caseId = state.savedCase.id;
+    const stillHere = () => {
+      const now = controller.getState();
+      return isStaffWindow(now.principal) && now.savedCase?.id === caseId ? now : null;
+    };
+    const panel = root.querySelector("#case-panel-intake");
+    if (panel && !panel.hidden)
+      preload(`${caseId}|intake`, async () => {
+        const now = stillHere();
+        const form = now && preloadForm(now.draftAnswers ?? now.savedCase.answers);
+        if (!form) return;
+        // An `ifMissing` font waits for a draft that lacks a character.
+        await Promise.all(draftFontsFor(form).files.filter((file) => !file.ifMissing).map((file) => fontLoader.load(file)));
+      });
+    for (const button of root.querySelectorAll('[data-action="view-exit-form"]')) {
+      if (!button.getClientRects().length) continue;
+      const reviewId = button.dataset.review;
+      preload(`${caseId}|${reviewId}`, async () => {
+        const now = stillHere();
+        const review = now?.savedCase.reviews?.find((r) => r?.id === reviewId);
+        const marks = review && exitFormMarksFor(now.savedCase, review, now);
+        if (!marks || !exitFormNeedsFont(marks)) return;
+        const PDFLib = await loadPdfLib();
+        await exitFormFonts(marks, { fetchFont: fontLoader.load, fontkit: PDFLib.fontkit });
+      });
+    }
   }
 
   // ---- the redraw hold: a press (#186) and an IME composition, on every

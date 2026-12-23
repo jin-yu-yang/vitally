@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
 import { stat } from "node:fs/promises";
 import { gzipSync } from "node:zlib";
-import { FONT_CACHE, FORM_FONTS, createFontLoader, downloadMeter } from "../src/form-fonts.mjs";
+import { FONT_CACHE, FORM_FONTS, createFontLoader, createPreloader, downloadMeter, preloadForm } from "../src/form-fonts.mjs";
 import { fontBytes } from "./support/form-fonts.mjs";
 
 const sha256 = (bytes) => createHash("sha256").update(bytes).digest("hex");
@@ -284,4 +284,60 @@ test("the meter speaks from 1 MB, with the sizes added up", () => {
   assert.equal(said.length, 4);
   exact({ url: "b", bytes: 1 });
   assert.equal(said.at(-1), 1, "1,000,000 bytes is enough");
+});
+
+// ---- loading ahead (design D10) -----------------------------------------
+
+test("the preferred language, or else any Chinese answer, picks the font loaded ahead", () => {
+  assert.equal(preloadForm({ language: "cantonese" }), "zh-t");
+  assert.equal(preloadForm({ language: "cantonese", tp_first_name: "美" }), "zh-t");
+  assert.equal(preloadForm({ language: "mandarin" }), "zh-s");
+  assert.equal(preloadForm({ language: "english", tp_first_name: "美" }), "zh-s");
+  assert.equal(preloadForm({ language: "english", household_members: [{ id: "m1", first_name: "明" }] }), "zh-s");
+  assert.equal(preloadForm({ language: "english", tp_first_name: "Nguyễn" }), null);
+  assert.equal(preloadForm({ tp_first_name: "Robin", has_household_members: null, count: 2 }), null);
+  assert.equal(preloadForm({}), null);
+  assert.equal(preloadForm(null), null);
+  assert.equal(preloadForm(undefined), null);
+});
+
+function preloader({ saving = false } = {}) {
+  const idle = [];
+  const saveData = { on: saving };
+  const preload = createPreloader({ idle: (fn) => idle.push(fn), saveData: () => saveData.on });
+  const flush = () => Promise.all(idle.splice(0).map((fn) => fn()));
+  return { preload, idle, flush, saveData };
+}
+
+test("each key's job runs once, when idle", async () => {
+  const { preload, flush } = preloader();
+  const ran = [];
+  preload("case-1|intake", () => ran.push("first"));
+  preload("case-1|intake", () => ran.push("again"));
+  assert.deepEqual(ran, [], "not before the browser is idle");
+  preload("case-1|review-1", () => ran.push("review"));
+  await flush();
+  assert.deepEqual(ran, ["first", "review"]);
+  preload("case-1|intake", () => ran.push("later"));
+  await flush();
+  assert.deepEqual(ran, ["first", "review"]);
+});
+
+test("nothing is loaded ahead when the browser asks to save data", async () => {
+  const { preload, flush, saveData } = preloader();
+  const ran = [];
+  // Read when the job would run, not when the preloader was made.
+  saveData.on = true;
+  preload("case-1|intake", () => ran.push("saved"));
+  await flush();
+  assert.deepEqual(ran, []);
+});
+
+test("a job that fails raises nothing", async () => {
+  const { preload, flush } = preloader();
+  preload("rejects", () => Promise.reject(new Error("offline")));
+  preload("throws", () => {
+    throw new Error("broken");
+  });
+  await flush();
 });

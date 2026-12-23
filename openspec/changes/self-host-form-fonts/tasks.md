@@ -35,7 +35,7 @@
 
 ## 8. Loading ahead
 
-- [ ] 8.1 `preloadForm` and the idle preload for the Intake answers tab and the Exit Form button
+- [x] 8.1 `preloadForm` and the idle preload for the Intake answers tab and the Exit Form button
 
 ## 9. Browser story and documents
 

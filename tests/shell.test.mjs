@@ -13,7 +13,8 @@ import { isStaffWindow } from "../src/contracts.mjs";
 import { cleared } from "./support/clearance.mjs";
 import { siteUrl } from "../src/site-root.mjs";
 import { EXIT_FORM_FILE, EXIT_FORM_LABEL_FONT, blanksText, withBlanks } from "../src/exit-form.mjs";
-import { FORM_FONTS, downloadMeter } from "../src/form-fonts.mjs";
+import { FORM_FONTS, createPreloader, downloadMeter, preloadForm } from "../src/form-fonts.mjs";
+import { draftFontsFor } from "../src/draft-pdf.mjs";
 
 // Phase 0 of the redesign adds the frame without moving any screen into it,
 // so the one thing that must hold today is that a page without a sidebar is
@@ -2318,4 +2319,86 @@ test("the Remarks preview is painted while typing and after anything else that c
   assert.ok(restore.indexOf("syncRemarksPreview(") > restore.indexOf("restoreDraft("), "after the drafts are back");
   const clear = between('case "clear-exit-group": {', 'case "clear-pool-filters":');
   assert.ok(clear.indexOf("syncRemarksPreview(") > clear.indexOf('field.value = ""'), "after the fields are emptied");
+});
+
+// Loading ahead (openspec change self-host-form-fonts, design D10): what
+// app.mjs asks for after a render. Nothing runs until the browser is idle.
+function preloadHarness({ principal = { access: "staff" }, answers = { language: "cantonese" } } = {}) {
+  const app = readFileSync(fileURLToPath(new URL("../src/app.mjs", import.meta.url)), "utf8");
+  const idle = [];
+  const made = { loaded: [], pdfLib: 0, exitForms: [] };
+  const state = { principal, savedCase: { id: "case-1", reviews: [{ id: "review-1" }], answers } };
+  const page = { panel: { hidden: false }, buttons: [] };
+  const preloadFonts = runInNewContext(
+    app.slice(app.indexOf("function preloadFonts("), app.indexOf("// ---- the redraw hold")) + "preloadFonts",
+    {
+      controller: { getState: () => state },
+      root: { querySelector: () => page.panel, querySelectorAll: () => page.buttons },
+      preload: createPreloader({ idle: (fn) => idle.push(fn), saveData: () => false }),
+      fontLoader: { load: async (file) => (made.loaded.push(file), new Uint8Array()) },
+      loadPdfLib: async () => ((made.pdfLib += 1), { fontkit: {} }),
+      exitFormMarksFor: (record, review) => (review ? { needsFont: review.id !== "latin" } : null),
+      exitFormNeedsFont: (marks) => marks.needsFont,
+      exitFormFonts: async (marks, { fetchFont }) => (made.exitForms.push(marks), await fetchFont(FORM_FONTS.latinBold)),
+      preloadForm, draftFontsFor, isStaffWindow,
+    },
+  );
+  const flush = () => Promise.all(idle.splice(0).map((fn) => fn()));
+  const button = (reviewId, shown = true) => ({ dataset: { review: reviewId }, getClientRects: () => ({ length: shown ? 1 : 0 }) });
+  return { render: () => preloadFonts(state), flush, idle, made, state, page, button };
+}
+
+test("app.mjs loads fonts ahead after a render, in staff windows only", () => {
+  const app = readFileSync(fileURLToPath(new URL("../src/app.mjs", import.meta.url)), "utf8");
+  const body = app.slice(app.indexOf("function render(focus"), app.indexOf("// ---- the redraw hold"));
+  assert.match(body, /preloadFonts\(state\);/);
+  assert.match(body, /function preloadFonts\(state\) \{\s*if \(!isStaffWindow\(state\.principal\) \|\| !state\.savedCase\) return;/);
+  for (const principal of [{ access: "applicant" }, null]) {
+    const client = preloadHarness({ principal });
+    client.page.buttons = [client.button("review-1")];
+    client.render();
+    assert.equal(client.idle.length, 0);
+  }
+});
+
+test("the Intake answers tab loads its draft's fonts once, without the if-missing ones", async () => {
+  const staff = preloadHarness();
+  staff.page.panel = { hidden: true };
+  staff.render();
+  assert.equal(staff.idle.length, 0, "another tab is open");
+  staff.page.panel = { hidden: false };
+  staff.render();
+  staff.render();
+  await staff.flush();
+  assert.deepEqual(staff.made.loaded, [FORM_FONTS.tc, FORM_FONTS.latin]);
+  staff.render();
+  assert.equal(staff.idle.length, 0, "considered once per page load");
+});
+
+test("an Exit Form button in view loads what its values need", async () => {
+  const staff = preloadHarness();
+  staff.page.panel = null;
+  staff.state.savedCase.reviews = [{ id: "review-1" }, { id: "latin" }];
+  staff.page.buttons = [staff.button("review-1", false)];
+  staff.render();
+  assert.equal(staff.idle.length, 0, "the button is not in view");
+  staff.page.buttons = [staff.button("review-1"), staff.button("latin")];
+  staff.render();
+  await staff.flush();
+  assert.equal(staff.made.pdfLib, 1, "pdf-lib is imported only when a font is needed");
+  assert.equal(staff.made.exitForms.length, 1);
+  assert.deepEqual(staff.made.loaded, [FORM_FONTS.latinBold]);
+});
+
+test("signing out or opening another case before the browser is idle loads nothing", async () => {
+  for (const leave of [(s) => (s.principal = null), (s) => (s.savedCase = { id: "case-2" }), (s) => (s.savedCase = null)]) {
+    const staff = preloadHarness();
+    staff.page.buttons = [staff.button("review-1")];
+    staff.render();
+    assert.equal(staff.idle.length, 2);
+    leave(staff.state);
+    await staff.flush();
+    assert.deepEqual(staff.made.loaded, []);
+    assert.equal(staff.made.pdfLib, 0);
+  }
 });

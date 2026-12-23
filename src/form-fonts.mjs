@@ -175,3 +175,41 @@ export function downloadMeter(say) {
     if (total >= 1_000_000) say(Math.round(total / 1_000_000));
   };
 }
+
+// ---- loading ahead (design D10) -----------------------------------------
+
+const hasChinese = (value) =>
+  typeof value === "string"
+    ? /\p{Script=Han}/u.test(value)
+    : Boolean(value) && typeof value === "object" && Object.values(value).some(hasChinese);
+
+/**
+ * The Chinese draft this client's answers make likely, or null: the preferred
+ * language, else any answer with a Chinese character (household members too).
+ * The script is a guess; a wrong one costs one background download.
+ */
+export function preloadForm(answers) {
+  if (answers?.language === "cantonese") return "zh-t";
+  if (answers?.language === "mandarin") return "zh-s";
+  return hasChinese(answers) ? "zh-s" : null;
+}
+
+/**
+ * `preload(key, job)` considers each key once per page load: `job` runs when
+ * the browser is `idle`, unless `saveData()` then says to save data. A
+ * failure is silent: the press that needs the font downloads it again.
+ */
+export function createPreloader({ idle, saveData, run = (job) => job() }) {
+  const considered = new Set();
+  return (key, job) => {
+    if (considered.has(key)) return;
+    considered.add(key);
+    idle(async () => {
+      try {
+        if (!saveData()) await run(job);
+      } catch {
+        // Nobody asked for this download, so nothing is said.
+      }
+    });
+  };
+}
