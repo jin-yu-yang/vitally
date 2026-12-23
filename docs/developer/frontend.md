@@ -605,8 +605,9 @@ nothing is fetched from anyone else, and they add about 11 MB to the repository.
   any host. [`src/form-fonts.mjs`](../../src/form-fonts.mjs) lists each one (`FORM_FONTS`) with its
   URL, its committed size, and the SHA-256 of the **decompressed** font. The two `OFL-*.txt` files
   are their licences and must be published with them.
-- **The loader.** `createFontLoader` in the same module is the only code that fetches a font. It
-  decompresses, checks the SHA-256 every time, and keeps the file in Cache Storage
+- **The loader.** `createFontLoader` in the same module is the only code that fetches one of these four
+  fonts. (The Exit Form's small label font is fetched like the blank form: no hash check, and not
+  kept.) It decompresses, checks the SHA-256 every time, and keeps the file in Cache Storage
   (`vitally-fonts`) under that hash, so a second draft downloads nothing, also after a reload or a
   new release. Two callers share one download. A download with no data for 30 seconds fails. If the
   browser can't keep the file, the draft is still made.
@@ -721,8 +722,9 @@ in the browser from an approval's reviewer questionnaire, and nothing is uploade
   assertions are in `tests/staff-views.test.mjs` and `tests/admin-views.test.mjs`, and the allowlist
   entry is in `tests/server.test.mjs`. In both browser orders, the browser story checks the
   Remarks preview, a font that fails (both buttons), a press while a font is loading ahead, and a
-  blocked tab. It reads the PDF in its tab, and fails the blank form and retries, with a Chrome staff
-  window only.
+  blocked tab. It reads a form opened in a tab from that tab in Chrome and
+  from the download in Firefox. Only with a Chrome staff window does it also read the reviewer's
+  own form, and fail the blank form and retry.
 
 ## Stages and their words
 

@@ -408,6 +408,8 @@ export async function createBrowserFixture() {
     context.on("response", (response) =>
       recordSiteResponse(response, { appOrigin, expected: expectedSiteFailures, sink: siteFailures }),
     );
+    // Recorded, not blocked: any route on a context makes Playwright answer
+    // Chrome's CORS preflights itself, so no suite would see the database's.
     context.on("request", (request) => recordStrayFont(request, { appOrigin, sink: siteFailures }));
   };
 

@@ -3,7 +3,7 @@
 // Storage, and a font held back or answered with wrong bytes.
 import { setTimeout as pause } from "node:timers/promises";
 import { FONT_CACHE } from "../../src/form-fonts.mjs";
-import { ARRIVAL_MS, waitFor } from "./story-pages.mjs";
+import { ARRIVAL_MS } from "./story-pages.mjs";
 
 const FONT_PATH = "/src/fonts/";
 /** A FORM_FONTS entry's file name, as the counts below use it. */
@@ -42,18 +42,19 @@ export const keptFonts = (page) =>
  * Waits until the browser keeps all of `files`. A font is kept only after its
  * download ended and passed its check, so none of them is under way then.
  */
-export const waitForKeptFonts = (page, files) =>
-  waitFor(
-    page,
-    `the browser to keep ${files.map(fontName).join(" and ")}`,
-    async ([name, wanted]) => {
-      if (!(await caches.has(name))) return false;
-      const kept = (await (await caches.open(name)).keys()).map((request) => new URL(request.url).pathname);
-      return wanted.every((file) => kept.some((path) => path.endsWith(`/${file}`)));
-    },
-    [FONT_CACHE, files.map(fontName)],
-    ARRIVAL_MS,
-  );
+export async function waitForKeptFonts(page, files, timeout = ARRIVAL_MS) {
+  // Asked from here, not with waitFor: Playwright's waitForFunction takes the
+  // promise of an async predicate as a yes.
+  const deadline = Date.now() + timeout;
+  for (;;) {
+    const kept = await keptFonts(page);
+    const missing = files.map(fontName).filter((name) => !kept.includes(name));
+    if (!missing.length) return;
+    if (Date.now() >= deadline)
+      throw new Error(`Timed out after ${timeout}ms waiting for the browser to keep ${missing.join(" and ")}.`);
+    await pause(100);
+  }
+}
 
 /** Throws the kept fonts away. Only when none is being downloaded: it would be kept again. */
 export const forgetFonts = (page) => page.evaluate((name) => caches.delete(name), FONT_CACHE);

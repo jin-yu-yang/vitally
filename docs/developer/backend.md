@@ -221,7 +221,7 @@ workspaces and accounts; they only ever accept the test target.
 
 ## Build tools
 
-Two scripts generate committed files. Neither needs a key or touches a database.
+Three scripts generate committed files. None needs a key or touches a database.
 
 | Command | Writes | When |
 | --- | --- | --- |
@@ -264,14 +264,16 @@ None of this exists yet; it is the list to work through.
   email delivery failures.
 - **HTTP headers on the static host.** A Content-Security-Policy allowing only the app's own
   scripts and the Supabase URL, plus HSTS. The local server sets `nosniff` but no CSP.
-  `connect-src` needs only the app's own site and the Supabase URL: nothing is fetched from
-  another site. A static host must publish two folders the forms are made from: `src/forms/` (the
-  blank IRS and PCDC forms) and `src/fonts/` (the fonts and their licences). The local server
-  serves each form and font by its exact name (`FORMS` and `FONTS` in `server.mjs`). The finished
-  draft opens as a `blob:` URL in a new tab.
-- **Browsers.** A form with Chinese in it needs Chrome or Edge 80, Firefox 113 or Safari 16.4, or
-  later, because the browser decompresses the fonts (`DecompressionStream`). In an older one the
-  font counts as failed: a draft shows its error, and the Exit Form is made with that value blank.
+  `connect-src` needs only the app's own site and the Supabase URL, written twice: as `https://` for
+  requests and as `wss://` for live updates, because an `https://` source does not allow a
+  WebSocket. Nothing is fetched from another site. A static host must publish two folders the forms
+  are made from: `src/forms/` (the blank IRS and PCDC forms) and `src/fonts/` (the fonts and their
+  licences). The local server serves each form and font by its exact name (`FORMS` and `FONTS` in
+  `server.mjs`). The finished draft opens as a `blob:` URL in a new tab.
+- **Browsers.** A form that needs one of the four Noto fonts (for Chinese, or a name like "Nguyễn")
+  needs Chrome or Edge 80, Firefox 113 or Safari 16.4, or later, because the browser decompresses
+  the fonts (`DecompressionStream`). In an older one the font counts as failed: a draft shows its
+  error, and the Exit Form is made with that value blank.
 - **Data retention.** Tax data has retention and deletion obligations; decide them before any real
   client uses the system.
 
