@@ -17,7 +17,7 @@
 
 ## 4. Remarks layout
 
-- [ ] 4.1 `src/exit-form-remarks.mjs`: `exitFormRemarks`, `localEntriesFrom` and `layoutRemarks`, with tests
+- [x] 4.1 `src/exit-form-remarks.mjs`: `exitFormRemarks`, `localEntriesFrom` and `layoutRemarks`, with tests
 
 ## 5. The Exit Form PDF
 

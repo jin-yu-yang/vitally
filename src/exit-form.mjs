@@ -5,6 +5,7 @@
 // exitFormMarks says what goes where; buildExitFormPdf draws it.
 import { oneLine, usDate } from "./draft-form.mjs";
 import { needsEmbeddedFont, patchSubsetPadding, printable } from "./draft-pdf.mjs";
+import { exitFormRemarks } from "./exit-form-remarks.mjs";
 import { LOCAL_TYPES } from "./questionnaires.mjs";
 
 // The Local taxes, in the questionnaire's order: a row each under Other Tax.
@@ -82,18 +83,6 @@ const money = (amount) => {
 
 const OWE_LABEL = "補繳 Owe";
 const REFUND_LABEL = "退稅 Refund";
-const HOW_NOTE = Object.freeze({ direct_deposit: "direct deposit", direct_debit: "direct debit" });
-
-// What a Local entry needs said beyond its row (rare: e-file, direct
-// deposit, direct debit), for the front of the remarks.
-function localNote(entry) {
-  const parts = [];
-  if (entry.method === "efile") parts.push("e-filed");
-  const how = entry.result === "refund" ? entry.refundBy : entry.result === "owe" ? entry.oweBy : null;
-  if (HOW_NOTE[how]) parts.push(`${HOW_NOTE[how]}${entry.debitOn ? ` on ${usDate(entry.debitOn)}` : ""}`);
-  return parts.length ? `${entry.type}: ${parts.join(", ")}` : "";
-}
-
 function groupMarks(layout, entry, out) {
   if (!entry) return;
   const box = (name) => {
@@ -147,7 +136,6 @@ export function exitFormMarks(
   row({ ...T.label.zh, width: 44 }, "其他稅", T.label.zh.size);
   row({ ...T.label.en, width: 60 }, "Other Tax:", T.label.en.size);
   const entries = new Map((exit.local ?? []).map((entry) => [entry.type, entry]));
-  const notes = [];
   LOCAL_TAXES.forEach((type, i) => {
     const y = T.firstBaseline + i * T.pitch;
     const square = (x) => {
@@ -169,10 +157,8 @@ export function exitFormMarks(
     if (entry.result === "owe") out.checks.push(oweBox);
     if (entry.result === "refund") out.checks.push(refundBox);
     if (entry.result !== "none" && entry.amount != null) put({ ...T.amount, y }, money(entry.amount).slice(1), 13);
-    const note = localNote(entry);
-    if (note) notes.push(note);
   });
-  put(L.remarks, [...notes, oneLine(questionnaire?.remarks ?? "")].filter(Boolean).join("; "), 12);
+  put(L.remarks, exitFormRemarks(exit.local, questionnaire?.remarks), 12);
 
   const ref = String(clientNumber ?? "").replace(/[^A-Za-z0-9-]/g, "");
   out.fileName = `exit-form${ref ? `-${ref}` : ""}.pdf`;
