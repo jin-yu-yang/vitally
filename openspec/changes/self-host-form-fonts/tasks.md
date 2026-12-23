@@ -12,8 +12,8 @@
 
 ## 3. Label font and widths
 
-- [ ] 3.1 `src/exit-form-labels.mjs` and `npm run build:fonts`, which writes `src/fonts/exit-form-labels.ttf` and `src/exit-form-widths.mjs`; `--check`
-- [ ] 3.2 Tests: every label character is in the font; widths equal the fonts' own; add `--check` to CI's `checks` job
+- [x] 3.1 `src/exit-form-labels.mjs` and `npm run build:fonts`, which writes `src/fonts/exit-form-labels.ttf` and `src/exit-form-widths.mjs`; `--check`
+- [x] 3.2 Tests: every label character is in the font; widths equal the fonts' own; add `--check` to CI's `checks` job
 
 ## 4. Remarks layout
 

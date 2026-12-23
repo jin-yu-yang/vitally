@@ -354,6 +354,9 @@ test("the form fonts are served by exact name, still compressed", async () => {
       assert.equal(response.headers["content-encoding"], undefined, path);
       assert.equal(response.headers["x-content-type-options"], "nosniff", path);
     }
+    const labels = await request(port, "/src/fonts/exit-form-labels.ttf");
+    assert.equal(labels.status, 200);
+    assert.equal(labels.headers["content-type"], "font/ttf");
     for (const path of [
       "/src/fonts/NotoSansSC-Bold.ttf.gz",
       "/src/fonts/OFL-NotoSans.txt",
