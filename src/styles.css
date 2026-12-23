@@ -6585,7 +6585,7 @@ html:lang(zh-Hant) {
 .remarks-preview {
   font-size: 12px;
   line-height: 1.65;
-  color: #8b9797;
+  color: var(--vt-muted);
   overflow-wrap: anywhere;
 }
 .remarks-preview p {
@@ -6593,9 +6593,6 @@ html:lang(zh-Hant) {
 }
 .remarks-preview [data-remarks-print] {
   margin: 8px 0 14px;
-}
-.remarks-preview [data-remarks-lines] {
-  color: var(--vt-muted);
 }
 .remarks-preview [data-remarks-lines] span {
   display: block;
