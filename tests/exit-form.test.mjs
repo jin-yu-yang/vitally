@@ -9,6 +9,7 @@ import {
   EXIT_FORM_LABEL_FONT,
   EXIT_FORM_LAYOUT,
   buildExitFormPdf,
+  blanksText,
   exitFormFonts,
   exitFormMarks,
   exitFormNeedsFont,
@@ -551,4 +552,12 @@ test("a case with no season falls back to the current season minus one", () => {
 test("with no season anywhere the tax year is left blank", () => {
   assert.equal(exitFormTaxYear({}, {}), null);
   assert.equal(exitFormTaxYear(undefined, undefined), null);
+});
+
+test("the blanks sentence names the fields to write in by hand", () => {
+  assert.equal(blanksText(["Remarks"]), "A font could not be downloaded, so this Exit Form has blanks. Write in by hand: Remarks.");
+  assert.equal(
+    blanksText(["Taxpayer name", "Remarks"]),
+    "A font could not be downloaded, so this Exit Form has blanks. Write in by hand: Taxpayer name; Remarks.",
+  );
 });

@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
 import { stat } from "node:fs/promises";
 import { gzipSync } from "node:zlib";
-import { FONT_CACHE, FORM_FONTS, createFontLoader } from "../src/form-fonts.mjs";
+import { FONT_CACHE, FORM_FONTS, createFontLoader, downloadMeter } from "../src/form-fonts.mjs";
 import { fontBytes } from "./support/form-fonts.mjs";
 
 const sha256 = (bytes) => createHash("sha256").update(bytes).digest("hex");
@@ -242,4 +242,46 @@ test("a cache that throws doesn't stop the font", async () => {
     assert.deepEqual(await load(entry()), FONT, name);
     assert.equal(site.requests.length, 2, `${name}: the next one downloads again`);
   }
+});
+
+test("an onDownload that throws stops nobody's font", async () => {
+  let answer;
+  const site = fakeFetch(() => new Promise((done) => (answer = done)));
+  const { load } = loader({ fetch: site.fetch });
+  const told = [];
+  const closedTab = (who) => () => {
+    told.push(who);
+    throw new Error("the tab is closed");
+  };
+  // Before the download starts, and after it has.
+  const first = load(entry(), { onDownload: closedTab("first") });
+  const second = load(entry(), { onDownload: () => told.push("second") });
+  await tick();
+  const third = load(entry(), { onDownload: closedTab("third") });
+  assert.deepEqual(told, ["first", "second", "third"]);
+  answer(new Response(ZIPPED));
+  assert.deepEqual(await Promise.all([first, second, third]), [FONT, FONT, FONT]);
+  assert.equal(site.requests.length, 1);
+});
+
+test("the meter speaks from 1 MB, with the sizes added up", () => {
+  const { sc, latin } = FORM_FONTS;
+  const said = [];
+  const small = downloadMeter((mb) => said.push(mb));
+  small(latin);
+  assert.deepEqual(said, [], "a small font says nothing");
+  const draft = downloadMeter((mb) => said.push(mb));
+  draft(sc);
+  draft(latin);
+  assert.deepEqual(said, [6, 7]);
+  const twice = downloadMeter((mb) => said.push(mb));
+  twice(sc);
+  twice(sc);
+  twice(latin);
+  assert.deepEqual(said.slice(2), [6, 7], "the same file counts once");
+  const exact = downloadMeter((mb) => said.push(mb));
+  exact({ url: "a", bytes: 999_999 });
+  assert.equal(said.length, 4);
+  exact({ url: "b", bytes: 1 });
+  assert.equal(said.at(-1), 1, "1,000,000 bytes is enough");
 });

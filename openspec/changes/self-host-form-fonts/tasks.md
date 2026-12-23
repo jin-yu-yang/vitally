@@ -26,8 +26,8 @@
 
 ## 6. Making the form in the app
 
-- [ ] 6.1 `viewExitForm` uses the label font, the chain and the blanks tab with "Open the form" and "Try again"; the blocked-tab link carries the sentence
-- [ ] 6.2 The waiting tabs announce font downloads; new client text in English and 简体; rebuild 繁體
+- [x] 6.1 `viewExitForm` uses the label font, the chain and the blanks tab with "Open the form" and "Try again"; the blocked-tab link carries the sentence
+- [x] 6.2 The waiting tabs announce font downloads; new client text in English and 简体; rebuild 繁體
 
 ## 7. The Remarks preview
 

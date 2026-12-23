@@ -1,6 +1,6 @@
 import { createAuth } from "./auth.mjs";
 import { siteUrl } from "./site-root.mjs";
-import { createFontLoader } from "./form-fonts.mjs";
+import { createFontLoader, downloadMeter } from "./form-fonts.mjs";
 import { createStore } from "./supabase-store.mjs";
 import { createController } from "./controller.mjs";
 import { CASE_ACTIONS, ASSISTANCE_ACTIONS, SHADED_EDITOR, SHADED_UPLOAD, isStaffWindow } from "./contracts.mjs";
@@ -34,7 +34,16 @@ import { cardsFor } from "./document-cards.mjs";
 import { FORM_FILES, draftFields, hasForm } from "./draft-form.mjs";
 import { FORM_14446_FILES, draft14446Fields } from "./draft-virtual-consent.mjs";
 import { exitFormSource } from "./exit-form-source.mjs";
-import { EXIT_FORM_FILE, EXIT_FORM_LABEL_FONT, buildExitFormPdf, exitFormFonts, exitFormMarks, exitFormTaxYear } from "./exit-form.mjs";
+import {
+  EXIT_FORM_FILE,
+  EXIT_FORM_LABEL_FONT,
+  blanksText,
+  buildExitFormPdf,
+  exitFormFonts,
+  exitFormMarks,
+  exitFormTaxYear,
+  withBlanks,
+} from "./exit-form.mjs";
 import {
   buildDraftPdf,
   buildEditingCopy,
@@ -121,6 +130,10 @@ const loadHant = createHantLoader((url) => import(url));
 // How long a saved 繁體 waits for its map before startup shows 简体; the
 // 繁體 draft waits as long before it fails.
 const HANT_START_TIMEOUT_MS = 5000;
+
+// The Exit Form's pdf-lib, loaded only when one is made. A name of its own
+// because import() doesn't run in the sandbox of tests/shell.test.mjs.
+const loadPdfLib = () => import("./vendor/pdf-lib.mjs");
 
 if (!config) {
   // Nothing to sign in to. Say what to set, and stop before any SDK loads.
@@ -1763,7 +1776,9 @@ if (!config) {
   // (the same files whatever the text says).
   // `kind` names the tab: the two drafts in the screen language, or the Exit
   // Form, a staff-only tab, in English (staff screens stay English).
-  function writeTab(tab, text, kind = "13614c") {
+  // `actions` are buttons under the text, { label, press } each. Returns
+  // whether the tab could be written to.
+  function writeTab(tab, text, kind = "13614c", actions = []) {
     try {
       const page = tab.document;
       page.title =
@@ -1773,9 +1788,38 @@ if (!config) {
       page.documentElement?.setAttribute("lang", screenLang());
       if (!page.body) page.documentElement?.append(page.createElement("body"));
       page.body.textContent = text;
+      if (actions.length) {
+        const row = page.createElement("p");
+        for (const { label, press } of actions) {
+          const button = page.createElement("button");
+          button.textContent = label;
+          button.addEventListener("click", press);
+          row.append(button, " ");
+        }
+        page.body.append(row);
+      }
+      return true;
     } catch {
       // A tab we can no longer reach is left as it is.
+      return false;
     }
+  }
+
+  // The tab of a PDF being made: `fetchFont` loads its fonts, and from 1 MB of
+  // downloads the tab reads `message(mb)` (openspec change
+  // self-host-form-fonts, design D9). After `done()` it is left alone: a font
+  // still on its way must not write over what the tab says by then.
+  function waitingTab(tab, kind, message) {
+    let waiting = true;
+    const onDownload = downloadMeter((mb) => {
+      if (waiting && tab && !tab.closed) writeTab(tab, message(mb), kind);
+    });
+    return {
+      fetchFont: (file) => fontLoader.load(file, { onDownload }),
+      done() {
+        waiting = false;
+      },
+    };
   }
 
   async function fetchBytes(url) {
@@ -1824,7 +1868,8 @@ if (!config) {
           if (ready.contains(link)) ready.replaceChildren();
         }, 0);
       });
-      ready.replaceChildren(link, document.createTextNode(" (Available for 60 seconds; press Download Exit Form again if it expires.)"));
+      const blanks = offer.blanks?.length ? [document.createTextNode(` ${blanksText(offer.blanks)}`)] : [];
+      ready.replaceChildren(link, ...blanks, document.createTextNode(" (Available for 60 seconds; press Download Exit Form again if it expires.)"));
     } else {
       link.addEventListener("click", () => draftOffers.drop());
       ready.replaceChildren(link);
@@ -2094,6 +2139,7 @@ if (!config) {
       }
       return;
     }
+    const waiting = waitingTab(tab, kind, (mb) => t("draft.preparing_fonts", { mb }, screenLang()));
     try {
       const state = controller.getState();
       const caseId = state.savedCase?.id ?? null;
@@ -2117,7 +2163,7 @@ if (!config) {
       const PDFLib = await import("./vendor/pdf-lib.mjs");
       const [formBytes, fontFiles] = await Promise.all([
         fetchBytes(files[form]),
-        fieldsNeedFont(fields) ? draftFontFiles(draftFontsFor(form), fields, { fetchFont: fontLoader.load, fontkit: PDFLib.fontkit }) : [],
+        fieldsNeedFont(fields) ? draftFontFiles(draftFontsFor(form), fields, { fetchFont: waiting.fetchFont, fontkit: PDFLib.fontkit }) : [],
       ]);
       const bytes = await buildDraftPdf({
         PDFLib, fontkit: PDFLib.fontkit, formBytes, fontFiles, fields,
@@ -2137,6 +2183,7 @@ if (!config) {
       // A draft that was built and offered: an earlier draft problem is over.
       controller.clearError("DRAFT");
     } catch (error) {
+      waiting.done();
       if (tab && !tab.closed) writeTab(tab, t("draft.failed", {}, screenLang()), kind);
       if (by !== signedInUserId()) return;
       // A draft that couldn't be built is an error: the banner, with Try again.
@@ -2158,56 +2205,73 @@ if (!config) {
   // is the rule in src/exit-form-source.mjs (#173): the review must be an
   // approval with a questionnaire, and after Return to signing only the
   // methods that still hold are ticked.
-  async function viewExitForm(reviewId, by) {
+  // A font that can't be downloaded leaves its value blank: the tab first says
+  // what to write in by hand, and offers the form or another try. `reuse` is
+  // the tab that try goes into, because the browser could block a new one.
+  async function viewExitForm(reviewId, by, reuse = null) {
     const state = controller.getState();
     if (!isStaffWindow(state.principal) || by !== signedInUserId()) return;
     const record = state.savedCase;
     const review = (record?.reviews ?? []).find((r) => r?.id === reviewId);
-    const source = exitFormSource(record, review);
-    if (!record || !source) return;
-    const tab = window.open("", "_blank");
+    if (!record || !exitFormSource(record, review)) {
+      // Try again after the case was closed here, or its approval no longer counts.
+      if (reuse) writeTab(reuse, "The Exit Form could not be made. Close this tab and try again.", "exit-form");
+      return;
+    }
+    const tab = reuse ?? window.open("", "_blank");
     if (tab) {
       writeTab(tab, "Preparing the Exit Form…", "exit-form");
     }
     draftOffers.drop();
     showDraftLink();
+    const waiting = waitingTab(tab, "exit-form", (mb) =>
+      `Preparing the Exit Form… This device is downloading fonts for the first time (about ${mb} MB). On slow Wi-Fi this can take a few minutes.`,
+    );
     try {
-      const answers = state.draftAnswers ?? record.answers ?? {};
-      const visible = visibleAnswers(2, answers);
-      const marks = exitFormMarks(
-        source.questionnaire,
-        {
-          taxYear: exitFormTaxYear(record, state.workspace),
-          clientNumber: record.clientNumber ?? "",
-          firstName: answers.tp_first_name,
-          lastName: answers.tp_last_name,
-          // A couple (married, or widowed in the tax year): "Taxpayer & Spouse".
-          ...(spouseShown(visible) ? { spouseFirstName: visible.sp_first_name, spouseLastName: visible.sp_last_name } : {}),
-        },
-        isoToday(),
-      );
-      const PDFLib = await import("./vendor/pdf-lib.mjs");
+      const marks = exitFormMarksFor(record, review, state);
+      const PDFLib = await loadPdfLib();
       const [formBytes, labelFont, { fontFiles, blanks }] = await Promise.all([
         fetchBytes(EXIT_FORM_FILE),
         fetchBytes(EXIT_FORM_LABEL_FONT),
-        exitFormFonts(marks, { fetchFont: fontLoader.load, fontkit: PDFLib.fontkit }),
+        exitFormFonts(marks, { fetchFont: waiting.fetchFont, fontkit: PDFLib.fontkit }),
       ]);
-      if (blanks.length) throw new Error(`The Exit Form has no font for: ${blanks.join(", ")}`);
-      const bytes = await buildExitFormPdf({ PDFLib, fontkit: PDFLib.fontkit, formBytes, labelFont, fontFiles, marks });
+      const bytes = await buildExitFormPdf({
+        PDFLib, fontkit: PDFLib.fontkit, formBytes, labelFont, fontFiles, marks: withBlanks(marks, blanks),
+      });
       if (by !== signedInUserId() || !isStaffWindow(controller.getState().principal)) {
         if (tab && !tab.closed) tab.close();
         return;
       }
-      const url = URL.createObjectURL(new Blob([bytes], { type: "application/pdf" }));
-      draftOffers.keep(url);
-      if (tab && !tab.closed) {
-        tab.location.href = url;
-      } else {
-        draftOffers.offer({ url, fileName: marks.fileName, caseId: record.id, userId: by, kind: "exit-form", reviewId });
+      // Made when the form is opened or offered, and revoked a minute on.
+      const formUrl = () => {
+        const url = URL.createObjectURL(new Blob([bytes], { type: "application/pdf" }));
+        draftOffers.keep(url);
+        return url;
+      };
+      const openForm = () => {
+        tab.location.href = formUrl();
+      };
+      // The tab can wait for hours: a press in it counts only for whoever asked.
+      const ifStillBy = (press) => () => {
+        if (by !== signedInUserId() || !isStaffWindow(controller.getState().principal)) tab.close();
+        else press();
+      };
+      const askInTab = () =>
+        writeTab(tab, blanksText(blanks), "exit-form", [
+          { label: "Open the form", press: ifStillBy(openForm) },
+          { label: "Try again", press: ifStillBy(() => viewExitForm(reviewId, by, tab)) },
+        ]);
+      const tabOpen = tab && !tab.closed;
+      if (tabOpen && !blanks.length) {
+        openForm();
+      } else if (!tabOpen || !askInTab()) {
+        const url = formUrl();
+        draftOffers.offer({ url, fileName: marks.fileName, caseId: record.id, userId: by, kind: "exit-form", reviewId, blanks });
         showDraftLink();
       }
       controller.clearError("DRAFT");
     } catch {
+      waiting.done();
       if (tab && !tab.closed) writeTab(tab, "The Exit Form could not be made. Close this tab and try again.", "exit-form");
       if (by !== signedInUserId()) return;
       controller.noteLocalFailure(
@@ -2215,6 +2279,26 @@ if (!config) {
         () => viewExitForm(reviewId, by),
       );
     }
+  }
+
+  // What this review's Exit Form shows, or null when it may not be made.
+  function exitFormMarksFor(record, review, state) {
+    const source = exitFormSource(record, review);
+    if (!source) return null;
+    const answers = state.draftAnswers ?? record.answers ?? {};
+    const visible = visibleAnswers(2, answers);
+    return exitFormMarks(
+      source.questionnaire,
+      {
+        taxYear: exitFormTaxYear(record, state.workspace),
+        clientNumber: record.clientNumber ?? "",
+        firstName: answers.tp_first_name,
+        lastName: answers.tp_last_name,
+        // A couple (married, or widowed in the tax year): "Taxpayer & Spouse".
+        ...(spouseShown(visible) ? { spouseFirstName: visible.sp_first_name, spouseLastName: visible.sp_last_name } : {}),
+      },
+      isoToday(),
+    );
   }
 
   // ---- leaving Add a case or a case page --------------------------------

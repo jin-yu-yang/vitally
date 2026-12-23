@@ -145,11 +145,33 @@ export function createFontLoader({ fetch, caches, digest, resolve, stallMs = 30_
       job.font = obtain(file, url, key, job).finally(() => loading.delete(key));
     }
     if (onDownload) {
-      if (job.downloading) onDownload(file);
-      else job.waiting.push(() => onDownload(file));
+      const tell = () => {
+        try {
+          onDownload(file);
+        } catch {
+          // Saying so must never stop the font, for this caller or another.
+        }
+      };
+      if (job.downloading) tell();
+      else job.waiting.push(tell);
     }
     return job.font;
   }
 
   return { load };
+}
+
+/**
+ * An `onDownload` for one PDF: adds up the sizes of the files being downloaded,
+ * each once, and from 1 MB calls `say(mb)` with the total in whole MB.
+ */
+export function downloadMeter(say) {
+  const counted = new Set();
+  let total = 0;
+  return (file) => {
+    if (counted.has(file.url)) return;
+    counted.add(file.url);
+    total += file.bytes;
+    if (total >= 1_000_000) say(Math.round(total / 1_000_000));
+  };
 }

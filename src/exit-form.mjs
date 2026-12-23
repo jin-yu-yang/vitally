@@ -208,6 +208,10 @@ export async function exitFormFonts(marks, { fetchFont, fontkit }) {
   return { fontFiles, blanks: [] };
 }
 
+/** What staff read when a font failed: the fields to write in by hand, never their values. */
+export const blanksText = (blanks) =>
+  `A font could not be downloaded, so this Exit Form has blanks. Write in by hand: ${blanks.join("; ")}.`;
+
 /** The marks without the values named in `blanks`, which are left blank whole. */
 export const withBlanks = (marks, blanks) => ({ ...marks, text: marks.text.filter((mark) => !blanks.includes(mark.name)) });
 
