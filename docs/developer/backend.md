@@ -226,6 +226,7 @@ Two scripts generate committed files. Neither needs a key or touches a database.
 | Command | Writes | When |
 | --- | --- | --- |
 | `npm run build:vendor` (`tools/build.mjs`) | `src/vendor/supabase.mjs` (the SDK), `src/vendor/pdf-lib.mjs` (pdf-lib and fontkit) and `src/vendor/pdfjs.mjs` with `src/vendor/pdfjs-worker.mjs` (pdf.js, copied), each pinned | After upgrading `@supabase/supabase-js`, `pdf-lib`, `@pdf-lib/fontkit` or `pdfjs-dist` |
+| `npm run build:fonts` (`tools/build-fonts.mjs`) | `src/fonts/exit-form-labels.ttf` (the Exit Form's labels) and `src/exit-form-widths.mjs` (character widths), from the committed fonts, whose SHA-256 it checks | After changing a label in `src/exit-form-labels.mjs` or a font in `src/fonts/` ([the forms' fonts](frontend.md#the-forms-fonts)) |
 | `npm run build:intake` (`tools/build-intake-catalogue.mjs`) | `src/intake-catalogue-data.mjs`, and a new `supabase/migrations/NNN_intake_catalogue_<hash8>.sql` when the catalogue's hash changed | After editing `docs/intake-questions/` ([database recipe](database.md#change-the-intake-questions)) |
 
 The catalogue data is a JavaScript module rather than JSON because the local server (and the
@@ -252,7 +253,7 @@ None of this exists yet; it is the list to work through.
 - **Continuous integration.** [`.github/workflows/ci.yml`](../../.github/workflows/ci.yml) runs on every
   pull request into `main` and every push to `main`: it fails on any text file committed with CRLF
   line endings, then runs `npm test`, `npm run build:hant -- --check`, `npm run build:intake` (failing if
-  it leaves anything to commit), and `npx openspec validate --all`, none of which needs a database or
+  it leaves anything to commit), `npm run build:fonts -- --check` and `npx openspec validate --all`, none of which needs a database or
   a browser. Its `database`, `sign-in` and `story` jobs each start a fresh local Supabase CLI stack
   on the runner and run the database suite, the sign-in suite and the browser story against it
   ([setup guide](../setup.md#continuous-integration)).
@@ -262,14 +263,15 @@ None of this exists yet; it is the list to work through.
 - **Monitoring.** Supabase logs for Auth failures, database errors and slow queries; alerts on
   email delivery failures.
 - **HTTP headers on the static host.** A Content-Security-Policy allowing only the app's own
-  scripts and the Supabase URL, plus HSTS. The local server sets `nosniff` but no CSP. Two
-  things such a policy must keep working: the draft 13614-C fetches its Chinese fonts (and the
-  Latin font beside them) from `https://cdn.jsdelivr.net`, pinned by version and checked by
-  SHA-256 (`DRAFT_FONTS` in `src/draft-pdf.mjs`), so `connect-src` must allow that origin; and
-  the three IRS forms, PCDC's two Form 14446 files and PCDC's blank Exit Form are the app's own
-  files under `src/forms/` (`server.mjs` serves exactly those six as `application/pdf`), so a
-  static host must publish that folder. The finished
+  scripts and the Supabase URL, plus HSTS. The local server sets `nosniff` but no CSP.
+  `connect-src` needs only the app's own site and the Supabase URL: nothing is fetched from
+  another site. A static host must publish two folders the forms are made from: `src/forms/` (the
+  blank IRS and PCDC forms) and `src/fonts/` (the fonts and their licences). The local server
+  serves each form and font by its exact name (`FORMS` and `FONTS` in `server.mjs`). The finished
   draft opens as a `blob:` URL in a new tab.
+- **Browsers.** A form with Chinese in it needs Chrome or Edge 80, Firefox 113 or Safari 16.4, or
+  later, because the browser decompresses the fonts (`DecompressionStream`). In an older one the
+  font counts as failed: a draft shows its error, and the Exit Form is made with that value blank.
 - **Data retention.** Tax data has retention and deletion obligations; decide them before any real
   client uses the system.
 

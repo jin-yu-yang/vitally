@@ -18,6 +18,7 @@ The front end **predicts** what a person may do so it can show the right buttons
 - [The version-2 intake form](#the-version-2-intake-form)
 - [Staff views and Add a case (version 2)](#staff-views-and-add-a-case-version-2)
 - [The shaded section of the 13614-C](#the-shaded-section-of-the-13614-c)
+- [The forms' fonts](#the-forms-fonts)
 - [The Exit Form](#the-exit-form)
 - [Stages and their words](#stages-and-their-words)
 - [Events and actions](#events-and-actions)
@@ -322,7 +323,7 @@ volunteer and office pages):
 - **Materials received** (D9): the eleven `MATERIALS_ITEMS`, saved with RECORD_MATERIALS by
   anyone who passes `canSeeContact`, read-only for everyone else.
 - **The draft** buttons (`draftTools` in `src/staff-views.mjs`: the 13614-C in three languages and the Form 14446 in two, after the claim), only for people who pass
-  `canSeeContact`, because the draft prints the phones. `viewDraft` (`app.mjs`) makes a 13614-C only for a staff window (`isStaffWindow`: a staff account); for anyone else it returns before any tab opens, with no tab, link or error. `writeTab(tab, text, kind)` titles the tab by form: `draft.tab_title` ("Draft 13614-C"), `draft14446.tab_title` ("Draft Form 14446"), or "Exit Form" for `kind: "exit-form"` (staff only, so English), which both the Exit Form's preparing and failed tabs pass (#122).
+  `canSeeContact`, because the draft prints the phones. `viewDraft` (`app.mjs`) makes a 13614-C only for a staff window (`isStaffWindow`: a staff account); for anyone else it returns before any tab opens, with no tab, link or error. `writeTab(tab, text, kind)` titles the tab by form: `draft.tab_title` ("Draft 13614-C"), `draft14446.tab_title` ("Draft Form 14446"), or "Exit Form" for `kind: "exit-form"` (staff only, so English), which all the Exit Form's tabs pass (#122).
 
 The contact and materials forms read multi-value checkboxes with `formValuesWithLists`
 (`src/form-values.mjs`); `Object.fromEntries(new FormData(form))` would keep only the last box.
@@ -594,6 +595,33 @@ with pdf.js in a full-screen layer, so the preparer types straight onto the form
   serves `/src/vendor/<name>.mjs`. The other two vendor files are `supabase.mjs` and `pdf-lib.mjs`
   ([setup](../setup.md#the-vendor-bundle)).
 
+## The forms' fonts
+
+Helvetica, which every PDF reader has, can't draw Chinese or a letter like "ễ". A value with such a
+character needs one of the four Noto fonts in `src/fonts/`. They are files of our own site, so
+nothing is fetched from anyone else, and they add about 11 MB to the repository.
+
+- **The files** are committed already compressed (`.ttf.gz`), so a download is the same size on
+  any host. [`src/form-fonts.mjs`](../../src/form-fonts.mjs) lists each one (`FORM_FONTS`) with its
+  URL, its committed size, and the SHA-256 of the **decompressed** font. The two `OFL-*.txt` files
+  are their licences and must be published with them.
+- **The loader.** `createFontLoader` in the same module is the only code that fetches a font. It
+  decompresses, checks the SHA-256 every time, and keeps the file in Cache Storage
+  (`vitally-fonts`) under that hash, so a second draft downloads nothing, also after a reload or a
+  new release. Two callers share one download. A download with no data for 30 seconds fails. If the
+  browser can't keep the file, the draft is still made.
+- **The waiting tab.** From 1 MB of downloads, the new tab says that fonts are being downloaded and
+  how large they are (`downloadMeter`; `draft.preparing_fonts` for a draft, in the screen's
+  language). A kept font says nothing.
+- **Loading ahead.** After a render, when the browser is idle, a staff window loads the fonts it
+  will probably need (`preloadFonts` in `app.mjs`): on the Intake answers tab, the 繁體 draft's for a
+  Cantonese speaker, else the 简体 draft's for a Mandarin speaker or when an answer has a Chinese
+  character; and, where "Download Exit Form" is in view, the ones that form's values need. Each case
+  and place is considered once per page load. A client's window, and a browser that asks to save
+  data, load nothing ahead. A failure shows nothing.
+- **To change a font or a label,** run `npm run build:fonts` and commit what it writes
+  ([setup](../setup.md#1-runtime)). A new font also needs its new SHA-256 and size in `FORM_FONTS`.
+
 ## The Exit Form
 
 The Exit Form is PCDC's one-page bilingual hand-out that the client gets at signing. Staff make it
@@ -636,10 +664,8 @@ in the browser from an approval's reviewer questionnaire, and nothing is uploade
   preselected. The admin can change it.
 - **Who may make it.** `viewExitForm` in `app.mjs` returns at once for anything but a staff window
   (`isStaffWindow`). Like the drafts, it opens a new tab and, if the browser blocks the tab,
-  offers a link instead (`draftOffers`). A blocked tab's link is drawn on the Intake answers tab, so
-  it can't be seen from Overview, it ends after about 60 seconds, and it doesn't exist for a
-  volunteer who can't see the contact details
-  ([#122](https://github.com/jin-yu-yang/vitally/issues/122)).
+  offers a download link instead (`draftOffers`), beside the button that was pressed. The link ends
+  after about 60 seconds.
 - **What goes on it.** `exitFormMarks(questionnaire, header, today)` in
   [`src/exit-form.mjs`](../../src/exit-form.mjs) decides everything, with no DOM. Its questionnaire comes from `exitFormSource`. `buildExitFormPdf`
   then draws it on the blank template.
@@ -651,27 +677,52 @@ in the browser from an approval's reviewer questionnaire, and nothing is uploade
   - Under Other Tax, the template's boxes are covered by one printed row per Local type, so a blank
     copy can still be filled by hand. The details a row has no room for go to the front of the
     remarks.
-  - Filled values are drawn in Helvetica Bold, unless a value has a character Helvetica can't
-    draw (Chinese, or a letter like "ễ"), which is then drawn entirely in the downloaded font. The header and the
-    amounts are larger than the form's 12 pt labels, the Remarks start at 12 pt, and a debit date
-    is drawn at 6.5 pt because its place is small
-    ([#122](https://github.com/jin-yu-yang/vitally/issues/122)).
+  - Filled values are drawn in Helvetica Bold. A value with a character Helvetica can't draw is
+    drawn in Noto Sans Bold instead ("Nguyễn"), and its Chinese characters in the regular-weight
+    Chinese font. Chinese that isn't bold is on purpose: a bold Chinese font would be another large
+    download ([#122](https://github.com/jin-yu-yang/vitally/issues/122)).
+  - The header and the amounts are larger than the form's 12 pt labels, and a debit date is 9 pt. A
+    value wider than its place shrinks to fit, down to 6 pt, except the Remarks.
+  - The Remarks are 12 pt on one line, or 10 pt on two, and never smaller. What two lines don't hold
+    is cut, ending in "…".
+- **The Remarks preview.** Under both Remarks boxes (the reviewer questionnaire and the Return to
+  signing dialog), `remarksPreview()` shows the lines as they will print, with a warning when they
+  are cut. The preview and the PDF both use `layoutRemarks` in
+  [`src/exit-form-remarks.mjs`](../../src/exit-form-remarks.mjs), so they can't disagree. It measures
+  with the generated widths in `src/exit-form-widths.mjs`, so no font is loaded to show it. The Local
+  tax details at the front of the Remarks count too. `syncRemarksPreview` in `app.mjs` fills it on
+  every input and after every render. The warning never stops the approval, and the full text is
+  stored.
 - **The template.** `src/forms/exit-form-pcdc.pdf` (`EXIT_FORM_FILE`) has no form fields, so every
   value goes at a fixed place in `EXIT_FORM_LAYOUT`, measured in points from the page's top-left
   corner. A new version of PCDC's form means measuring those places again. The local server
   serves the file by its exact name (`FORMS` in `server.mjs`), and a static host must publish it
   with the other forms. Strip a new template's document info (author, title) before committing
   it, because a Word export carries the author's name. The generated PDF's author is blank too.
-- **Fonts.** The Other Tax rows are bilingual, so every Exit Form fetches the Traditional Chinese
-  Noto font, with the drafts' pinned, checked files (`draftFontFiles`). If that fails, no form is
-  made ([#122](https://github.com/jin-yu-yang/vitally/issues/122)).
+- **Fonts.** The form's own bilingual labels have a font of their own,
+  `src/fonts/exit-form-labels.ttf` (15 KB, only the characters in
+  [`src/exit-form-labels.mjs`](../../src/exit-form-labels.mjs)). A client whose name and Remarks are in
+  Latin letters needs no other. For the rest, `exitFormFonts` loads
+  [the forms' fonts](#the-forms-fonts) one at a time (Noto Sans Bold, Traditional Chinese, Simplified
+  Chinese), and only while a character is still missing.
+- **When a font fails.** The form is still made, with that value left blank, never printed in part.
+  The new tab first names what to write in by hand ("Taxpayer name", "Remarks"), with "Open the
+  form" and "Try again" (in the same tab). The two buttons work only while the ViTally window that
+  opened the tab is still open and has not been reloaded; otherwise press Download Exit Form again.
+  If the browser blocked the tab, the download link carries the same sentence. Without the blank
+  form or the label font, no form is made, and the tab and the error notice say so.
 - **Privacy.** Nothing about a bank account is drawn, because none is stored
   (`review-and-corrections`).
-- **Tests.** `tests/exit-form-source.test.mjs` pins the source rule and the note. `tests/exit-form.test.mjs` covers the marks, builds real PDFs, and pins long Remarks
-  and the template's document info. `tests/shell.test.mjs` pins `viewExitForm`'s wiring. The button
+- **Tests.** `tests/exit-form-source.test.mjs` pins the source rule and the note. `tests/exit-form.test.mjs` covers the marks, builds real PDFs, and pins
+  the fonts, the blanks and the template's document info. `tests/exit-form-remarks.test.mjs` covers
+  the Remarks' lines and the preview, `tests/form-fonts.test.mjs` the font loader, and
+  `tests/build-fonts.test.mjs` the label font and the widths. `tests/shell.test.mjs` runs
+  `viewExitForm`, its blanks tab included. The button
   assertions are in `tests/staff-views.test.mjs` and `tests/admin-views.test.mjs`, and the allowlist
-  entry is in `tests/server.test.mjs`. The browser story presses the button, a failure with its
-  retry, and a blocked tab, with a Chrome staff window only.
+  entry is in `tests/server.test.mjs`. In both browser orders, the browser story checks the
+  Remarks preview, a font that fails (both buttons), a press while a font is loading ahead, and a
+  blocked tab. It reads the PDF in its tab, and fails the blank form and retries, with a Chrome staff
+  window only.
 
 ## Stages and their words
 

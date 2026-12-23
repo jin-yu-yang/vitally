@@ -36,12 +36,20 @@ PATH="$VITALLY_NODE_BIN:$PATH" "$VITALLY_NODE" "$VITALLY_NPM" ci
 ```
 
 `npm ci` installs the exact-pinned dependencies from `package-lock.json`: `@supabase/supabase-js`,
-and (dev) `esbuild`, `pg`, `playwright`, the `supabase` CLI, and `opencc-js`. `opencc-js` is used
+and (dev) `esbuild`, `pg`, `playwright`, the `supabase` CLI, `subset-font` and `opencc-js`. `opencc-js` is used
 only at build and test time, never in the browser: `npm run build:hant` derives the Traditional
 Chinese map `src/zh-hant.mjs` from every Simplified source string (OpenCC `tw`, characters only,
 plus `tools/hant-overrides.mjs`), `npm run build:hant -- --check` fails if the committed map is out
 of date, and the unit tests use it to check that no Simplified character survives on a 繁體 screen.
-Run `npm run build:hant` after adding or changing any Chinese text, and commit the regenerated map. Docker must be running for the
+Run `npm run build:hant` after adding or changing any Chinese text, and commit the regenerated map.
+
+`npm run build:fonts` makes two files for the Exit Form from the fonts in `src/fonts/`: its small
+label font, `src/fonts/exit-form-labels.ttf` (with `subset-font`), and the character widths in
+`src/exit-form-widths.mjs`. Run it after changing a label in `src/exit-form-labels.mjs` or a font, and
+commit both files. `npm run build:fonts -- --check` fails if they are out of date. It uses no
+network.
+
+Docker must be running for the
 local Supabase stack and its tests. On this Mac, if Docker is not otherwise on `PATH`, add
 `/Users/jinyuyang/.docker/bin` to the **command's** `PATH` (shown in the database/auth/browser test
 commands below).
@@ -805,9 +813,10 @@ runs:
 
 1. `npm test` (the unit suite above);
 2. `npm run build:hant -- --check` (the 繁體 map matches the 简体 source);
-3. `npm run build:intake`, then fails if that leaves anything to commit (the catalogue module or a
+3. `npm run build:fonts -- --check` (the Exit Form's label font and character widths match the fonts);
+4. `npm run build:intake`, then fails if that leaves anything to commit (the catalogue module or a
    new catalogue migration is missing);
-4. `npx openspec validate --all` (every active OpenSpec change and canonical spec). The OpenSpec
+5. `npx openspec validate --all` (every active OpenSpec change and canonical spec). The OpenSpec
    CLI is a pinned dev dependency (`@fission-ai/openspec`, exactly 1.14.0), so the team and CI run
    the same version; its telemetry is off in CI.
 
