@@ -34,7 +34,7 @@ import { cardsFor } from "./document-cards.mjs";
 import { FORM_FILES, draftFields, hasForm } from "./draft-form.mjs";
 import { FORM_14446_FILES, draft14446Fields } from "./draft-virtual-consent.mjs";
 import { exitFormSource } from "./exit-form-source.mjs";
-import { EXIT_FORM_FILE, buildExitFormPdf, exitFormFontFields, exitFormMarks, exitFormNeedsFont, exitFormTaxYear } from "./exit-form.mjs";
+import { EXIT_FORM_FILE, EXIT_FORM_LABEL_FONT, buildExitFormPdf, exitFormFonts, exitFormMarks, exitFormTaxYear } from "./exit-form.mjs";
 import {
   buildDraftPdf,
   buildEditingCopy,
@@ -2187,13 +2187,13 @@ if (!config) {
         isoToday(),
       );
       const PDFLib = await import("./vendor/pdf-lib.mjs");
-      const [formBytes, fontFiles] = await Promise.all([
+      const [formBytes, labelFont, { fontFiles, blanks }] = await Promise.all([
         fetchBytes(EXIT_FORM_FILE),
-        exitFormNeedsFont(marks)
-          ? draftFontFiles(draftFontsFor("zh-t"), exitFormFontFields(marks), { fetchFont: fontLoader.load, fontkit: PDFLib.fontkit })
-          : [],
+        fetchBytes(EXIT_FORM_LABEL_FONT),
+        exitFormFonts(marks, { fetchFont: fontLoader.load, fontkit: PDFLib.fontkit }),
       ]);
-      const bytes = await buildExitFormPdf({ PDFLib, fontkit: PDFLib.fontkit, formBytes, fontFiles, marks });
+      if (blanks.length) throw new Error(`The Exit Form has no font for: ${blanks.join(", ")}`);
+      const bytes = await buildExitFormPdf({ PDFLib, fontkit: PDFLib.fontkit, formBytes, labelFont, fontFiles, marks });
       if (by !== signedInUserId() || !isStaffWindow(controller.getState().principal)) {
         if (tab && !tab.closed) tab.close();
         return;

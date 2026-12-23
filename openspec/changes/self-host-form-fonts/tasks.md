@@ -21,8 +21,8 @@
 
 ## 5. The Exit Form PDF
 
-- [ ] 5.1 Draw labels with the label font, values with Helvetica Bold or the Noto Sans Bold chain, and Remarks with `layoutRemarks`
-- [ ] 5.2 `exitFormFonts` and `withBlanks`: load only what the values need; blank a value whose font failed
+- [x] 5.1 Draw labels with the label font, values with Helvetica Bold or the Noto Sans Bold chain, and Remarks with `layoutRemarks`
+- [x] 5.2 `exitFormFonts` and `withBlanks`: load only what the values need; blank a value whose font failed
 
 ## 6. Making the form in the app
 
