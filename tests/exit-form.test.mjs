@@ -13,7 +13,8 @@ import {
   exitFormTaxYear,
 } from "../src/exit-form.mjs";
 import { exitFormSource } from "../src/exit-form-source.mjs";
-import { DRAFT_FONT_FIXTURES, draftFontFiles, draftFontsFor } from "../src/draft-pdf.mjs";
+import { draftFontFiles, draftFontsFor } from "../src/draft-pdf.mjs";
+import { fontBytes } from "./support/form-fonts.mjs";
 
 // Fictional case and answers only.
 const CASE = { taxYear: 2025, clientNumber: 31, firstName: "Mei", lastName: "Chen" };
@@ -178,7 +179,7 @@ test("the filled PDF is one page with a blank author", async () => {
   const marks = exitFormMarks(q, CASE, "2026-11-01");
   const fontFiles = await draftFontFiles(draftFontsFor("zh-t"), exitFormFontFields(marks), {
     fontkit: PDFLib.fontkit,
-    fetchFont: (file) => readFile(DRAFT_FONT_FIXTURES[file.url].path),
+    fetchFont: fontBytes,
   });
   const bytes = await buildExitFormPdf({ PDFLib, fontkit: PDFLib.fontkit, formBytes: await readFile(EXIT_FORM_FILE), fontFiles, marks });
   const doc = await PDFLib.PDFDocument.load(bytes);
@@ -195,7 +196,7 @@ test("Chinese in a name or the remarks is drawn with the downloaded fonts", asyn
   );
   const fontFiles = await draftFontFiles(draftFontsFor("zh-t"), exitFormFontFields(marks), {
     fontkit: PDFLib.fontkit,
-    fetchFont: (file) => readFile(DRAFT_FONT_FIXTURES[file.url].path),
+    fetchFont: fontBytes,
   });
   const bytes = await buildExitFormPdf({ PDFLib, fontkit: PDFLib.fontkit, formBytes: await readFile(EXIT_FORM_FILE), fontFiles, marks });
   assert.equal((await PDFLib.PDFDocument.load(bytes)).getPageCount(), 1);
@@ -204,7 +205,7 @@ test("Chinese in a name or the remarks is drawn with the downloaded fonts", asyn
 async function filledPdf(marks, formBytes) {
   const fontFiles = await draftFontFiles(draftFontsFor("zh-t"), exitFormFontFields(marks), {
     fontkit: PDFLib.fontkit,
-    fetchFont: (file) => readFile(DRAFT_FONT_FIXTURES[file.url].path),
+    fetchFont: fontBytes,
   });
   return buildExitFormPdf({ PDFLib, fontkit: PDFLib.fontkit, formBytes, fontFiles, marks });
 }
@@ -375,7 +376,7 @@ test("the template has no document info, and a filled form is titled Exit Form",
   const marks = exitFormMarks({ exitForm: { federal: null, state: null, local: [] } }, CASE, "2026-11-01");
   const fontFiles = await draftFontFiles(draftFontsFor("zh-t"), exitFormFontFields(marks), {
     fontkit: PDFLib.fontkit,
-    fetchFont: (file) => readFile(DRAFT_FONT_FIXTURES[file.url].path),
+    fetchFont: fontBytes,
   });
   const bytes = await buildExitFormPdf({ PDFLib, fontkit: PDFLib.fontkit, formBytes: await readFile(EXIT_FORM_FILE), fontFiles, marks });
   assert.equal((await PDFLib.PDFDocument.load(bytes, { updateMetadata: false })).getTitle(), "Exit Form");

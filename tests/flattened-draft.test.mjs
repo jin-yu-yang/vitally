@@ -7,10 +7,11 @@ import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 import * as PDFLib from "../src/vendor/pdf-lib.mjs";
 import { FIELD_MAPS, FORM_FILES, draftFields } from "../src/draft-form.mjs";
-import { DRAFT_FONT_FIXTURES, buildDraftPdf, draftFontsFor, fieldsNeedFont } from "../src/draft-pdf.mjs";
+import { buildDraftPdf, draftFontsFor, fieldsNeedFont } from "../src/draft-pdf.mjs";
 import { withTaxYear } from "../src/intake-catalogue.mjs";
 import { makeSampleAnswers } from "../src/sample-data.mjs";
 import { readFlattenedDraft } from "./support/flattened-draft.mjs";
+import { fontBytes } from "./support/form-fonts.mjs";
 
 const repo = (file) => new URL(`../${file}`, import.meta.url);
 const PREFIX = "form1[0].";
@@ -26,7 +27,7 @@ async function draft2026(form, overrides) {
   };
   const fields = withTaxYear(2026, () => draftFields(answers, { form, taxYear: 2026, reference: "VT-TEST", today: "2026-12-01" }));
   const fontFiles = fieldsNeedFont(fields)
-    ? await Promise.all(draftFontsFor(form).files.map((file) => readFile(repo(DRAFT_FONT_FIXTURES[file.url].path))))
+    ? await Promise.all(draftFontsFor(form).files.map(fontBytes))
     : [];
   const template = await readFile(repo(FORM_FILES[2026][form]));
   const bytes = await buildDraftPdf({

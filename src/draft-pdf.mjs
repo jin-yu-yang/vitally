@@ -4,18 +4,11 @@
 // libraries (src/vendor/pdf-lib.mjs) and the fonts load only when the draft is
 // asked for. The PDF never leaves the browser.
 import { allShadedNames, shadedFieldsFor, shadedName, shadedNames, shadedPrint } from "./shaded-fields.mjs";
+import { FORM_FONTS } from "./form-fonts.mjs";
 
 // ---------------------------------------------------------------------------
 // Fonts (Task 1's decision: docs/superpowers/notes/2026-10-04-draft-font-spike.md)
 // ---------------------------------------------------------------------------
-
-// The downloaded fonts. Each file is fetched in full when it is fetched at all.
-const NOTO_SANS_SC = { url: "https://cdn.jsdelivr.net/npm/@expo-google-fonts/noto-sans-sc@0.4.3/400Regular/NotoSansSC_400Regular.ttf",
-  sha256: "d45f67f0a7c0ca3f256950777ce6a61cc7ce5f9696d02900cbbaac25f8aa7d16" };   // 10,559,284 bytes
-const NOTO_SANS_TC = { url: "https://cdn.jsdelivr.net/npm/@expo-google-fonts/noto-sans-tc@0.4.3/400Regular/NotoSansTC_400Regular.ttf",
-  sha256: "add35d53f70727657b4509531677c4e3712b67df3d54661efdee5d3a0c16d954" };   //  7,109,460 bytes
-const NOTO_SANS = { url: "https://cdn.jsdelivr.net/npm/@expo-google-fonts/noto-sans@0.4.2/400Regular/NotoSans_400Regular.ttf",
-  sha256: "fe8c022f48d8dd29f17b744d16f9346f4357e16f7d4f7be58b000ae7c291b614" };   //    629,024 bytes
 
 // One entry per Chinese form: `files` in fallback order. For each character the first file whose
 // cmap has the glyph is used (Latin falls to the last file only where the CJK fonts lack it:
@@ -23,29 +16,12 @@ const NOTO_SANS = { url: "https://cdn.jsdelivr.net/npm/@expo-google-fonts/noto-s
 // characters a client may type that TC lacks (陈 张 刘 …, issue #81): what the client typed is
 // printed as typed, never converted. SC is `ifMissing`: draftFontFiles fetches it only when
 // the other files lack a character the draft prints.
+const { sc, tc, latin } = FORM_FONTS;
 export const DRAFT_FONTS = {
-  "zh-s": { files: [NOTO_SANS_SC, NOTO_SANS] },
-  "zh-t": { files: [NOTO_SANS_TC, { ...NOTO_SANS_SC, ifMissing: true }, NOTO_SANS] },
+  "zh-s": { files: [sc, latin] },
+  "zh-t": { files: [tc, { ...sc, ifMissing: true }, latin] },
 };
 export const CJK_DRAW = "runs";
-
-// The byte-identical copies npm installs (exact-version devDependencies), so
-// tests read the fonts offline: unit tests from these paths, the browser
-// story by serving them for the CDN URLs. jsDelivr serves the npm tarball.
-export const DRAFT_FONT_FIXTURES = {
-  "https://cdn.jsdelivr.net/npm/@expo-google-fonts/noto-sans-sc@0.4.3/400Regular/NotoSansSC_400Regular.ttf":
-    { package: "@expo-google-fonts/noto-sans-sc", version: "0.4.3",
-      path: "node_modules/@expo-google-fonts/noto-sans-sc/400Regular/NotoSansSC_400Regular.ttf",
-      sha256: "d45f67f0a7c0ca3f256950777ce6a61cc7ce5f9696d02900cbbaac25f8aa7d16" },
-  "https://cdn.jsdelivr.net/npm/@expo-google-fonts/noto-sans-tc@0.4.3/400Regular/NotoSansTC_400Regular.ttf":
-    { package: "@expo-google-fonts/noto-sans-tc", version: "0.4.3",
-      path: "node_modules/@expo-google-fonts/noto-sans-tc/400Regular/NotoSansTC_400Regular.ttf",
-      sha256: "add35d53f70727657b4509531677c4e3712b67df3d54661efdee5d3a0c16d954" },
-  "https://cdn.jsdelivr.net/npm/@expo-google-fonts/noto-sans@0.4.2/400Regular/NotoSans_400Regular.ttf":
-    { package: "@expo-google-fonts/noto-sans", version: "0.4.2",
-      path: "node_modules/@expo-google-fonts/noto-sans/400Regular/NotoSans_400Regular.ttf",
-      sha256: "fe8c022f48d8dd29f17b744d16f9346f4357e16f7d4f7be58b000ae7c291b614" },
-};
 
 /** The font entry a form uses: the English and Simplified forms the Simplified font, Traditional its own. */
 export const draftFontsFor = (form) => (form === "zh-t" ? DRAFT_FONTS["zh-t"] : DRAFT_FONTS["zh-s"]);

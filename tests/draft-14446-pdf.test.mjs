@@ -5,8 +5,9 @@ import { createHash } from "node:crypto";
 import { inflateSync } from "node:zlib";
 import { PDFDict, PDFDocument, PDFName, StandardFonts, rgb } from "pdf-lib";
 import fontkit from "@pdf-lib/fontkit";
-import { DRAFT_FONT_FIXTURES, buildDraftPdf, draftFontFiles, draftFontsFor } from "../src/draft-pdf.mjs";
+import { buildDraftPdf, draftFontFiles, draftFontsFor } from "../src/draft-pdf.mjs";
 import { FORM_14446_FILES, draft14446Fields } from "../src/draft-virtual-consent.mjs";
+import { fontBytes } from "./support/form-fonts.mjs";
 
 // The draft Form 14446 forms (openspec change add-form-14446-consent, design D5).
 const FILES = { en: "src/forms/f14446-pcdc-en.pdf", "zh-t": "src/forms/f14446-pcdc-zh-t.pdf" };
@@ -144,7 +145,6 @@ function drawnCharacters(doc) {
 const SIMPLIFIED_SURNAMES = [..."张刘陈杨赵孙罗郑谢许邓冯韩"];
 
 test("the 繁體 14446 prints each simplified surname as typed, in the name and in the signature (#81)", async () => {
-  const fetchFont = (file) => readFile(DRAFT_FONT_FIXTURES[file.url].path);
   const formBytes = await readFile(FORM_14446_FILES["zh-t"]);
   for (const surname of SIMPLIFIED_SURNAMES) {
     for (const [where, answers] of [
@@ -152,7 +152,7 @@ test("the 繁體 14446 prints each simplified surname as typed, in the name and 
       ["signature", { tp_first_name: "Mei", tp_last_name: "Lin", vc_tp_signature: `${surname}美` }],
     ]) {
       const fields = draft14446Fields({ ...answers, vc_agree: ["yes"] }, { form: "zh-t", reference: "VT-AAAA-BBBB", today: "2026-02-03" });
-      const fontFiles = await draftFontFiles(draftFontsFor("zh-t"), fields, { fetchFont, fontkit });
+      const fontFiles = await draftFontFiles(draftFontsFor("zh-t"), fields, { fetchFont: fontBytes, fontkit });
       // A build that had to drop a character would throw: the 14446 has no
       // Additional Comments for the notice. So a build is a build with none.
       const bytes = await buildDraftPdf({
@@ -168,7 +168,7 @@ test("the 繁體 14446 prints each simplified surname as typed, in the name and 
 
 test("a form without Additional Comments refuses, clearly, a character no font can print (#81)", async () => {
   const fields = draft14446Fields({ tp_first_name: "𓀀", vc_agree: ["yes"] }, { form: "zh-t", reference: "VT-AAAA-BBBB", today: "2026-02-03" });
-  const fontFiles = await draftFontFiles(draftFontsFor("zh-t"), fields, { fetchFont: (file) => readFile(DRAFT_FONT_FIXTURES[file.url].path), fontkit });
+  const fontFiles = await draftFontFiles(draftFontsFor("zh-t"), fields, { fetchFont: fontBytes, fontkit });
   await assert.rejects(
     buildDraftPdf({ PDFLib: { PDFDocument, StandardFonts, rgb }, fontkit, formBytes: await readFile(FORM_14446_FILES["zh-t"]), fontFiles, fields }),
     /can't be printed, and this form has no Additional Comments field/,

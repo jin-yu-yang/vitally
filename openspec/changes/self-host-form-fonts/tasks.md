@@ -1,8 +1,8 @@
 ## 1. Fonts in the repository
 
-- [ ] 1.1 Commit the four gzip'd fonts and the OFL texts in `src/fonts/`, and `src/form-fonts.mjs`'s `FORM_FONTS` with URL, SHA-256 of the decompressed font and committed size
-- [ ] 1.2 Point `DRAFT_FONTS` at them; remove `DRAFT_FONT_FIXTURES`; tests read the committed files through `tests/support/form-fonts.mjs`; remove the three `@expo-google-fonts` packages
-- [ ] 1.3 Serve the font files from `server.mjs` by exact name, with tests
+- [x] 1.1 Commit the four gzip'd fonts and the OFL texts in `src/fonts/`, and `src/form-fonts.mjs`'s `FORM_FONTS` with URL, SHA-256 of the decompressed font and committed size
+- [x] 1.2 Point `DRAFT_FONTS` at them; remove `DRAFT_FONT_FIXTURES`; tests read the committed files through `tests/support/form-fonts.mjs`; remove the three `@expo-google-fonts` packages
+- [x] 1.3 Serve the font files from `server.mjs` by exact name, with tests
 
 ## 2. The loader
 

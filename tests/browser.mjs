@@ -84,7 +84,7 @@ import {
 } from "./support/story-pages.mjs";
 import { REFERENCE_PATTERN, SQLSTATE_ERROR_CODES } from "../src/contracts.mjs";
 import { screeningCheckKeys } from "../src/case-actions.mjs";
-import { DRAFT_FONT_FIXTURES } from "../src/draft-pdf.mjs";
+import { FORM_FONTS } from "../src/form-fonts.mjs";
 import { cardsFor } from "../src/document-cards.mjs";
 import { CONTACT_NOT_SHOWN } from "../src/staff-views.mjs";
 import { todayIso } from "../src/questionnaires.mjs";
@@ -94,6 +94,12 @@ import { findSubstep } from "../src/intake-catalogue.mjs";
 import { t as say, sentence } from "../src/client-text.mjs";
 import { describeStage } from "../src/domain.mjs";
 import HANT from "../src/zh-hant.mjs";
+
+// The fonts the story serves for their URLs, until it reads them from the local
+// server (openspec change self-host-form-fonts, task 9.1).
+const DRAFT_FONT_FIXTURES = Object.fromEntries(
+  Object.values(FORM_FONTS).map((file) => [file.url, { path: file.url }]),
+);
 
 // Task 10A: the demonstration story (spec §9) driven through two real engines,
 // twice with the roles swapped, against the isolated local stack — plus the

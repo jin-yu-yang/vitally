@@ -15,18 +15,19 @@ import { shadedName, shadedNames, readShaded } from "../src/shaded-fields.mjs";
 import HANT_MAP from "../src/zh-hant.mjs";
 import { describeFocus, focusSelectors } from "../src/ui.mjs";
 import {
-  CJK_DRAW, DRAFT_FONTS, DRAFT_FONT_FIXTURES, WIN_ANSI_CODE_POINTS, buildDraftPdf, fieldPage, buildEditingCopy, readFilledCopy, createDraftOffer, draftFontFiles,
+  CJK_DRAW, DRAFT_FONTS, WIN_ANSI_CODE_POINTS, buildDraftPdf, fieldPage, buildEditingCopy, readFilledCopy, createDraftOffer, draftFontFiles,
   draftFontsFor, draftLink, fieldsNeedFont, needsEmbeddedFont, patchSubsetPadding, printable,
 } from "../src/draft-pdf.mjs";
+import { FORM_FONTS } from "../src/form-fonts.mjs";
+import { fontBytes } from "./support/form-fonts.mjs";
 
 // Node, with pdf-lib and fontkit from node_modules. The fonts are the
-// byte-identical copies installed from npm (DRAFT_FONT_FIXTURES); no test here
-// reaches the network. All names and data are fictional.
+// committed ones (tests/support/form-fonts.mjs); no test here reaches the
+// network. All names and data are fictional.
 const PDFLib = { PDFDocument, StandardFonts, rgb, PDFName, PDFBool, PDFHexString, pushGraphicsState, popGraphicsState, translate, drawObject, rotateInPlace };
 const sha256 = (bytes) => createHash("sha256").update(bytes).digest("hex");
 const formBytes = (form) => readFile(new URL(`../${FORM_FILES[2025][form]}`, import.meta.url));
-const fixtureBytes = (url) => readFile(new URL(`../${DRAFT_FONT_FIXTURES[url].path}`, import.meta.url));
-const fontFilesFor = (form) => Promise.all(draftFontsFor(form).files.map((file) => fixtureBytes(file.url)));
+const fontFilesFor = (form) => Promise.all(draftFontsFor(form).files.map(fontBytes));
 const F = (name) => `form1[0].${name}`;
 const NOTICE = "Some characters could not be printed. The online answers have them in full.";
 
@@ -242,25 +243,19 @@ test("needsEmbeddedFont: WinAnsi is exactly what Helvetica can encode", async ()
   assert.equal(fieldsNeedFont({ text: { a: "美" }, comments: "" }), true);
 });
 
-test("the fonts: which entry each form uses, pinned, with byte-identical fixtures", async () => {
+test("the fonts: which entry each form uses, served from our own site", () => {
   assert.equal(CJK_DRAW, "runs");
   assert.equal(draftFontsFor("en"), DRAFT_FONTS["zh-s"]);
   assert.equal(draftFontsFor("zh-s"), DRAFT_FONTS["zh-s"]);
   assert.equal(draftFontsFor("zh-t"), DRAFT_FONTS["zh-t"]);
   // 简体: SC, then Latin. 繁體: TC, then SC for the simplified characters TC
   // lacks (陈, 张, …), fetched only when needed, then Latin.
-  const names = (entry) => entry.files.map((file) => `${file.url.split("/").at(-1)}${file.ifMissing ? " (if missing)" : ""}`);
-  assert.deepEqual(names(DRAFT_FONTS["zh-s"]), ["NotoSansSC_400Regular.ttf", "NotoSans_400Regular.ttf"]);
-  assert.deepEqual(names(DRAFT_FONTS["zh-t"]), ["NotoSansTC_400Regular.ttf", "NotoSansSC_400Regular.ttf (if missing)", "NotoSans_400Regular.ttf"]);
-  for (const entry of Object.values(DRAFT_FONTS)) {
-    for (const file of entry.files) {
-      assert.match(file.url, /^https:\/\/cdn\.jsdelivr\.net\/npm\/@expo-google-fonts\/[a-z-]+@\d+\.\d+\.\d+\//);
-      const fixture = DRAFT_FONT_FIXTURES[file.url];
-      assert.ok(fixture, file.url);
-      assert.equal(fixture.sha256, file.sha256);
-      assert.equal(sha256(await fixtureBytes(file.url)), file.sha256, file.url);
-    }
-  }
+  const { sc, tc, latin } = FORM_FONTS;
+  const urls = (form) => draftFontsFor(form).files.map((file) => `${file.url}${file.ifMissing ? " (if missing)" : ""}`);
+  assert.deepEqual(urls("zh-s"), [sc.url, latin.url]);
+  assert.deepEqual(urls("zh-t"), [tc.url, `${sc.url} (if missing)`, latin.url]);
+  for (const entry of Object.values(DRAFT_FONTS))
+    for (const file of entry.files) assert.doesNotMatch(file.url, /^http/);
 });
 
 test("printable keeps what the fonts have, strips accents, then uses ?", async () => {
@@ -396,7 +391,7 @@ test("draftFontFiles fetches the 繁體 form's Simplified font only when TC lack
   const fetched = [];
   const fetchFont = (file) => {
     fetched.push(file.url.split("/").at(-1));
-    return fixtureBytes(file.url);
+    return fontBytes(file);
   };
   const filesFor = async (form, names) => {
     fetched.length = 0;
@@ -405,19 +400,19 @@ test("draftFontFiles fetches the 繁體 form's Simplified font only when TC lack
     return { bytes, fetched: [...fetched].sort() };
   };
   const tc = await filesFor("zh-t", { tp_first_name: "美", tp_last_name: "林" });
-  assert.deepEqual(tc.fetched, ["NotoSansTC_400Regular.ttf", "NotoSans_400Regular.ttf"]);
+  assert.deepEqual(tc.fetched, ["NotoSans-Regular.ttf.gz", "NotoSansTC-Regular.ttf.gz"]);
   assert.equal(tc.bytes.length, 2);
   const sc = await filesFor("zh-t", { tp_first_name: "美", tp_last_name: "陈" });
-  assert.deepEqual(sc.fetched, ["NotoSansSC_400Regular.ttf", "NotoSansTC_400Regular.ttf", "NotoSans_400Regular.ttf"]);
+  assert.deepEqual(sc.fetched, ["NotoSans-Regular.ttf.gz", "NotoSansSC-Regular.ttf.gz", "NotoSansTC-Regular.ttf.gz"]);
   // In the chain's order: TC, SC, then Latin (the subset patch reads the last).
   assert.deepEqual(sc.bytes.map((b) => b.length), (await fontFilesFor("zh-t")).map((b) => b.length));
   const hans = await filesFor("zh-s", { tp_first_name: "美", tp_last_name: "陈" });
-  assert.deepEqual(hans.fetched, ["NotoSansSC_400Regular.ttf", "NotoSans_400Regular.ttf"]);
+  assert.deepEqual(hans.fetched, ["NotoSans-Regular.ttf.gz", "NotoSansSC-Regular.ttf.gz"]);
 });
 
 test("the 繁體 13614-C prints 陈 as typed, with no missing-character notice", async () => {
   const fields = draftFields({ ...BASE, tp_last_name: "陈" }, { ...OPTIONS, form: "zh-t" });
-  const fontFiles = await draftFontFiles(draftFontsFor("zh-t"), fields, { fetchFont: (file) => fixtureBytes(file.url), fontkit });
+  const fontFiles = await draftFontFiles(draftFontsFor("zh-t"), fields, { fetchFont: fontBytes, fontkit });
   const { doc } = await build({ ...BASE, tp_last_name: "陈" }, { form: "zh-t", fontFiles, flatten: false });
   assert.ok(drawnText(doc.getPage(0)).some((line) => line.text.includes("陈")), "陈 is drawn on page 1");
   const page5 = drawnText(doc.getPage(4)).map((line) => line.text);
@@ -576,7 +571,7 @@ test("the committed vendor bundle builds a Chinese draft whose subsets decode", 
   assert.equal(typeof bundled.fontkit.create, "function");
   const fields = draftFields({ ...BASE, tp_first_name: "美", tp_last_name: "林", sp_first_name: "Żółć" }, { ...OPTIONS, form: "zh-t" });
   // What app.mjs passes: TC and Latin; TC has 美 and 林, so SC isn't fetched.
-  const files = await draftFontFiles(draftFontsFor("zh-t"), fields, { fetchFont: (file) => fixtureBytes(file.url), fontkit: bundled.fontkit });
+  const files = await draftFontFiles(draftFontsFor("zh-t"), fields, { fetchFont: fontBytes, fontkit: bundled.fontkit });
   assert.equal(files.length, 2);
   const bytes = await buildDraftPdf({
     PDFLib: bundled, fontkit: bundled.fontkit, formBytes: await formBytes("zh-t"), fontFiles: files, fields, stamp: fields.stamp,
