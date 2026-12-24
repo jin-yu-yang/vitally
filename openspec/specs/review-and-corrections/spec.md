@@ -477,7 +477,11 @@ Only staff SHALL generate the Exit Form, in the browser. The form SHALL open in 
 ### Requirement: The Remarks box shows what the Exit Form will print
 Under the Remarks box, in the reviewer questionnaire and in the Return to signing… confirmation, ViTally SHALL show the Remarks as the Exit Form will print them, with the same line breaks and the same cut, including the Local tax details that go in front. It SHALL update as the person types or changes a Local tax, and SHALL stay correct after the page redraws. It SHALL be hidden while there is nothing to print. When the Remarks will be cut, ViTally SHALL warn "Too long for the Exit Form: only the text above prints. The full text stays in ViTally.", and assistive technology SHALL hear the warning when cutting starts. The warning SHALL NOT stop the approval or the Return to signing, and the full text SHALL be stored.
 
-A character that no form font has, such as an emoji, SHALL print as "?"; the preview MAY show the character itself.
+A character that no form font has, such as an emoji, SHALL print as "?"; the preview MAY show the character itself. A character that shows nothing, such as a zero-width space or a direction mark in pasted text, SHALL be left out of both the preview and the PDF, so that every printed line stays within the Remarks' width.
+
+#### Scenario: Pasted text with invisible characters
+- **WHEN** the reviewer pastes "call back" thirty times with a zero-width space after each
+- **THEN** the preview and the PDF show the same lines as without those characters, and no printed line passes the Remarks' width
 
 #### Scenario: A short remark
 - **WHEN** the reviewer types "Bring the corrected W-2."

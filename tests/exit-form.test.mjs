@@ -17,7 +17,7 @@ import {
   withBlanks,
 } from "../src/exit-form.mjs";
 import { exitFormSource } from "../src/exit-form-source.mjs";
-import { layoutRemarks } from "../src/exit-form-remarks.mjs";
+import { REMARKS_WIDTH, layoutRemarks } from "../src/exit-form-remarks.mjs";
 import { FORM_FONTS } from "../src/form-fonts.mjs";
 import { fontBytes } from "./support/form-fonts.mjs";
 
@@ -289,6 +289,22 @@ test("a remark too long for two lines is cut at 10 pt, in English and Chinese (#
     assert.ok(remark.startsWith(lines[0]));
     allSize(sizes, 10);
     assert.ok(right <= L.remarks.x + L.remarks.width + 0.5, `ends at ${right}`);
+  }
+});
+
+test("invisible characters in pasted Remarks are not printed, and no line passes the width", async () => {
+  // fontkit draws each of these as a space the width table doesn't count.
+  for (const [what, remark, visible] of [
+    ["zero-width spaces", "call back\u200B ".repeat(30), "call back ".repeat(30)],
+    ["left-to-right marks", "call back\u200E ".repeat(30), "call back ".repeat(30)],
+    ["a Chinese sentence, one per clause", "請帶更正後的虛構表格，\u200B".repeat(12), "請帶更正後的虛構表格，".repeat(12)],
+    ["one after every letter", "W\u200B".repeat(60), "W".repeat(60)],
+    ["grapheme joiners", "W\u034F".repeat(60), "W".repeat(60)],
+  ]) {
+    const { lines, sizes, right } = await remarksLines(remark);
+    assert.ok(right <= L.remarks.x + REMARKS_WIDTH + 0.01, `${what}: ${(right - L.remarks.x).toFixed(1)} pt wide`);
+    assert.deepEqual(lines, layoutRemarks(visible).lines, what);
+    allSize(sizes, 10);
   }
 });
 

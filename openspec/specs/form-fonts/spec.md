@@ -28,10 +28,14 @@ The large font files SHALL be stored and sent already compressed, so a download'
 - **THEN** the font is used
 
 ### Requirement: A form font is used only when it is the pinned one
-Each large font SHALL have a pinned SHA-256 of its decompressed bytes. ViTally SHALL check it every time it loads the font, from the site or from the browser's store, and SHALL never draw with bytes that don't match. A kept copy that doesn't match SHALL be deleted and the font downloaded again.
+Each large font SHALL have a pinned SHA-256 of its decompressed bytes. ViTally SHALL check it every time it loads the font, from the site or from the browser's store, and SHALL never draw with bytes that don't match. A file that can't be decompressed SHALL be treated as one that doesn't match. A kept copy that doesn't match SHALL be deleted and the font downloaded again.
 
 #### Scenario: Wrong bytes from the site
 - **WHEN** the downloaded font isn't the pinned one
+- **THEN** it is neither used nor kept, and a draft's error notice says "The draft font could not be checked. Try again later."
+
+#### Scenario: A damaged download
+- **WHEN** the downloaded file can't be decompressed
 - **THEN** it is neither used nor kept, and a draft's error notice says "The draft font could not be checked. Try again later."
 
 #### Scenario: A damaged kept copy

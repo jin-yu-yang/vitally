@@ -38,9 +38,10 @@ export function createFontLoader({ fetch, caches, digest, resolve, stallMs = 30_
   // The loads under way, by cache key: callers of one file share one.
   const loading = new Map();
 
+  // Bytes that don't decompress are refused like bytes with the wrong hash.
   async function checked(bytes, file) {
-    const font = await decompressed(bytes);
-    if ((await digest(font)) !== file.sha256) {
+    const font = await decompressed(bytes).catch(() => null);
+    if (!font || (await digest(font)) !== file.sha256) {
       const error = new Error(t("draft.font_unchecked"));
       error.draftFont = true;
       throw error;

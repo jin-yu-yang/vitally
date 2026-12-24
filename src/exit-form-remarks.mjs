@@ -19,11 +19,20 @@ function localNote(entry) {
   return parts.length ? `${entry.type}: ${parts.join(", ")}` : "";
 }
 
-/** The printed Remarks: the Local notes in the form's order, then the Remarks on one line. */
+// Characters that show nothing, such as the zero-width spaces and direction
+// marks in pasted text: Unicode's format characters, and U+034F, which isn't
+// classed as one. The PDF would draw each as a space that no width counts.
+const INVISIBLE = /[\p{Cf}\u034F]/gu;
+
+/**
+ * The printed Remarks: the Local notes in the form's order, then the Remarks on
+ * one line, without the characters that show nothing.
+ */
 export function exitFormRemarks(local, remarks) {
   const entries = new Map((local ?? []).map((entry) => [entry.type, entry]));
   const notes = LOCAL_TYPES.map(([type]) => (entries.has(type) ? localNote(entries.get(type)) : ""));
-  return oneLine([...notes, oneLine(remarks)].filter(Boolean).join("; "));
+  const typed = oneLine(String(remarks ?? "").replace(INVISIBLE, ""));
+  return oneLine([...notes, typed].filter(Boolean).join("; "));
 }
 
 /**

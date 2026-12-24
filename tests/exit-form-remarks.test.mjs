@@ -68,6 +68,22 @@ test("the Local notes go ahead of the Remarks, in the form's order", () => {
   assert.equal(exitFormRemarks([SIT, npt], " Two\nlines. "), "NPT: direct deposit; SIT: e-filed, direct debit on 04/15/2027; Two lines.");
 });
 
+test("characters that show nothing are left out of the printed text", () => {
+  // Zero-width space, joiners and marks, a soft hyphen, a byte order mark, and
+  // the grapheme joiner, which Unicode doesn't class as a format character.
+  for (const ch of ["\u200B", "\u200C", "\u200D", "\u200E", "\u200F", "\u2060", "\u2066", "\u00AD", "\uFEFF", "\u034F"]) {
+    const code = ch.codePointAt(0).toString(16);
+    assert.equal(exitFormRemarks([SIT], `${ch}Call${ch} ba${ch}ck.${ch}`), "SIT: e-filed, direct debit on 04/15/2027; Call back.", code);
+    assert.equal(exitFormRemarks([], ` ${ch} `), "", code);
+  }
+});
+
+test("the preview leaves them out too", () => {
+  const fake = fakeBox();
+  paintRemarksPreview(fake.box, { remarks: "call\u200B back" });
+  assert.deepEqual(fake.shown(), ["call back"]);
+});
+
 test("an entry with nothing to add leaves the Remarks alone", () => {
   assert.equal(exitFormRemarks([{ type: "SIT", method: "paper", result: "none" }], "Done."), "Done.");
   assert.equal(exitFormRemarks(undefined, undefined), "");

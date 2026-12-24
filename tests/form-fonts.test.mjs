@@ -4,6 +4,7 @@ import { createHash } from "node:crypto";
 import { stat } from "node:fs/promises";
 import { gzipSync } from "node:zlib";
 import { FONT_CACHE, FORM_FONTS, createFontLoader, createPreloader, downloadMeter, preloadForm } from "../src/form-fonts.mjs";
+import { t } from "../src/client-text.mjs";
 import { fontBytes } from "./support/form-fonts.mjs";
 
 const sha256 = (bytes) => createHash("sha256").update(bytes).digest("hex");
@@ -94,11 +95,24 @@ test("wrong bytes are refused and not kept", async () => {
   assert.equal(caches.entries.size, 0);
 });
 
-test("a bad status and bytes that don't decompress are ordinary failures", async () => {
-  for (const answer of [() => new Response("", { status: 404 }), () => new Response(ZIPPED.slice(0, 20))]) {
-    const site = fakeFetch(answer);
-    await assert.rejects(loader({ fetch: site.fetch }).load(entry()), (error) => error instanceof Error && !error.draftFont);
+test("a damaged download that doesn't decompress is refused like wrong bytes", async () => {
+  const flipped = ZIPPED.slice();
+  flipped[12] ^= 0xff;
+  for (const [what, bytes] of [["cut short", ZIPPED.slice(0, 20)], ["a changed byte", flipped]]) {
+    const caches = fakeCaches();
+    const site = fakeFetch(() => new Response(bytes));
+    await assert.rejects(
+      loader({ fetch: site.fetch, caches }).load(entry()),
+      (error) => error.draftFont === true && error.message === t("draft.font_unchecked"),
+      what,
+    );
+    assert.equal(caches.entries.size, 0, what);
   }
+});
+
+test("a bad status is an ordinary failure", async () => {
+  const site = fakeFetch(() => new Response("", { status: 404 }));
+  await assert.rejects(loader({ fetch: site.fetch }).load(entry()), (error) => error instanceof Error && !error.draftFont);
 });
 
 test("the second load makes no request", async () => {

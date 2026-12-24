@@ -607,7 +607,8 @@ nothing is fetched from anyone else, and they add about 11 MB to the repository.
   are their licences and must be published with them.
 - **The loader.** `createFontLoader` in the same module is the only code that fetches one of these four
   fonts. (The Exit Form's small label font is fetched like the blank form: no hash check, and not
-  kept.) It decompresses, checks the SHA-256 every time, and keeps the file in Cache Storage
+  kept.) It decompresses, checks the SHA-256 every time (a file that won't decompress is refused the same
+  way), and keeps the file in Cache Storage
   (`vitally-fonts`) under that hash, so a second draft downloads nothing, also after a reload or a
   new release. Two callers share one download. A download with no data for 30 seconds fails. If the
   browser can't keep the file, the draft is still made.
@@ -685,7 +686,8 @@ in the browser from an approval's reviewer questionnaire, and nothing is uploade
   - The header and the amounts are larger than the form's 12 pt labels, and a debit date is 9 pt. A
     value wider than its place shrinks to fit, down to 6 pt, except the Remarks.
   - The Remarks are 12 pt on one line, or 10 pt on two, and never smaller. What two lines don't hold
-    is cut, ending in "…".
+    is cut, ending in "…". Characters that show nothing, such as zero-width spaces in pasted text, are
+    left out (`exitFormRemarks`).
 - **The Remarks preview.** Under both Remarks boxes (the reviewer questionnaire and the Return to
   signing dialog), `remarksPreview()` shows the lines as they will print, with a warning when they
   are cut. The preview and the PDF both use `layoutRemarks` in
