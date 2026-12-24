@@ -1,7 +1,7 @@
 # review-and-corrections Specification
 
 ## Purpose
-What a return's hand-offs between preparer and reviewer record. A preparer answers a short questionnaire when sending a return to review and again on resubmit after corrections. A reviewer answers one when approving, including the Exit Form's Federal, State and Local results. It covers what each questionnaire asks and the database's validation, who may answer, one record per submission, the prefills (previous submission, contact log, signing default from the intake's service), the review-contact step an approval settles, and who can read the answers: staff on the case page, never the client. It also covers the Exit Form PDF that staff make from an approved review's questionnaire: where it is offered, what it shows, and its known problems.
+What a return's hand-offs between preparer and reviewer record. A preparer answers a short questionnaire when sending a return to review and again on resubmit after corrections. A reviewer answers one when approving, including the Exit Form's Federal, State and Local results. It covers what each questionnaire asks and the database's validation, who may answer, one record per submission, the prefills (previous submission, contact log, signing default from the intake's service), the review-contact step an approval settles, and who can read the answers: staff on the case page, never the client. It also covers the Exit Form PDF that staff make from an approved review's questionnaire: where it is offered, what it shows, how staff see beforehand what its Remarks will print, and what is left blank when a font can't be downloaded.
 
 ## Requirements
 
@@ -311,31 +311,6 @@ For Federal and for State, when the questionnaire has that group, the Exit Form 
 - **WHEN** the Federal group says paper with a result of `none`
 - **THEN** the form ticks only paper, and writes no amount
 
-### Requirement: The Exit Form's Other Tax rows can be filled by hand
-Under Other Tax, the Exit Form SHALL cover the template's own boxes and print one row for each Local type (NPT, BIRT, EET, SIT, PAIBWTR), each with a box, an amount line, Owe and Refund, whether or not it applies, so the same layout can be filled by hand. A Local type on the questionnaire SHALL have its box ticked and, for a refund or an amount owed, its Owe or Refund ticked and its amount written. E-file, direct deposit, direct debit and a debit date have no place on a row, so they SHALL go to the front of the Remarks. Every Exit Form SHALL use the Traditional Chinese Noto font for these rows, so it SHALL fetch that font, pinned and checked like the drafts' fonts.
-
-Known problem, see #122: if the font can't be fetched or fails its check, no Exit Form can be made, even for a client with no Chinese in their details. This records current behaviour, not the intended one.
-
-#### Scenario: Every Local type has a row
-- **WHEN** the questionnaire has no Local entry
-- **THEN** the form still prints a row for each of NPT, BIRT, EET, SIT and PAIBWTR, with nothing ticked
-
-#### Scenario: A Local tax that applies
-- **WHEN** the questionnaire has Local SIT, owe 45.00
-- **THEN** the SIT row has its box and Owe ticked, and 45.00 written
-
-#### Scenario: A Local tax with no refund or amount owed
-- **WHEN** the questionnaire has Local EET with a result of `none`
-- **THEN** the EET row has only its box ticked, with no amount
-
-#### Scenario: Details with no place on a row
-- **WHEN** the questionnaire has a Local entry that is e-filed and paid by direct debit
-- **THEN** those details are at the front of the Remarks
-
-#### Scenario: A failed font check stops the form (known problem, #122)
-- **WHEN** the font's bytes are not the pinned ones
-- **THEN** no form is made, and the tab and the error notice say so
-
 ### Requirement: The Exit Form's template and PDF carry no author
 The blank template `src/forms/exit-form-pcdc.pdf` SHALL have no Author or Title in its document info. The template has no form fields, so each value SHALL be drawn at a fixed place on the page. The local server SHALL serve the template by its exact name. A generated Exit Form SHALL be one page, with an empty Author, and the Title "Exit Form".
 
@@ -454,7 +429,7 @@ Only staff SHALL generate the Exit Form, in the browser. The form SHALL open in 
 
 #### Scenario: The form opens in a new tab
 
-- **WHEN** a reviewer presses "Download Exit Form" on an approved review
+- **WHEN** a reviewer presses "Download Exit Form" on an approved review and every font it needs is available
 - **THEN** a new tab shows a one-page PDF, and the case's stage and revision are unchanged
 
 #### Scenario: A blocked tab offers the link beside the button
@@ -490,7 +465,7 @@ Only staff SHALL generate the Exit Form, in the browser. The form SHALL open in 
 
 #### Scenario: A failure says so and can be tried again
 
-- **WHEN** the form can't be made
+- **WHEN** the blank form or its label font can't be loaded, or the PDF can't be built
 - **THEN** the tab SHALL say “The Exit Form could not be made. Close this tab and try again.” and the case page's error notice SHALL say “The Exit Form could not be made. Try again.”
 - **AND** pressing the notice's Try again once the cause is gone SHALL build the form again
 
@@ -499,26 +474,123 @@ Only staff SHALL generate the Exit Form, in the browser. The form SHALL open in 
 - **WHEN** a client session reaches the Exit Form's action
 - **THEN** no form is made, and no client screen offers the button
 
-### Requirement: The Exit Form renders readable values within its template
+### Requirement: The Remarks box shows what the Exit Form will print
+Under the Remarks box, in the reviewer questionnaire and in the Return to signing… confirmation, ViTally SHALL show the Remarks as the Exit Form will print them, with the same line breaks and the same cut, including the Local tax details that go in front. It SHALL update as the person types or changes a Local tax, and SHALL stay correct after the page redraws. It SHALL be hidden while there is nothing to print. When the Remarks will be cut, ViTally SHALL warn "Too long for the Exit Form: only the text above prints. The full text stays in ViTally.", and assistive technology SHALL hear the warning when cutting starts. The warning SHALL NOT stop the approval or the Return to signing, and the full text SHALL be stored.
 
-Filled values SHALL be bold unless Helvetica cannot draw a character, in which case the entire value SHALL use the downloaded font. Federal and State debit dates SHALL fit in full at 9 pt. Their areas SHALL preserve consistent borders, underlines, readable bilingual labels and separation from Mail Check. Empty date areas SHALL remain suitable for handwriting.
+A character that no form font has, such as an emoji, SHALL print as "?"; the preview MAY show the character itself. A character that shows nothing, such as a zero-width space or a direction mark in pasted text, SHALL be left out of both the preview and the PDF, so that every printed line stays within the Remarks' width.
+
+#### Scenario: Pasted text with invisible characters
+- **WHEN** the reviewer pastes "call back" thirty times with a zero-width space after each
+- **THEN** the preview and the PDF show the same lines as without those characters, and no printed line passes the Remarks' width
+
+#### Scenario: A short remark
+- **WHEN** the reviewer types "Bring the corrected W-2."
+- **THEN** the preview shows it on one line, with no warning
+
+#### Scenario: A remark that will be cut
+- **WHEN** the reviewer types Remarks that two lines at 10 pt don't hold
+- **THEN** the preview shows two lines ending in "…", the same two lines the PDF prints, and the warning shows
+
+#### Scenario: Shortened again
+- **WHEN** the reviewer shortens those Remarks until they fit
+- **THEN** the warning goes, and the preview shows all of them
+
+#### Scenario: Local tax details take room
+- **WHEN** the reviewer fills Local SIT as e-filed and owed by direct debit on 04/15/2027, and types Remarks
+- **THEN** the preview starts "SIT: e-filed, direct debit on 04/15/2027; " and then shows the Remarks
+
+#### Scenario: The Return to signing confirmation
+- **WHEN** an admin types long Remarks in the Return to signing… confirmation
+- **THEN** the same preview and warning show there
+
+#### Scenario: Approving with a cut remark
+- **WHEN** the reviewer approves while the warning shows
+- **THEN** the approval is accepted and the full Remarks are stored
+
+### Requirement: An Exit Form whose font can't be downloaded leaves that value blank
+When a font that the taxpayer's name or the Remarks need can't be downloaded or fails its check, ViTally SHALL still make the Exit Form, with that value left blank and never printed in part. Every other value SHALL be printed. The new tab SHALL first say "A font could not be downloaded, so this Exit Form has blanks. Write in by hand: <list>.", where the list names "Taxpayer name", "Remarks" or both, and SHALL offer "Open the form" and "Try again". Try again SHALL use the same tab. If the browser blocked the tab, the download link beside the button SHALL carry the same sentence. The case SHALL be unchanged.
+
+#### Scenario: A Chinese name with no font
+- **WHEN** staff make the Exit Form for 美 Chen and the Chinese font can't be downloaded
+- **THEN** the tab names "Taxpayer name", and "Open the form" shows a one-page form with the name blank and every other value printed
+
+#### Scenario: Only the value that needs the font is blank
+- **WHEN** the name is Mei Chen, the Remarks are in Chinese, and the Chinese font can't be downloaded
+- **THEN** the name is printed and only "Remarks" is listed
+
+#### Scenario: Wrong bytes
+- **WHEN** the downloaded font isn't the pinned one
+- **THEN** it is not used, and the form is made with the blank
+
+#### Scenario: Try again works
+- **WHEN** staff press "Try again" and the font can now be downloaded
+- **THEN** the same tab shows the complete form
+
+#### Scenario: Open the form after waiting
+- **WHEN** staff press "Open the form" more than 60 seconds after the tab said there were blanks
+- **THEN** the form still opens
+
+#### Scenario: A blocked tab
+- **WHEN** the browser blocks the tab and the form has blanks
+- **THEN** the download link beside the button carries the sentence that names them
+
+#### Scenario: Signed out meanwhile
+- **WHEN** the person who made the form signs out, and then presses "Open the form" or "Try again" in the tab
+- **THEN** the tab closes and no form is shown
+
+### Requirement: The Exit Form prints a row for every Local tax
+Under Other Tax, the Exit Form SHALL cover the template's own boxes and print one row for each Local type (NPT, BIRT, EET, SIT, PAIBWTR), each with a box, an amount line, Owe and Refund, whether or not it applies, so the same layout can be filled by hand. A Local type on the questionnaire SHALL have its box ticked and, for a refund or an amount owed, its Owe or Refund ticked and its amount written. E-file, direct deposit, direct debit and a debit date have no place on a row, so they SHALL go to the front of the Remarks. These rows and their label SHALL be drawn with a small font shipped with the site that holds only their characters, so they SHALL NOT need a large font download.
+
+#### Scenario: Every Local type has a row
+- **WHEN** the questionnaire has no Local entry
+- **THEN** the form still prints a row for each of NPT, BIRT, EET, SIT and PAIBWTR, with nothing ticked
+
+#### Scenario: A Local tax that applies
+- **WHEN** the questionnaire has Local SIT, owe 45.00
+- **THEN** the SIT row has its box and Owe ticked, and 45.00 written
+
+#### Scenario: A Local tax with no refund or amount owed
+- **WHEN** the questionnaire has Local EET with a result of `none`
+- **THEN** the EET row has only its box ticked, with no amount
+
+#### Scenario: Details with no place on a row
+- **WHEN** the questionnaire has a Local entry that is e-filed and paid by direct debit
+- **THEN** those details are at the front of the Remarks
+
+#### Scenario: The rows need no large font
+- **WHEN** the Exit Form is made for a client whose name and Remarks Helvetica can draw
+- **THEN** no form font but the small label font is downloaded, and every row and label is printed
+
+#### Scenario: Every label has its characters
+- **WHEN** the label font is checked against the form's fixed labels
+- **THEN** it has a glyph for every character of every label
+
+### Requirement: The Exit Form's values are readable and fit the template
+
+Filled values SHALL be bold. A value Helvetica cannot draw in full SHALL be drawn in Noto Sans Bold, except the characters that font lacks, such as Chinese characters, which SHALL be drawn in the regular-weight Chinese font. This difference in weight is accepted. Federal and State debit dates SHALL fit in full at 9 pt. Their areas SHALL preserve consistent borders, underlines, readable bilingual labels and separation from Mail Check. Empty date areas SHALL remain suitable for handwriting.
+
+Remarks SHALL be drawn at 12 pt on one line when they fit, otherwise at 10 pt on up to two lines, and SHALL never be drawn smaller than 10 pt. When two lines at 10 pt don't hold them, the second line SHALL end in “…”. The Local tax details at the front of the Remarks count as part of them. Lines SHALL break at spaces or between Chinese characters; a word SHALL be split only when it is wider than a line.
 
 #### Scenario: Filled values shrink to fit their places
 
 - **WHEN** the form lays out the tax year, form date, client number, name or amounts
 - **THEN** those values SHALL start larger than the form's 12 pt English labels, Remarks SHALL start at 12 pt, and debit dates SHALL start at 9 pt
-- **AND** a filled value wider than its place SHALL shrink to fit, down to 6 pt, and SHALL be cut and end in “…” if it still does not fit
-- **AND** Remarks SHALL occupy one line
+- **AND** a filled value other than Remarks that is wider than its place SHALL shrink to fit, down to 6 pt, and SHALL be cut and end in “…” if it still does not fit
 
 #### Scenario: Header values and amounts are bold and larger than the labels
 
 - **WHEN** the form shows a tax year, a date, a client number, the name Mei Chen and a Federal amount
 - **THEN** each is drawn in bold, larger than 12 pt
 
-#### Scenario: A name Helvetica can't draw is not bold
+#### Scenario: A name Helvetica can't draw is bold
 
-- **WHEN** the taxpayer's first name has a character Helvetica can't draw, such as a Chinese character, ễ or Ł
-- **THEN** the whole name is drawn in the downloaded font, not in bold
+- **WHEN** the taxpayer's name is "Nguyễn Chen"
+- **THEN** the whole name is drawn in Noto Sans Bold
+
+#### Scenario: Chinese characters are regular weight
+
+- **WHEN** the taxpayer's name is "美 Chen"
+- **THEN** 美 is drawn in the regular-weight Chinese font and Chen in Noto Sans Bold
 
 #### Scenario: A debit date is readable
 
@@ -535,13 +607,13 @@ Filled values SHALL be bold unless Helvetica cannot draw a character, in which c
 - **WHEN** the Remarks are "Bring the corrected W-2."
 - **THEN** the form shows them whole, at 12 pt
 
-#### Scenario: A longer remark is drawn smaller
+#### Scenario: A longer remark uses two lines
 
-- **WHEN** the Remarks are wider than their place at 12 pt but fit at 6 pt
-- **THEN** the form shows them whole, smaller than 12 pt and at least 6 pt
+- **WHEN** the Remarks are "Bring the corrected W-2 from the restaurant job and the state notice to the signing visit. Call us."
+- **THEN** the form shows them whole at 10 pt, on two lines
 
-#### Scenario: A remark too long for the line is cut (known problem, #122)
+#### Scenario: A remark too long for two lines is cut
 
 - **WHEN** the Remarks are 2000 characters
-- **THEN** the form shows the start of them at 6 pt, ending in "…"
-- **AND** the reviewer is not told that the rest was cut. This records current behaviour, not the intended one.
+- **THEN** the form shows the start of them on two lines at 10 pt, ending in "…"
+- **AND** the full text stays in the review's answers in ViTally

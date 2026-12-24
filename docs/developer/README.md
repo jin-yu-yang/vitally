@@ -102,6 +102,11 @@ src/
   volunteer-workload.mjs   The Workload's pure logic: per-volunteer counts, stalled cases, Unassigned, drawer candidates.
   update-views.mjs         The Notifications panel, the admin's Post an update screen, and their dialogs.
   posted-updates.mjs       Posted updates' pure logic: the empty form, validation, audience text, pinning.
+  form-fonts.mjs           The PDFs' fonts: the pinned list, the loader (decompress, check, keep), loading ahead.
+  exit-form-remarks.mjs    The Exit Form's Remarks: the printed lines, for the PDF and the preview.
+  exit-form-labels.mjs     The Exit Form's own labels, which its small font is made from.
+  exit-form-widths.mjs     Generated: character widths for the Remarks. Never edit by hand.
+  fonts/                   The PDFs' fonts, compressed (about 11 MB), the label font, and their licences.
   ui.mjs                   HTML helpers, escaping, labels, icons, focus preservation.
   sample-data.mjs          Fictional form filling for demos (version 2).
   styles.css               All styles.
@@ -116,6 +121,7 @@ supabase/
 tools/
   admin/                   Privileged tooling: target guards, migrate, roster, workspace setup.
   build.mjs                Rebuilds the four files in src/vendor/.
+  build-fonts.mjs          Builds the Exit Form's label font and the character widths from src/fonts.
   build-intake-catalogue.mjs  Builds the catalogue data module and its migration from docs/intake-questions.
 tests/
   *.test.mjs               Unit tests (no network).

@@ -108,9 +108,9 @@ scheduled week by week yet. Real-client prerequisites are collected in
   ([#158](https://github.com/jin-yu-yang/vitally/issues/158)).
 - Remove the remaining demo wording ([#58](https://github.com/jin-yu-yang/vitally/issues/58)); rename
   "senior version" to "conversational version" (tester suggestion).
-- Exit Form and drafts: long Remarks cut off, font downloads ([#122](https://github.com/jin-yu-yang/vitally/issues/122),
-  [#121](https://github.com/jin-yu-yang/vitally/issues/121)); the 2026 revision of Form 13614-C
-  ([#42](https://github.com/jin-yu-yang/vitally/issues/42)).
+- Exit Form and drafts: a preview of where long Remarks are cut (done, [#122](https://github.com/jin-yu-yang/vitally/issues/122)),
+  and the forms' fonts from ViTally's own site (done, [#121](https://github.com/jin-yu-yang/vitally/issues/121));
+  the 2026 revision of Form 13614-C ([#42](https://github.com/jin-yu-yang/vitally/issues/42)).
 - May follow during the season: same-day service ([#163](https://github.com/jin-yu-yang/vitally/issues/163)),
   amendments ([#155](https://github.com/jin-yu-yang/vitally/issues/155)), the client's place in the
   queue ([#164](https://github.com/jin-yu-yang/vitally/issues/164)), a volunteer's own cases

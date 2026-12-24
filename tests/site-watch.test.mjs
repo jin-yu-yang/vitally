@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { recordSiteResponse } from "./support/site-watch.mjs";
+import { recordSiteResponse, recordStrayFont } from "./support/site-watch.mjs";
 
 // The browser suites' site-response guard (design D11), without a browser:
 // the one decision watchSite makes for every response.
@@ -24,7 +24,7 @@ test("a 200 or a 304 from the site is not recorded", () => {
 
 test("a 404 from another origin is not recorded", () => {
   assert.deepEqual(watch(fake("http://127.0.0.1:54321/rest/v1/missing", 404)), []);
-  assert.deepEqual(watch(fake("https://cdn.jsdelivr.net/missing.ttf", 404)), []);
+  assert.deepEqual(watch(fake("https://example.org/missing.ttf", 404)), []);
 });
 
 test("a declared URL's 500 is not recorded, and an undeclared one is", () => {
@@ -37,4 +37,24 @@ test("a declared URL's 500 is not recorded, and an undeclared one is", () => {
 
 test("an unparsable URL is ignored", () => {
   assert.deepEqual(watch(fake("not a url", 404)), []);
+});
+
+test("a font asked of another site is recorded, however it is fetched", () => {
+  const strays = (url, type) => {
+    const sink = [];
+    recordStrayFont({ url: () => url, resourceType: () => type }, { appOrigin: origin, sink });
+    return sink.map((entry) => entry.url);
+  };
+  for (const [url, type] of [
+    ["https://example.org/NotoSans.ttf", "fetch"],
+    ["https://example.org/NotoSans.ttf.gz?v=1", "fetch"],
+    ["https://example.org/css-font", "font"],
+  ])
+    assert.deepEqual(strays(url, type), [url]);
+  for (const [url, type] of [
+    [`${origin}/src/fonts/NotoSans-Regular.ttf.gz`, "fetch"],
+    ["https://example.org/page", "document"],
+    ["data:font/ttf;base64,AAAA", "font"],
+  ])
+    assert.deepEqual(strays(url, type), []);
 });

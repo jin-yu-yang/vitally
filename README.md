@@ -83,6 +83,7 @@ npm run test:auth-browser       # sign-in, real Chrome and Firefox
 npm run test:browser:ty2026     # tax year 2026 intake and drafts, Chrome
 npm run test:browser            # the full story, ~20–25 min
 npm run build:hant -- --check   # 繁體 is up to date
+npm run build:fonts -- --check  # the Exit Form's label font and widths are up to date
 ```
 
 CI runs them on every pull request. Which to run for a change: [`CLAUDE.md`](CLAUDE.md), Verification.

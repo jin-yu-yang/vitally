@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
-import { mkdir, mkdtemp, readFile, rm } from "node:fs/promises";
+import { mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
@@ -17,6 +17,8 @@ import {
 } from "./support/browser-fixture.mjs";
 import { applyArgs } from "./support/database-fixture.mjs";
 import { consent14446, draftBytes, sign14446, startApplication } from "./browser-helpers.mjs";
+import { exitFormPicture, exitFormText, pdfFromTab } from "./support/exit-form-pdf.mjs";
+import { fontName, forgetFonts, holdFont, keptFonts, spoilFont, waitForKeptFonts, watchFonts } from "./support/font-traffic.mjs";
 import { readZip } from "./support/read-zip.mjs";
 import { EXPORT_FILES } from "../src/season-export.mjs";
 import { openDatabase } from "../tools/admin/database.mjs";
@@ -84,7 +86,8 @@ import {
 } from "./support/story-pages.mjs";
 import { REFERENCE_PATTERN, SQLSTATE_ERROR_CODES } from "../src/contracts.mjs";
 import { screeningCheckKeys } from "../src/case-actions.mjs";
-import { DRAFT_FONT_FIXTURES } from "../src/draft-pdf.mjs";
+import { layoutRemarks } from "../src/exit-form-remarks.mjs";
+import { FORM_FONTS } from "../src/form-fonts.mjs";
 import { cardsFor } from "../src/document-cards.mjs";
 import { CONTACT_NOT_SHOWN } from "../src/staff-views.mjs";
 import { todayIso } from "../src/questionnaires.mjs";
@@ -150,6 +153,13 @@ const RESOLUTION_NOTE = "Simulated call ended; the office task is done.";
 // Internal staff text. It must never appear in a client window.
 const FINDINGS = "Internal only: recheck the simulated mileage total before approval.";
 const CORRECTION_NOTE = "Recorded the corrected simulated total in TaxSlayer.";
+// The Exit Form's Remarks (#122): one short, one too long for two printed lines
+// (300 characters), and the one the class case is approved with, "fictional
+// remarks" in Traditional Chinese, so its form needs the large Chinese font.
+const SHORT_REMARKS = "Bring the corrected W-2.";
+const LONG_REMARKS = "Please bring the corrected fictional W-2. ".repeat(8).slice(0, 300);
+const PRINTED_REMARKS = "虛構備註";
+const REMARKS_CUT = "Too long for the Exit Form: only the text above prints. The full text stays in ViTally.";
 const EDITED_BEST_TIME_NOTE = "Text first; a fictional call after 6 pm is fine.";
 const OFFLINE_CITY = "Riverbend";
 const MINE_CITY = "Keepmine City";
@@ -445,6 +455,18 @@ async function fillReviewer(page, answers) {
   }
   if (remarks !== undefined) await page.locator(fieldIdOf("rev", "remarks")).fill(remarks, { timeout: CLICK_MS });
 }
+
+/** What the page's one Remarks preview shows: its lines (none while hidden) and its warning. */
+const readRemarksPreview = async (page) => {
+  const box = page.locator("[data-remarks-preview]");
+  assert.equal(await box.count(), 1, "the page does not have exactly one Remarks preview");
+  return await box.evaluate((node) => ({
+    lines: node.querySelector("[data-remarks-print]").hidden
+      ? []
+      : [...node.querySelectorAll("[data-remarks-lines] span")].map((line) => line.textContent),
+    warning: node.querySelector("[data-remarks-cut]").textContent,
+  }));
+};
 
 /** A `datetime-local` value ("YYYY-MM-DDTHH:MM") moved back by whole hours. */
 function hoursBefore(value, hours) {
@@ -894,6 +916,14 @@ async function runPermutation(t, roles) {
       shot.overflow.clientWidth,
       `${name}: the page scrolls sideways at ${MOBILE_WIDTH}px`,
     );
+  };
+
+  // A picture that is not a page at the two evidence widths.
+  const keepPicture = async (name, png) => {
+    await mkdir(SHOTS, { recursive: true });
+    const file = path.join(SHOTS, `${tag}--${name}.png`);
+    await writeFile(file, png);
+    evidence.screenshots.push(path.relative(ROOT, file));
   };
 
   // A staff page for the design docs: at the narrow widths the sidebar is an
@@ -1538,12 +1568,9 @@ async function runPermutation(t, roles) {
       // it, which leaves nothing to read. Here the page is the staff window.
       let staffDraft = `not run: the staff engine is ${roles.staff}, which may download the PDF instead of opening it`;
       if (roles.staff === "chrome") {
-        const stray = [];
-        await staff.route("https://cdn.jsdelivr.net/**", (route) => {
-          stray.push(route.request().url());
-          return route.abort();
-        });
+        const fonts = watchFonts(staff);
         await waitForQuiet(staff);
+        const pressed = fonts.mark();
         const opened = staff.waitForEvent("popup", { timeout: CLICK_MS });
         await staff
           .locator('#case-panel-intake [data-action="view-draft"]:not([data-draft])[data-form="en"]')
@@ -1555,11 +1582,11 @@ async function runPermutation(t, roles) {
           return { head: String.fromCharCode(...bytes.slice(0, 5)), size: bytes.length };
         });
         await popup.close();
-        await staff.unrouteAll({ behavior: "wait" });
         assert.equal(staffDraft.head, "%PDF-");
         assert.ok(staffDraft.size > 100 * 1024, `the staff draft is only ${staffDraft.size} bytes`);
-        // The sample's names are in Latin letters: no font is fetched.
-        assert.deepEqual(stray, [], "the staff draft fetched a font");
+        // The sample's answers are in Latin letters: no font is fetched for the
+        // draft, and none ahead of it either.
+        assert.deepEqual(fonts.since(pressed), {}, "the staff draft fetched a font");
       }
       evidence.story.staffDraft = staffDraft;
 
@@ -3041,6 +3068,43 @@ async function runPermutation(t, roles) {
       assert.equal((await caseById(fixture, classCase.id)).stage, "reviewing");
       assert.equal(await staff.locator(".modal").count(), 0, "a dialog opened for the refused approval");
 
+      // Under Remarks, what the Exit Form will print (#122): a short one whole,
+      // a long one on two lines ending in "…" with a warning.
+      const remarks = staff.locator(fieldIdOf("rev", "remarks"));
+      assert.deepEqual(await readRemarksPreview(staff), { lines: [], warning: "" }, "an empty Remarks box has a preview");
+      await remarks.fill(SHORT_REMARKS, { timeout: CLICK_MS });
+      assert.deepEqual(await readRemarksPreview(staff), { lines: [SHORT_REMARKS], warning: "" });
+      await remarks.fill(LONG_REMARKS, { timeout: CLICK_MS });
+      const cutPreview = { lines: layoutRemarks(LONG_REMARKS).lines, warning: REMARKS_CUT };
+      assert.equal(cutPreview.lines.length, 2);
+      assert.ok(cutPreview.lines[1].endsWith("…"), "the long Remarks are not too long for two lines");
+      assert.deepEqual(await readRemarksPreview(staff), cutPreview);
+      // A redraw from elsewhere while the reviewer is in the box takes neither
+      // the text, the caret nor the preview.
+      await remarks.focus({ timeout: CLICK_MS });
+      await remarks.evaluate((box) => box.setSelectionRange(7, 7));
+      await rebuiltBy(
+        staff,
+        () => fixture.database.sql("update public.cases set revision=revision where id=$1", [classCase.id]),
+        "a no-change update on the class case",
+      );
+      assert.deepEqual(
+        await staff.evaluate(() => {
+          const box = document.activeElement;
+          return { id: box?.id, value: box?.value, start: box?.selectionStart, end: box?.selectionEnd };
+        }),
+        { id: "field-rev-remarks", value: LONG_REMARKS, start: 7, end: 7 },
+        "a redraw from elsewhere took the Remarks, or the caret in them",
+      );
+      assert.deepEqual(await readRemarksPreview(staff), cutPreview, "a redraw from elsewhere took the Remarks preview");
+      await keepPicture(`staff-remarks-preview-${DESKTOP.width}`, await staff.screenshot({ fullPage: true }));
+      await shootWithoutSidebar(staff, "staff-remarks-preview");
+      assert.deepEqual(await readRemarksPreview(staff), cutPreview, "the Remarks preview went with the sidebar");
+      // Shortened until they fit, the warning goes.
+      await remarks.fill(SHORT_REMARKS, { timeout: CLICK_MS });
+      assert.deepEqual(await readRemarksPreview(staff), { lines: [SHORT_REMARKS], warning: "" }, "the warning outlived the long Remarks");
+      evidence.story.remarksPreview = "two lines and the warning, kept through a redraw from elsewhere, gone once shortened";
+
       // Now the half-filled entry is finished, a Federal one is added, and the
       // reviewer answers No to having gone over the return.
       await actQuestionnaire(
@@ -3056,7 +3120,7 @@ async function runPermutation(t, roles) {
               federal: { method: "efile", result: "refund", amount: "120.00", refundBy: "direct_deposit" },
               "local.SIT": { method: "efile", result: "owe", amount: "45.00", oweBy: "mail_check" },
             },
-            remarks: "Fictional remarks for the exit form.",
+            remarks: PRINTED_REMARKS,
           }),
         { badge: "Ready to exit" },
       );
@@ -3221,9 +3285,11 @@ async function runPermutation(t, roles) {
       const filename = `exit-form-${expected.client_number}.pdf`;
       const exitForm = { engine: roles.staff };
       const office = roleWins.siteCoordinator.page;
-      const reviewer = roleWins.reviewer.page;
-      const fontRoutes = [];
-      const wrongFont = { on: false };
+      // The class case is a married couple's, so the Exit Form names both, as
+      // src/exit-form.mjs joins them.
+      const printedName = expected.sp_first_name
+        ? `${expected.first_name} ${expected.last_name} & ${expected.sp_first_name} ${expected.sp_last_name}`
+        : `${expected.first_name} ${expected.last_name}`;
       const buttonSelector = '[data-action="view-exit-form"]';
       const linkSelector = "#exit-form-ready-link";
       const errorSelector = '.notice.error:has-text("The Exit Form could not be made")';
@@ -3242,6 +3308,16 @@ async function runPermutation(t, roles) {
         assert.match(url, /^blob:/);
         assert.equal(await link.getAttribute("download"), filename);
         return { link, url };
+      };
+
+      // Presses the same button with the new tab allowed, and returns the tab.
+      const pressIntoTab = async (page) => {
+        await waitForQuiet(page);
+        const opened = page.waitForEvent("popup", { timeout: CLICK_MS });
+        await page
+          .locator(`#case-panel-overview ${buttonSelector}[data-review="${expected.review_id}"]`)
+          .click({ timeout: CLICK_MS });
+        return await opened;
       };
 
       const downloadExitForm = async (page, link) => {
@@ -3301,21 +3377,6 @@ async function runPermutation(t, roles) {
 
       const volunteerWin = await openWindow(staffEngine);
       try {
-        // The fonts come from the packages npm installed, never the internet.
-        for (const [url, file] of Object.entries(DRAFT_FONT_FIXTURES)) {
-          const bytes = await readFile(path.join(ROOT, file.path));
-          const handler = (route) =>
-            route.fulfill({
-              status: 200,
-              headers: { "content-type": "font/ttf", "access-control-allow-origin": "*" },
-              body: wrongFont.on ? Buffer.from("not the pinned font") : bytes,
-            });
-          for (const page of [reviewer, office, volunteerWin.page]) {
-            await page.route(url, handler);
-            fontRoutes.push([page, url, handler]);
-          }
-        }
-
         // Firefox may download a blob PDF instead of showing it in the new tab.
         if (roles.staff === "chrome") {
           const press = async () => {
@@ -3337,11 +3398,7 @@ async function runPermutation(t, roles) {
           for (const wanted of [
             String(expected.season - 1),
             String(expected.client_number),
-            // The class case is a married couple's, so the Exit Form names
-            // both, as src/exit-form.mjs joins them.
-            expected.sp_first_name
-              ? `${expected.first_name} ${expected.last_name} & ${expected.sp_first_name} ${expected.sp_last_name}`
-              : `${expected.first_name} ${expected.last_name}`,
+            printedName,
             `$${expected.exit_form.federal.amount}`,
           ])
             assert.ok(strings.includes(wanted), `the Exit Form does not print ${JSON.stringify(wanted)}: ${JSON.stringify(strings)}`);
@@ -3359,7 +3416,12 @@ async function runPermutation(t, roles) {
           await use("siteCoordinator");
           await openBoard(staff, OFFICE_BOARD_HEADING);
           await openCaseByReference(staff, sample.reference);
-          wrongFont.on = true;
+          // A failed font leaves a blank (below); without the blank form there
+          // is nothing to print on.
+          const blankForm = "**/src/forms/exit-form-pcdc.pdf";
+          await staff.route(blankForm, (route) =>
+            route.fulfill({ status: 200, contentType: "application/pdf", body: "not the form" }),
+          );
           const failed = await press();
           await waitFor(
             failed,
@@ -3377,7 +3439,7 @@ async function runPermutation(t, roles) {
           );
           assert.equal(await failed.title(), "Exit Form");
           await failed.close();
-          wrongFont.on = false;
+          await staff.unroute(blankForm);
           const retried = staff.waitForEvent("popup", { timeout: ARRIVAL_MS }).catch(() => null);
           await waitForQuiet(staff);
           await staff
@@ -3408,6 +3470,68 @@ async function runPermutation(t, roles) {
 
         await use("siteCoordinator", sample.reference);
         await openCaseTab(office, "overview");
+
+        // A font that can't be downloaded leaves its value blank (#122): the tab
+        // says what to write in by hand and offers the form or another try. In
+        // both browsers: Firefox downloads the PDF, and the tab stays.
+        //
+        // The page loads this form's fonts ahead once per page load. So that
+        // nothing is under way when the check begins, the office's window starts
+        // again with no fonts (they are thrown away while no page of the app is
+        // open in it), and the check waits until it keeps both.
+        const { latinBold, tc } = FORM_FONTS;
+        const officeFonts = watchFonts(office);
+        await waitForQuiet(office);
+        await office.goto(`${fixture.appOrigin}/src/styles.css`);
+        await forgetFonts(office);
+        const restarted = officeFonts.mark();
+        await office.goto(`${fixture.appOrigin}/app/`);
+        await waitForCaseWorkspace(office, sample.reference, ARRIVAL_MS);
+        await watchAlerts(office);
+        await openCaseTab(office, "overview");
+        await waitForKeptFonts(office, [latinBold, tc]);
+        assert.deepEqual(
+          officeFonts.since(restarted),
+          { [fontName(latinBold)]: 1, [fontName(tc)]: 1 },
+          "the office's window did not load this form's fonts ahead, once each",
+        );
+        await forgetFonts(office);
+        const mendFont = await spoilFont(office, tc);
+        const saysBlank = (tab) =>
+          waitFor(
+            tab,
+            "the Exit Form tab to name the blank Remarks",
+            (wanted) => document.body?.textContent.startsWith(wanted) && document.querySelectorAll("button").length === 2,
+            "A font could not be downloaded, so this Exit Form has blanks. Write in by hand: Remarks.",
+            ARRIVAL_MS,
+          );
+        const pressInTab = (tab, name) => tab.getByRole("button", { name, exact: true }).click({ timeout: CLICK_MS });
+        const blankTab = await pressIntoTab(office);
+        await saysBlank(blankTab);
+        assert.deepEqual(await keptFonts(office), [fontName(latinBold)], "a font with the wrong bytes was kept");
+        await shoot(blankTab, "exit-form-blanks");
+        const withBlank = await exitFormText(await pdfFromTab(blankTab, () => pressInTab(blankTab, "Open the form")));
+        assert.equal(withBlank.pages, 1, "the Exit Form with a blank is not one page");
+        assert.ok(withBlank.text.includes(printedName.replaceAll(" ", "")), "the Exit Form with a blank does not print the name");
+        assert.ok(!withBlank.text.includes(PRINTED_REMARKS), "the Exit Form printed Remarks without their font");
+        assert.ok(!withBlank.text.includes("SIT:e-filed"), "the Exit Form printed part of the Remarks");
+        await blankTab.close();
+
+        // Try again, once the font can be had, makes the whole form in the same tab.
+        const secondTab = await pressIntoTab(office);
+        await saysBlank(secondTab);
+        await mendFont();
+        const openTabs = office.context().pages().length;
+        const wholeForm = await pdfFromTab(secondTab, () => pressInTab(secondTab, "Try again"));
+        assert.equal(office.context().pages().length, openTabs, "Try again opened another tab");
+        const whole = await exitFormText(wholeForm);
+        assert.equal(whole.pages, 1, "the Exit Form is not one page");
+        for (const wanted of [printedName, `SIT: e-filed; ${PRINTED_REMARKS}`])
+          assert.ok(whole.text.includes(wanted.replaceAll(" ", "")), `the Exit Form does not print ${JSON.stringify(wanted)}`);
+        await secondTab.close();
+        await keepPicture("exit-form-printed", await exitFormPicture(office.context(), fixture.appOrigin, wholeForm));
+        exitForm.blanks = "the tab named Remarks; Open the form left them blank; Try again printed them, in the same tab";
+
         assert.ok(expected.earlier_review_id, "this case has no earlier review attempt");
         assert.equal(await office.locator(`${buttonSelector}[data-review="${expected.earlier_review_id}"]`).count(), 0);
 
@@ -3452,14 +3576,37 @@ async function runPermutation(t, roles) {
           capabilities: ["prepare"],
         });
         const volunteer = volunteerWin.page;
+        const volunteerFonts = watchFonts(volunteer);
         await loginTestUser({
           page: volunteer,
           actor: { key: "exit_form_volunteer", email: volunteerAccount.email, userId: volunteerAccount.userId },
           fixture,
           heading: WORK_BOARD_HEADING,
         });
+        // A new window keeps no fonts and loads this form's ahead. Pressed while
+        // the Chinese one is on its way, the button waits for that same
+        // download, and the tab says how large it is.
+        const heldFont = await holdFont(volunteer, tc);
         await openCaseByReference(volunteer, sample.reference);
         await openCaseTab(volunteer, "overview");
+        await heldFont.asked();
+        const waitingTab = await pressIntoTab(volunteer);
+        await waitFor(
+          waitingTab,
+          "the Exit Form tab to name the size of the download",
+          (wanted) => document.body?.textContent.trim() === wanted,
+          "Preparing the Exit Form… This device is downloading fonts for the first time (about 4 MB). On slow Wi-Fi this can take a few minutes.",
+          ARRIVAL_MS,
+        );
+        const shared = await exitFormText(await pdfFromTab(waitingTab, heldFont.release));
+        assert.ok(shared.text.includes(PRINTED_REMARKS), "the Exit Form pressed during the download does not print the Remarks");
+        await waitingTab.close();
+        assert.deepEqual(
+          volunteerFonts.since(0),
+          { [fontName(latinBold)]: 1, [fontName(tc)]: 1, "exit-form-labels.ttf": 1 },
+          "a press while a font was loading ahead asked for it again",
+        );
+        exitForm.pressedWhileLoading = "one request for each font; the tab said about 4 MB";
         const contactCard = volunteer.locator("#case-panel-intake .contact-card");
         assert.ok((await contactCard.textContent()).includes(CONTACT_NOT_SHOWN), "the volunteer sees contact details");
         assert.equal(await contactCard.locator(".phone-full").count(), 0);
@@ -3487,7 +3634,6 @@ async function runPermutation(t, roles) {
         await openBoard(office, OFFICE_BOARD_HEADING);
         evidence.story.exitForm = exitForm;
       } finally {
-        for (const [page, url, handler] of fontRoutes) await page.unroute(url, handler).catch(() => {});
         await volunteerWin.context.close();
       }
     });
@@ -6837,30 +6983,10 @@ async function runPermutation(t, roles) {
         let draft = "not run: the client engine is Firefox, which may download the PDF instead of opening it";
         if (roles.client === "chrome") {
           draft = {};
-          // The fonts come from the packages npm installed, never the internet.
-          const fontHits = Object.fromEntries(Object.keys(DRAFT_FONT_FIXTURES).map((url) => [url, 0]));
-          const fontBytes = {};
-          const wrongFont = {};
-          const strayRequests = [];
-          await page.route("https://cdn.jsdelivr.net/**", (route) => {
-            strayRequests.push(route.request().url());
-            return route.abort();
-          });
-          for (const [url, file] of Object.entries(DRAFT_FONT_FIXTURES)) {
-            fontBytes[url] = await readFile(path.join(ROOT, file.path));
-            await page.route(url, (route) => {
-              fontHits[url] += 1;
-              return route.fulfill({
-                status: 200,
-                headers: { "content-type": "font/ttf", "access-control-allow-origin": "*" },
-                body: wrongFont[url] ?? fontBytes[url],
-              });
-            });
-          }
-          const hitsSince = (before) =>
-            Object.fromEntries(
-              Object.entries(fontHits).map(([url, n]) => [url.split("/").at(-1), n - before[url]]),
-            );
+          // The fonts come from the local server, as on the real site. A
+          // client's window loads none ahead.
+          const { sc, tc, latin } = FORM_FONTS;
+          const fonts = watchFonts(page);
           // Presses a Form 14446 button and returns its tab, still open, for
           // the check to read.
           const press14446 = async (form) => {
@@ -6936,24 +7062,20 @@ async function runPermutation(t, roles) {
             .map((value) => String(value ?? "").replace(/\s+/g, " ").trim())
             .filter(Boolean)
             .join(" ");
-          const open14446 = async (form) => {
-            await waitForQuiet(page);
-            const opened = page.waitForEvent("popup", { timeout: CLICK_MS });
-            await page
-              .locator(`[data-action="view-draft"][data-draft="14446"][data-form="${form}"]`)
-              .click({ timeout: CLICK_MS });
-            const tab = await opened;
+          const open14446 = async (form, whilePreparing = async () => {}) => {
+            const tab = await press14446(form);
+            await whilePreparing(tab);
             const bytes = await draftBytes(tab);
             await tab.close();
             return { head: bytes.subarray(0, 5).toString("latin1"), size: bytes.length, ...(await draftPageText(bytes, 2)) };
           };
-          before = { ...fontHits };
+          before = fonts.mark();
           const en14446 = await open14446("en");
           assert.equal(en14446.head, "%PDF-");
           assert.equal(en14446.pages, 3, "the English draft 14446 is not PCDC's three pages");
           assert.ok(en14446.strings.includes(printedName), `page 3 of the English 14446 does not print ${JSON.stringify(printedName)}: ${JSON.stringify(en14446.strings)}`);
           assert.ok(en14446.strings.includes(signedName), `page 3 of the English 14446 does not print the signature: ${JSON.stringify(en14446.strings)}`);
-          assert.deepEqual(Object.values(hitsSince(before)), [0, 0, 0], "an English draft 14446 fetched a font");
+          assert.deepEqual(fonts.since(before), {}, "an English draft 14446 fetched a font");
           draft.form14446 = { en: { size: en14446.size, pages: en14446.pages, page3: "printed name and signature found" } };
 
           // A Chinese first name (fictional), so the Chinese font path runs.
@@ -6966,48 +7088,67 @@ async function runPermutation(t, roles) {
           // The 繁體 draft 14446 with the Chinese first name: the name is
           // drawn in the downloaded 繁體 font (so that font is fetched, which
           // only a name needing it does), and the Latin signature is still
-          // readable on page 3.
-          before = { ...fontHits };
-          const zh14446 = await open14446("zh-t");
+          // readable on page 3. While the font is on its way, the tab says how
+          // much is being downloaded.
+          before = fonts.mark();
+          const held = await holdFont(page, tc);
+          const zh14446 = await open14446("zh-t", async (tab) => {
+            await held.asked();
+            await tabSays(tab, say("draft.preparing_fonts", { mb: 5 }));
+            await held.release();
+          });
           assert.equal(zh14446.head, "%PDF-");
           assert.equal(zh14446.pages, 3, "the 繁體 draft 14446 is not PCDC's three pages");
           assert.ok(zh14446.strings.includes(signedName), `page 3 of the 繁體 14446 does not print the signature: ${JSON.stringify(zh14446.strings)}`);
           assert.deepEqual(
-            hitsSince(before),
-            { "NotoSansSC_400Regular.ttf": 0, "NotoSansTC_400Regular.ttf": 1, "NotoSans_400Regular.ttf": 1 },
+            fonts.since(before),
+            { [fontName(tc)]: 1, [fontName(latin)]: 1 },
             "the 繁體 draft 14446 fetched the wrong fonts",
           );
           draft.form14446["zh-t"] = { size: zh14446.size, pages: zh14446.pages, page3: "signature found; the Chinese name drawn in the 繁體 font" };
 
           // A simplified first name the 繁體 font lacks (陈, fictional; issue
           // #81): the 繁體 14446 still builds, printed as typed, and only now
-          // is the Simplified font fetched, after TC and Latin. Then back to 美.
+          // is the Simplified font fetched: TC and Latin are kept. Then back to 美.
           await jump("about.you");
           await waitForQuiet(page);
           await box("tp_first_name").fill("陈");
           await jump("review.summary");
           assert.equal(await answer("tp_first_name"), "陈");
-          before = { ...fontHits };
+          before = fonts.mark();
           const simplified14446 = await open14446("zh-t");
           assert.equal(simplified14446.head, "%PDF-");
           assert.equal(simplified14446.pages, 3, "the 繁體 draft 14446 with 陈 is not PCDC's three pages");
           assert.ok(simplified14446.strings.includes(signedName), `page 3 of the 繁體 14446 with 陈 does not print the signature: ${JSON.stringify(simplified14446.strings)}`);
           assert.deepEqual(
-            hitsSince(before),
-            { "NotoSansSC_400Regular.ttf": 1, "NotoSansTC_400Regular.ttf": 1, "NotoSans_400Regular.ttf": 1 },
+            fonts.since(before),
+            { [fontName(sc)]: 1 },
             "the 繁體 draft 14446 with 陈 fetched the wrong fonts",
           );
-          draft.form14446["zh-t simplified"] = { size: simplified14446.size, pages: simplified14446.pages, fonts: "TC, SC and Latin, each once" };
+          draft.form14446["zh-t simplified"] = { size: simplified14446.size, pages: simplified14446.pages, fonts: "SC once; TC and Latin were kept" };
           await jump("about.you");
           await waitForQuiet(page);
           await box("tp_first_name").fill("美");
           await jump("review.summary");
           assert.equal(await answer("tp_first_name"), "美");
 
-          // A font whose bytes are not the pinned ones is refused: the 繁體
-          // 14446, built with the Chinese name, fetches the Latin font too.
-          const latin = Object.keys(DRAFT_FONT_FIXTURES).find((url) => url.endsWith("/NotoSans_400Regular.ttf"));
-          wrongFont[latin] = Buffer.from("not the pinned font");
+          // The browser keeps the fonts: after a reload, the same draft asks
+          // for none.
+          await waitForQuiet(page);
+          await page.reload();
+          await waitForSubstep(page, "review.summary");
+          before = fonts.mark();
+          const again14446 = await open14446("zh-t");
+          assert.equal(again14446.head, "%PDF-");
+          assert.equal(again14446.pages, 3, "the 繁體 draft 14446 after a reload is not PCDC's three pages");
+          assert.deepEqual(fonts.since(before), {}, "the second 繁體 draft 14446 fetched a font again");
+          draft.fontsKept = "no font request after a reload";
+
+          // A font whose bytes are not the pinned ones is refused, and not
+          // kept: the 繁體 14446, built with the Chinese name, fetches the
+          // Latin font too.
+          await forgetFonts(page);
+          const mendFont = await spoilFont(page, latin);
           popup = await press14446("zh-t");
           await tabSays(popup, DRAFT_FAILED);
           await bannerSays(DRAFT_FONT_UNCHECKED);
@@ -7015,7 +7156,8 @@ async function runPermutation(t, roles) {
           await popup.close();
           await pressBanner("dismiss-error");
           await waitFor(page, "Dismiss to clear the font failure", () => !document.querySelector(".problem-banner"), undefined, RENDER_MS);
-          delete wrongFont[latin];
+          assert.ok(!(await keptFonts(page)).includes(fontName(latin)), "a font with the wrong bytes was kept");
+          await mendFont();
           draft.fontMismatch = DRAFT_FONT_UNCHECKED;
 
           // The 14446's form itself refused: the tab and the problem banner
@@ -7109,8 +7251,6 @@ async function runPermutation(t, roles) {
             { link: "Your draft is ready: open it", focused: "draft-ready-link" },
             "a redraw from elsewhere took the draft link or the keyboard on it",
           );
-          assert.deepEqual(strayRequests, [], "the draft reached for a CDN file it was not given");
-          await page.unrouteAll({ behavior: "wait" });
         }
 
         // ---- Same-day (spec 2026-10-04 §6.7) -----------------------------
@@ -7358,25 +7498,9 @@ async function runPermutation(t, roles) {
           "the 简体 summary offers a draft 13614-C",
         );
         // Building the 繁體 14446 never loads the 繁體 map: only a 13614-C
-        // in 繁體 would. Chrome only, as every draft build in the story is;
-        // the fonts come from the packages npm installed, never the internet.
+        // in 繁體 would. Chrome only, as every draft build in the story is.
         let hantRequestsAfter14446 = "not run: the client engine is Firefox, which may download the PDF instead of opening it";
         if (roles.client === "chrome") {
-          const strayRequests = [];
-          await page.route("https://cdn.jsdelivr.net/**", (route) => {
-            strayRequests.push(route.request().url());
-            return route.abort();
-          });
-          for (const [url, file] of Object.entries(DRAFT_FONT_FIXTURES)) {
-            const body = await readFile(path.join(ROOT, file.path));
-            await page.route(url, (route) =>
-              route.fulfill({
-                status: 200,
-                headers: { "content-type": "font/ttf", "access-control-allow-origin": "*" },
-                body,
-              }),
-            );
-          }
           await waitForQuiet(page);
           const opened = page.waitForEvent("popup", { timeout: CLICK_MS });
           await firstDraft.click({ timeout: CLICK_MS });
@@ -7389,9 +7513,6 @@ async function runPermutation(t, roles) {
           await tab.close();
           assert.equal(head, "%PDF-", "the 繁體 Form 14446 from the 简体 summary is not a PDF");
           assert.deepEqual(hantRequests, [], "building the 繁體 Form 14446 fetched the Traditional map");
-          assert.deepEqual(strayRequests, [], "the 繁體 Form 14446 reached for a CDN file it was not given");
-          await page.unroute("https://cdn.jsdelivr.net/**");
-          for (const url of Object.keys(DRAFT_FONT_FIXTURES)) await page.unroute(url);
           hantRequestsAfter14446 = hantRequests.length;
         }
 
@@ -7928,6 +8049,17 @@ async function runPermutation(t, roles) {
       await openBoard(staff, OFFICE_BOARD_HEADING);
       await openFromRow("rejected", returned.reference, "open-return-to-signing", "#field-return-to-signing-confirmed");
       assert.ok((await staff.locator(".modal").innerText()).includes("The fix is done."));
+      // Long Remarks get the same preview and warning here, once (#122).
+      const returnRemarks = staff.locator(fieldIdOf("return-to-signing", "remarks"));
+      await returnRemarks.fill(LONG_REMARKS, { timeout: CLICK_MS });
+      assert.deepEqual(await readRemarksPreview(staff), { lines: layoutRemarks(LONG_REMARKS).lines, warning: REMARKS_CUT });
+      assert.equal(
+        (await staff.locator(".modal").innerText()).split(REMARKS_CUT).length - 1,
+        1,
+        "the dialog does not show the Remarks warning exactly once",
+      );
+      await returnRemarks.fill("", { timeout: CLICK_MS });
+      assert.deepEqual(await readRemarksPreview(staff), { lines: [], warning: "" }, "the emptied Remarks still have a preview");
       // An amount with three decimals is refused in the browser: the dialog
       // stays open, the case stays rejected and the typed group stays open.
       await fillReturnGroup(staff, "state", { method: "efile", result: "refund", amount: "12.345", refundBy: "check" });

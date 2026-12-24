@@ -6580,6 +6580,32 @@ html:lang(zh-Hant) {
   .q-exit-when-debit {
   display: block;
 }
+/* What the Exit Form will print, under a Remarks box (#122): a line of the
+   form to a row, wrapping on a narrow screen. */
+.remarks-preview {
+  font-size: 12px;
+  line-height: 1.65;
+  color: var(--vt-muted);
+  overflow-wrap: anywhere;
+}
+.remarks-preview p {
+  margin: 0;
+}
+.remarks-preview [data-remarks-print] {
+  margin: 8px 0 14px;
+}
+.remarks-preview [data-remarks-lines] span {
+  display: block;
+}
+/* The warning's status region is always there (a screen reader hears only a
+   region it already has), and takes no room while empty. Never display: none. */
+.remarks-preview .field-note {
+  margin: 0;
+  color: var(--vt-stage-amend);
+}
+.remarks-preview .field-note:not(:empty) {
+  margin: -10px 0 14px;
+}
 .q-compare {
   margin-bottom: 8px;
   overflow-x: auto;

@@ -5,15 +5,21 @@ import { getDocument } from "pdfjs-dist/legacy/build/pdf.mjs";
 import * as PDFLib from "../src/vendor/pdf-lib.mjs";
 import {
   EXIT_FORM_FILE,
+  EXIT_FORM_FONTS,
+  EXIT_FORM_LABEL_FONT,
   EXIT_FORM_LAYOUT,
   buildExitFormPdf,
-  exitFormFontFields,
+  blanksText,
+  exitFormFonts,
   exitFormMarks,
   exitFormNeedsFont,
   exitFormTaxYear,
+  withBlanks,
 } from "../src/exit-form.mjs";
 import { exitFormSource } from "../src/exit-form-source.mjs";
-import { DRAFT_FONT_FIXTURES, draftFontFiles, draftFontsFor } from "../src/draft-pdf.mjs";
+import { REMARKS_WIDTH, layoutRemarks } from "../src/exit-form-remarks.mjs";
+import { FORM_FONTS } from "../src/form-fonts.mjs";
+import { fontBytes } from "./support/form-fonts.mjs";
 
 // Fictional case and answers only.
 const CASE = { taxYear: 2025, clientNumber: 31, firstName: "Mei", lastName: "Chen" };
@@ -176,11 +182,7 @@ test("e-file, direct deposit and direct debit on a Local tax go to the remarks",
 test("the filled PDF is one page with a blank author", async () => {
   const q = { remarks: "Signed in person.", exitForm: { federal: { method: "efile", result: "refund", amount: "10", refundBy: "check" }, state: null, local: [] } };
   const marks = exitFormMarks(q, CASE, "2026-11-01");
-  const fontFiles = await draftFontFiles(draftFontsFor("zh-t"), exitFormFontFields(marks), {
-    fontkit: PDFLib.fontkit,
-    fetchFont: (file) => readFile(DRAFT_FONT_FIXTURES[file.url].path),
-  });
-  const bytes = await buildExitFormPdf({ PDFLib, fontkit: PDFLib.fontkit, formBytes: await readFile(EXIT_FORM_FILE), fontFiles, marks });
+  const bytes = await filledPdf(marks, await readFile(EXIT_FORM_FILE));
   const doc = await PDFLib.PDFDocument.load(bytes);
   assert.equal(doc.getPageCount(), 1);
   assert.equal(doc.getAuthor() ?? "", "");
@@ -190,27 +192,23 @@ test("Chinese in a name or the remarks is drawn with the downloaded fonts", asyn
   const marks = exitFormMarks({ remarks: "已電話確認", exitForm: { federal: null, state: null, local: [] } }, { ...CASE, firstName: "美" }, "2026-11-01");
   assert.equal(exitFormNeedsFont(marks), true);
   await assert.rejects(
-    buildExitFormPdf({ PDFLib, fontkit: PDFLib.fontkit, formBytes: await readFile(EXIT_FORM_FILE), marks }),
+    buildExitFormPdf({ PDFLib, fontkit: PDFLib.fontkit, formBytes: await readFile(EXIT_FORM_FILE), labelFont: await readFile(EXIT_FORM_LABEL_FONT), marks }),
     /font files/,
   );
-  const fontFiles = await draftFontFiles(draftFontsFor("zh-t"), exitFormFontFields(marks), {
-    fontkit: PDFLib.fontkit,
-    fetchFont: (file) => readFile(DRAFT_FONT_FIXTURES[file.url].path),
-  });
-  const bytes = await buildExitFormPdf({ PDFLib, fontkit: PDFLib.fontkit, formBytes: await readFile(EXIT_FORM_FILE), fontFiles, marks });
+  const bytes = await filledPdf(marks, await readFile(EXIT_FORM_FILE));
   assert.equal((await PDFLib.PDFDocument.load(bytes)).getPageCount(), 1);
 });
 
-async function filledPdf(marks, formBytes) {
-  const fontFiles = await draftFontFiles(draftFontsFor("zh-t"), exitFormFontFields(marks), {
-    fontkit: PDFLib.fontkit,
-    fetchFont: (file) => readFile(DRAFT_FONT_FIXTURES[file.url].path),
-  });
-  return buildExitFormPdf({ PDFLib, fontkit: PDFLib.fontkit, formBytes, fontFiles, marks });
+// As app.mjs makes the form: the fonts the values need, and a value whose font
+// failed left blank.
+async function filledPdf(marks, formBytes, { fetchFont = fontBytes } = {}) {
+  const labelFont = new Uint8Array(await readFile(EXIT_FORM_LABEL_FONT));
+  const { fontFiles, blanks } = await exitFormFonts(marks, { fontkit: PDFLib.fontkit, fetchFont });
+  return buildExitFormPdf({ PDFLib, fontkit: PDFLib.fontkit, formBytes, labelFont, fontFiles, marks: withBlanks(marks, blanks) });
 }
 
 async function readPage(bytes, inspect) {
-  const task = getDocument({ data: new Uint8Array(bytes), verbosity: 0 });
+  const task = getDocument({ data: new Uint8Array(bytes), verbosity: 0, fontExtraProperties: true });
   try {
     const doc = await task.promise;
     return await inspect(await doc.getPage(1), doc);
@@ -223,52 +221,220 @@ const textAt = (items, place) => items.filter(
   (item) => item.str.trim() && Math.abs(item.transform[5] - (792 - place.y)) < 1 && item.transform[4] >= place.x - 1,
 );
 
-// What a built page draws on the line at a place: its text and font sizes.
-async function lineAt(marks, place) {
-  const bytes = await filledPdf(marks, await readFile(EXIT_FORM_FILE));
-  const { items } = await readPage(bytes, (page) => page.getTextContent());
-  const line = textAt(items, place);
-  return { text: line.map((item) => item.str).join(""), sizes: line.map((item) => item.transform[0]), fonts: [...new Set(line.map((item) => item.fontName))] };
+const BLANK_EXIT = { federal: null, state: null, local: [] };
+const marksFor = ({ remarks = "", local = [], ...names } = {}) =>
+  exitFormMarks({ remarks, exitForm: { ...BLANK_EXIT, local } }, { ...CASE, ...names }, "2026-11-01");
+
+// Everything a built page draws: each piece with the name of its font, without
+// the number pdf-lib puts after an embedded font's name.
+async function drawn(marks, options) {
+  const bytes = await filledPdf(marks, await readFile(EXIT_FORM_FILE), options);
+  return readPage(bytes, async (page) => {
+    await page.getOperatorList(); // loads the fonts, so their names can be read
+    const { items } = await page.getTextContent();
+    return items.filter((item) => item.str.trim())
+      .map((item) => ({ ...item, font: page.commonObjs.get(item.fontName).name.replace(/-\d+$/, "") }));
+  });
 }
 
-// The Remarks line as the page draws it.
-const remarksLine = (remarks, local = []) =>
-  lineAt(exitFormMarks({ remarks, exitForm: { federal: null, state: null, local } }, CASE, "2026-11-01"), L.remarks);
+// What a built page draws on the line at a place: its text, sizes and fonts.
+function lineOf(items, place) {
+  const line = textAt(items, place);
+  return {
+    text: line.map((item) => item.str).join(""),
+    sizes: line.map((item) => item.transform[0]),
+    fonts: [...new Set(line.map((item) => item.font))],
+    pieces: line.map((item) => [item.str, item.font]),
+    right: Math.max(...line.map((item) => item.transform[4] + item.width)),
+  };
+}
+const lineAt = async (marks, place, options) => lineOf(await drawn(marks, options), place);
+
+// The two Remarks lines as the page draws them: 12.5 pt apart, the last on the
+// template's rule. An undrawn line is left out of `lines`.
+const REMARKS_BASELINES = [544.5, 557];
+async function remarksLines(remarks, local = []) {
+  const items = await drawn(marksFor({ remarks, local }));
+  const lines = REMARKS_BASELINES.map((y) => lineOf(items, { x: L.remarks.x, y }));
+  return {
+    lines: lines.map((line) => line.text).filter(Boolean),
+    sizes: lines.flatMap((line) => line.sizes),
+    fonts: lines.map((line) => line.fonts),
+    right: Math.max(...lines.map((line) => line.right)),
+  };
+}
+const allSize = (sizes, size) => assert.ok(sizes.length > 0 && sizes.every((s) => Math.abs(s - size) < 0.01), JSON.stringify(sizes));
+// Spaces at a change of font are not always read back as typed.
+const unspaced = (text) => text.replaceAll(" ", "");
 
 test("a short remark is drawn whole at 12 pt", async () => {
-  const { text, sizes } = await remarksLine("Bring the corrected W-2.");
-  assert.equal(text, "Bring the corrected W-2.");
-  assert.ok(sizes.every((size) => Math.abs(size - 12) < 0.01));
+  const { lines, sizes } = await remarksLines("Bring the corrected W-2.");
+  assert.deepEqual(lines, ["Bring the corrected W-2."]);
+  allSize(sizes, 12);
 });
 
-test("a wider remark is drawn whole and smaller", async () => {
-  const remark = "Fictional remark ".repeat(8).trim();
-  const { text, sizes } = await remarksLine(remark);
-  assert.equal(text, remark);
-  assert.ok(sizes.every((size) => size < 12 && size >= 5.99));
+test("a wider remark is drawn whole on two lines at 10 pt", async () => {
+  const remark = "Bring the corrected W-2 from the restaurant job and the state notice to the signing visit. Call us.";
+  const { lines, sizes } = await remarksLines(remark);
+  assert.equal(lines.length, 2);
+  assert.equal(lines.join(" "), remark);
+  allSize(sizes, 10);
 });
 
-// Known problem, #122: this records what happens, not what we want.
-test("a remark too long for the line is cut at 6 pt, in English and Chinese (#122)", async () => {
+test("a remark too long for two lines is cut at 10 pt, in English and Chinese (#122)", async () => {
   for (const remark of ["Fictional remark ".repeat(120).slice(0, 2000), "虛構備註".repeat(500)]) {
-    const { text, sizes } = await remarksLine(remark);
-    assert.ok(text.endsWith("…"));
-    assert.ok(remark.startsWith(text.slice(0, -1)));
-    assert.ok(sizes.every((size) => Math.abs(size - 6) < 0.01));
+    const { lines, sizes, right } = await remarksLines(remark);
+    assert.deepEqual(lines, layoutRemarks(remark).lines);
+    assert.ok(lines[1].endsWith("…"));
+    assert.ok(remark.startsWith(lines[0]));
+    allSize(sizes, 10);
+    assert.ok(right <= L.remarks.x + L.remarks.width + 0.5, `ends at ${right}`);
   }
 });
 
-test("a name Helvetica can't draw is not bold, and is drawn whole in the downloaded font", async () => {
-  const line = async (firstName) => {
-    const marks = exitFormMarks({ exitForm: { federal: null, state: null, local: [] } }, { ...CASE, firstName }, "2026-11-01");
-    return lineAt(marks, L.taxpayer);
-  };
-  const plain = await line("Mei");
-  const accented = await line("Nguyễn");
+test("invisible characters in pasted Remarks are not printed, and no line passes the width", async () => {
+  // fontkit draws each of these as a space the width table doesn't count.
+  for (const [what, remark, visible] of [
+    ["zero-width spaces", "call back\u200B ".repeat(30), "call back ".repeat(30)],
+    ["left-to-right marks", "call back\u200E ".repeat(30), "call back ".repeat(30)],
+    ["a Chinese sentence, one per clause", "請帶更正後的虛構表格，\u200B".repeat(12), "請帶更正後的虛構表格，".repeat(12)],
+    ["one after every letter", "W\u200B".repeat(60), "W".repeat(60)],
+    ["grapheme joiners", "W\u034F".repeat(60), "W".repeat(60)],
+  ]) {
+    const { lines, sizes, right } = await remarksLines(remark);
+    assert.ok(right <= L.remarks.x + REMARKS_WIDTH + 0.01, `${what}: ${(right - L.remarks.x).toFixed(1)} pt wide`);
+    assert.deepEqual(lines, layoutRemarks(visible).lines, what);
+    allSize(sizes, 10);
+  }
+});
+
+test("one Chinese character puts both Remarks lines in the fonts they were measured in (#122)", async () => {
+  const remark = "Bring the corrected W-2 from the restaurant job and the state notice to the signing visit, then call 美 Chen.";
+  const { lines, sizes, fonts, right } = await remarksLines(remark);
+  assert.ok(!/美/.test(lines[0]) && /美/.test(lines[1]), JSON.stringify(lines));
+  assert.deepEqual(lines.map(unspaced), layoutRemarks(remark).lines.map(unspaced));
+  assert.deepEqual(fonts[0], ["NotoSans-Bold"], "the Latin line is not in Helvetica");
+  assert.deepEqual(fonts[1], ["NotoSans-Bold", "NotoSansTC-Regular"]);
+  allSize(sizes, 10);
+  assert.ok(right <= L.remarks.x + L.remarks.width + 0.5, `ends at ${right}`);
+});
+
+test("a name Helvetica can't draw is bold", async () => {
+  const plain = await lineAt(marksFor(), L.taxpayer);
+  const accented = await lineAt(marksFor({ firstName: "Nguyễn" }), L.taxpayer);
   assert.equal(plain.text, "Mei Chen");
-  assert.equal(accented.text, "Nguyễn Chen");
-  assert.ok(plain.fonts.length > 0 && accented.fonts.length > 0);
-  assert.ok(accented.fonts.every((font) => !plain.fonts.includes(font)), JSON.stringify([plain.fonts, accented.fonts]));
+  assert.deepEqual(plain.fonts, ["Helvetica-Bold"]);
+  assert.equal(accented.text, "Nguyễn Chen", "drawn whole");
+  assert.deepEqual(accented.fonts, ["NotoSans-Bold"]);
+});
+
+test("Chinese is regular beside bold Latin", async () => {
+  const { pieces } = await lineAt(marksFor({ firstName: "美" }), L.taxpayer);
+  const fontOf = (part) => pieces.find(([text]) => text.includes(part))?.[1];
+  assert.equal(fontOf("美"), "NotoSansTC-Regular");
+  assert.equal(fontOf("Chen"), "NotoSans-Bold");
+});
+
+test("a name typed with separate accents is drawn composed", async () => {
+  const { text, fonts } = await lineAt(marksFor({ firstName: "José".normalize("NFD") }), L.taxpayer);
+  assert.equal(text, "José Chen");
+  assert.deepEqual(fonts, ["Helvetica-Bold"]);
+});
+
+test("a name wider than its place is drawn whole and smaller", async () => {
+  const { text, sizes, right } = await lineAt(marksFor({ firstName: "Maximiliana Alexandrina", lastName: "Fictionalname-Testperson" }), L.taxpayer);
+  assert.equal(text, "Maximiliana Alexandrina Fictionalname-Testperson");
+  assert.ok(sizes.every((size) => size < 15 && size >= 6), JSON.stringify(sizes));
+  assert.ok(right <= L.taxpayer.x + L.taxpayer.width + 0.5, `ends at ${right}`);
+});
+
+test("a name too long for its place at 6 pt is cut there, in Latin letters and with Chinese", async () => {
+  for (const firstName of ["Fictional ".repeat(20).trim(), `美 ${"Fictional ".repeat(20).trim()}`]) {
+    const { text, sizes, right } = await lineAt(marksFor({ firstName }), L.taxpayer);
+    assert.ok(text.endsWith("…"), text);
+    assert.ok(unspaced(firstName).startsWith(unspaced(text.slice(0, -1))), text);
+    allSize(sizes, 6);
+    assert.ok(right <= L.taxpayer.x + L.taxpayer.width + 0.5, `ends at ${right}`);
+  }
+});
+
+// fetchFont that records what it was asked for and fails for `failing`.
+function fonts(...failing) {
+  const asked = [];
+  return {
+    asked,
+    fetchFont: async (file) => {
+      asked.push(file);
+      if (failing.includes(file)) throw new Error(`${file.url}: 503`);
+      return fontBytes(file);
+    },
+  };
+}
+const exitFonts = (marks, { fetchFont }) => exitFormFonts(marks, { fetchFont, fontkit: PDFLib.fontkit });
+
+test("the labels need no large font", async () => {
+  const marks = marksFor({ remarks: "Bring the corrected W-2." });
+  assert.equal(exitFormNeedsFont(marks), false);
+  const source = fonts();
+  assert.deepEqual(await exitFonts(marks, source), { fontFiles: [], blanks: [] });
+  const items = await drawn(marks, source);
+  assert.deepEqual(source.asked, []);
+  ROWS.forEach((type, i) => {
+    const { text } = lineOf(items, { x: T.typeLabel.x, y: T.firstBaseline + i * T.pitch });
+    assert.equal(unspaced(text), `${type}$補繳Owe退稅Refund`);
+  });
+  const label = lineOf(items, T.label.zh);
+  assert.ok(unspaced(label.text).startsWith("其他稅OtherTax:"), label.text);
+  assert.equal(label.fonts.length, 1, "one font draws every label");
+  assert.match(label.fonts[0], /^NotoSansTC/);
+});
+
+test("only the fonts the values need", async () => {
+  const { latinBold, tc, sc } = FORM_FONTS;
+  assert.deepEqual(EXIT_FORM_FONTS, [latinBold, tc, sc]);
+  for (const [firstName, needed] of [["Nguyễn", [latinBold]], ["美", [latinBold, tc]], ["陈", [latinBold, tc, sc]]]) {
+    const source = fonts();
+    const { fontFiles, blanks } = await exitFonts(marksFor({ firstName }), source);
+    assert.deepEqual(source.asked, needed, firstName);
+    assert.equal(fontFiles.length, needed.length, firstName);
+    assert.deepEqual(blanks, [], firstName);
+  }
+});
+
+test("a failed font blanks the whole value", async () => {
+  const chinese = "已電話確認";
+  for (const [what, given, blanks, name, remarks] of [
+    ["a Chinese name", { firstName: "美" }, ["Taxpayer name"], "", ""],
+    ["a couple with one Chinese name", { spouseFirstName: "美", spouseLastName: "Wu" }, ["Taxpayer name"], "", ""],
+    ["Chinese Remarks", { remarks: chinese }, ["Remarks"], "Mei Chen", ""],
+    ["Chinese Remarks beside an accented name", { firstName: "Nguyễn", remarks: chinese }, ["Remarks"], "Nguyễn Chen", ""],
+    ["both", { firstName: "美", remarks: chinese }, ["Taxpayer name", "Remarks"], "", ""],
+    ["a Chinese name beside English Remarks", { firstName: "美", remarks: "Call us." }, ["Taxpayer name"], "", "Call us."],
+  ]) {
+    const marks = marksFor(given);
+    const source = fonts(FORM_FONTS.tc);
+    assert.deepEqual((await exitFonts(marks, source)).blanks, blanks, what);
+    const items = await drawn(marks, source);
+    assert.equal(lineOf(items, L.taxpayer).text, name, what);
+    assert.equal(lineOf(items, L.remarks).text, remarks, what);
+    assert.ok(lineOf(items, L.date).text.includes("11/01/2026"), `${what}: the date is printed`);
+  }
+});
+
+test("after a failure no further font is fetched", async () => {
+  const { latinBold, tc } = FORM_FONTS;
+  const chinese = fonts(tc);
+  assert.deepEqual((await exitFonts(marksFor({ firstName: "陈" }), chinese)).blanks, ["Taxpayer name"]);
+  assert.deepEqual(chinese.asked, [latinBold, tc]);
+  const first = fonts(latinBold);
+  assert.deepEqual(await exitFonts(marksFor({ firstName: "美" }), first), { fontFiles: [], blanks: ["Taxpayer name"] });
+  assert.deepEqual(first.asked, [latinBold]);
+});
+
+test("a character no font has prints as ?", async () => {
+  const marks = marksFor({ remarks: "Thank you 😀" });
+  assert.deepEqual((await exitFonts(marks, fonts())).blanks, []);
+  assert.equal((await lineAt(marks, L.remarks)).text, "Thank you ?");
 });
 
 const debit = (debitOn) => ({ method: "efile", result: "owe", amount: "86", oweBy: "direct_debit", debitOn });
@@ -361,11 +527,11 @@ for (const [name, questionnaireDates, history, storedDates, populated] of [
 
 test("a Local note at the front of the Remarks leaves less room for them (#122)", async () => {
   const remark = "Fictional remark ".repeat(9).trim(); // fits with no note
-  assert.equal((await remarksLine(remark)).text, remark);
+  assert.equal((await remarksLines(remark)).lines.join(" "), remark);
   const local = [{ type: "SIT", method: "efile", result: "owe", amount: "10", oweBy: "direct_debit", debitOn: "2027-04-15" }];
-  const { text } = await remarksLine(remark, local);
-  assert.ok(text.startsWith("SIT: e-filed, direct debit on 04/15/2027; Fictional"));
-  assert.ok(text.endsWith("…"));
+  const { lines } = await remarksLines(remark, local);
+  assert.ok(lines[0].startsWith("SIT: e-filed, direct debit on 04/15/2027; Fictional"));
+  assert.ok(lines.at(-1).endsWith("…"));
 });
 
 test("the template has no document info, and a filled form is titled Exit Form", async () => {
@@ -373,11 +539,7 @@ test("the template has no document info, and a filled form is titled Exit Form",
   assert.equal(template.getAuthor(), undefined);
   assert.equal(template.getTitle(), undefined);
   const marks = exitFormMarks({ exitForm: { federal: null, state: null, local: [] } }, CASE, "2026-11-01");
-  const fontFiles = await draftFontFiles(draftFontsFor("zh-t"), exitFormFontFields(marks), {
-    fontkit: PDFLib.fontkit,
-    fetchFont: (file) => readFile(DRAFT_FONT_FIXTURES[file.url].path),
-  });
-  const bytes = await buildExitFormPdf({ PDFLib, fontkit: PDFLib.fontkit, formBytes: await readFile(EXIT_FORM_FILE), fontFiles, marks });
+  const bytes = await filledPdf(marks, await readFile(EXIT_FORM_FILE));
   assert.equal((await PDFLib.PDFDocument.load(bytes, { updateMetadata: false })).getTitle(), "Exit Form");
 });
 
@@ -406,4 +568,20 @@ test("a case with no season falls back to the current season minus one", () => {
 test("with no season anywhere the tax year is left blank", () => {
   assert.equal(exitFormTaxYear({}, {}), null);
   assert.equal(exitFormTaxYear(undefined, undefined), null);
+});
+
+test("only a mark with a name can be left blank", () => {
+  const named = { name: "Remarks", value: "Call" };
+  const unnamed = [{ value: "2026" }, { name: undefined, value: "45.00" }];
+  const marks = { fileName: "exit-form.pdf", text: [named, ...unnamed] };
+  assert.deepEqual(withBlanks(marks, [undefined]).text, [named, ...unnamed]);
+  assert.deepEqual(withBlanks(marks, ["Remarks", undefined]), { fileName: "exit-form.pdf", text: unnamed });
+});
+
+test("the blanks sentence names the fields to write in by hand", () => {
+  assert.equal(blanksText(["Remarks"]), "A font could not be downloaded, so this Exit Form has blanks. Write in by hand: Remarks.");
+  assert.equal(
+    blanksText(["Taxpayer name", "Remarks"]),
+    "A font could not be downloaded, so this Exit Form has blanks. Write in by hand: Taxpayer name; Remarks.",
+  );
 });

@@ -1,5 +1,6 @@
 import { createAuth } from "./auth.mjs";
 import { siteUrl } from "./site-root.mjs";
+import { createFontLoader, createPreloader, downloadMeter, preloadForm } from "./form-fonts.mjs";
 import { createStore } from "./supabase-store.mjs";
 import { createController } from "./controller.mjs";
 import { CASE_ACTIONS, ASSISTANCE_ACTIONS, SHADED_EDITOR, SHADED_UPLOAD, isStaffWindow } from "./contracts.mjs";
@@ -32,8 +33,19 @@ import {
 import { cardsFor } from "./document-cards.mjs";
 import { FORM_FILES, draftFields, hasForm } from "./draft-form.mjs";
 import { FORM_14446_FILES, draft14446Fields } from "./draft-virtual-consent.mjs";
+import { paintRemarksPreview } from "./exit-form-remarks.mjs";
 import { exitFormSource } from "./exit-form-source.mjs";
-import { EXIT_FORM_FILE, buildExitFormPdf, exitFormFontFields, exitFormMarks, exitFormNeedsFont, exitFormTaxYear } from "./exit-form.mjs";
+import {
+  EXIT_FORM_FILE,
+  EXIT_FORM_LABEL_FONT,
+  blanksText,
+  buildExitFormPdf,
+  exitFormFonts,
+  exitFormNeedsFont,
+  exitFormMarks,
+  exitFormTaxYear,
+  withBlanks,
+} from "./exit-form.mjs";
 import {
   buildDraftPdf,
   buildEditingCopy,
@@ -120,6 +132,10 @@ const loadHant = createHantLoader((url) => import(url));
 // How long a saved 繁體 waits for its map before startup shows 简体; the
 // 繁體 draft waits as long before it fails.
 const HANT_START_TIMEOUT_MS = 5000;
+
+// The Exit Form's pdf-lib, loaded only when one is made. A name of its own
+// because import() doesn't run in the sandbox of tests/shell.test.mjs.
+const loadPdfLib = () => import("./vendor/pdf-lib.mjs");
 
 if (!config) {
   // Nothing to sign in to. Say what to set, and stop before any SDK loads.
@@ -223,6 +239,27 @@ if (!config) {
   const draftOffers = createDraftOffer({
     revoke: (url) => URL.revokeObjectURL(url),
     onExpire: () => showDraftLink(),
+  });
+  // The PDFs' fonts, from our own site, kept in Cache Storage. Some browsers
+  // and private modes have no window.caches, or throw on reading it.
+  let cacheStorage;
+  try {
+    cacheStorage = window.caches;
+  } catch {
+    cacheStorage = undefined;
+  }
+  const fontLoader = createFontLoader({
+    fetch: (url, options) => fetch(url, options),
+    caches: cacheStorage,
+    digest: async (bytes) =>
+      Array.from(new Uint8Array(await crypto.subtle.digest("SHA-256", bytes)), (byte) => byte.toString(16).padStart(2, "0")).join(""),
+    resolve: siteUrl,
+  });
+  // The fonts a staff window is likely to need, loaded while the browser is
+  // idle (design D10).
+  const preload = createPreloader({
+    idle: window.requestIdleCallback ? (job) => window.requestIdleCallback(job) : (job) => setTimeout(job, 1000),
+    saveData: () => navigator.connection?.saveData === true,
   });
 
   function screenFor(state) {
@@ -389,6 +426,40 @@ if (!config) {
     if (views.announcesBackOnline(drawnConnection, state))
       notify("info", t("toast.back_online", {}, lang));
     drawnConnection = state.connection;
+    preloadFonts(state);
+  }
+
+  // After every render, so cheap: each case's Intake answers tab and each Exit
+  // Form button is considered once. A job runs later, so it looks again at who
+  // is signed in and which case is open. The keys hold ids only.
+  function preloadFonts(state) {
+    if (!isStaffWindow(state.principal) || !state.savedCase) return;
+    const caseId = state.savedCase.id;
+    const stillHere = () => {
+      const now = controller.getState();
+      return isStaffWindow(now.principal) && now.savedCase?.id === caseId ? now : null;
+    };
+    const panel = root.querySelector("#case-panel-intake");
+    if (panel && !panel.hidden)
+      preload(`${caseId}|intake`, async () => {
+        const now = stillHere();
+        const form = now && preloadForm(now.draftAnswers ?? now.savedCase.answers);
+        if (!form) return;
+        // An `ifMissing` font waits for a draft that lacks a character.
+        await Promise.all(draftFontsFor(form).files.filter((file) => !file.ifMissing).map((file) => fontLoader.load(file)));
+      });
+    for (const button of root.querySelectorAll('[data-action="view-exit-form"]')) {
+      if (!button.getClientRects().length) continue;
+      const reviewId = button.dataset.review;
+      preload(`${caseId}|${reviewId}`, async () => {
+        const now = stillHere();
+        const review = now?.savedCase.reviews?.find((r) => r?.id === reviewId);
+        const marks = review && exitFormMarksFor(now.savedCase, review, now);
+        if (!marks || !exitFormNeedsFont(marks)) return;
+        const PDFLib = await loadPdfLib();
+        await exitFormFonts(marks, { fetchFont: fontLoader.load, fontkit: PDFLib.fontkit });
+      });
+    }
   }
 
   // ---- the redraw hold: a press (#186) and an IME composition, on every
@@ -588,6 +659,13 @@ if (!config) {
     if (pick && add) add.disabled = pick.value === "" || pick.disabled;
   }
 
+  // What the Exit Form will print, under a Remarks box (#122): filled in place
+  // from what the form holds now, never by a redraw.
+  function syncRemarksPreview(form) {
+    const box = form?.querySelector("[data-remarks-preview]");
+    if (box) paintRemarksPreview(box, formValuesWithLists(form));
+  }
+
   function restoreFormDrafts() {
     dropStaleCloseConfirmation();
     const userId = signedInUserId();
@@ -599,6 +677,7 @@ if (!config) {
     if (caseId !== null) draftsCase = caseId;
     for (const [id, value] of formDrafts)
       restoreDraft(root.querySelector(`#${CSS.escape(id)}`), value);
+    for (const box of root.querySelectorAll("[data-remarks-preview]")) syncRemarksPreview(box.closest("form"));
     syncSiteCoordinatorAdd();
     // An open reason row's Send back follows its restored pick or note.
     for (const row of root.querySelectorAll(".volunteer-review")) syncSendBack(row);
@@ -1747,7 +1826,9 @@ if (!config) {
   // (the same files whatever the text says).
   // `kind` names the tab: the two drafts in the screen language, or the Exit
   // Form, a staff-only tab, in English (staff screens stay English).
-  function writeTab(tab, text, kind = "13614c") {
+  // `actions` are buttons under the text, { label, press } each. Returns
+  // whether the tab could be written to.
+  function writeTab(tab, text, kind = "13614c", actions = []) {
     try {
       const page = tab.document;
       page.title =
@@ -1757,27 +1838,44 @@ if (!config) {
       page.documentElement?.setAttribute("lang", screenLang());
       if (!page.body) page.documentElement?.append(page.createElement("body"));
       page.body.textContent = text;
+      if (actions.length) {
+        const row = page.createElement("p");
+        for (const { label, press } of actions) {
+          const button = page.createElement("button");
+          button.textContent = label;
+          button.addEventListener("click", press);
+          row.append(button, " ");
+        }
+        page.body.append(row);
+      }
+      return true;
     } catch {
       // A tab we can no longer reach is left as it is.
+      return false;
     }
+  }
+
+  // The tab of a PDF being made: `fetchFont` loads its fonts, and from 1 MB of
+  // downloads the tab reads `message(mb)` (openspec change
+  // self-host-form-fonts, design D9). After `done()` it is left alone: a font
+  // still on its way must not write over what the tab says by then.
+  function waitingTab(tab, kind, message) {
+    let waiting = true;
+    const onDownload = downloadMeter((mb) => {
+      if (waiting && tab && !tab.closed) writeTab(tab, message(mb), kind);
+    });
+    return {
+      fetchFont: (file) => fontLoader.load(file, { onDownload }),
+      done() {
+        waiting = false;
+      },
+    };
   }
 
   async function fetchBytes(url) {
     const response = await fetch(siteUrl(url));
     if (!response.ok) throw new Error(`${url}: ${response.status}`);
     return new Uint8Array(await response.arrayBuffer());
-  }
-
-  async function fetchCheckedFont(file) {
-    const bytes = await fetchBytes(file.url);
-    const digest = new Uint8Array(await crypto.subtle.digest("SHA-256", bytes));
-    const hex = Array.from(digest, (byte) => byte.toString(16).padStart(2, "0")).join("");
-    if (hex !== file.sha256) {
-      const error = new Error(t("draft.font_unchecked"));
-      error.draftFont = true;
-      throw error;
-    }
-    return bytes;
   }
 
   // The blocked-tab link, drawn into #draft-ready from draftOffers: after
@@ -1820,7 +1918,8 @@ if (!config) {
           if (ready.contains(link)) ready.replaceChildren();
         }, 0);
       });
-      ready.replaceChildren(link, document.createTextNode(" (Available for 60 seconds; press Download Exit Form again if it expires.)"));
+      const blanks = offer.blanks?.length ? [document.createTextNode(` ${blanksText(offer.blanks)}`)] : [];
+      ready.replaceChildren(link, ...blanks, document.createTextNode(" (Available for 60 seconds; press Download Exit Form again if it expires.)"));
     } else {
       link.addEventListener("click", () => draftOffers.drop());
       ready.replaceChildren(link);
@@ -1874,7 +1973,7 @@ if (!config) {
     const PDFLib = await import("./vendor/pdf-lib.mjs");
     const [formBytes, fontFiles] = await Promise.all([
       fetchBytes(FORM_FILES[taxYear].en),
-      fieldsNeedFont(fields) ? draftFontFiles(draftFontsFor("en"), fields, { fetchFont: fetchCheckedFont, fontkit: PDFLib.fontkit }) : [],
+      fieldsNeedFont(fields) ? draftFontFiles(draftFontsFor("en"), fields, { fetchFont: fontLoader.load, fontkit: PDFLib.fontkit }) : [],
     ]);
     const bytes = await buildEditingCopy({
       PDFLib, fontkit: PDFLib.fontkit, formBytes, fontFiles, fields,
@@ -2090,6 +2189,7 @@ if (!config) {
       }
       return;
     }
+    const waiting = waitingTab(tab, kind, (mb) => t("draft.preparing_fonts", { mb }, screenLang()));
     try {
       const state = controller.getState();
       const caseId = state.savedCase?.id ?? null;
@@ -2113,7 +2213,7 @@ if (!config) {
       const PDFLib = await import("./vendor/pdf-lib.mjs");
       const [formBytes, fontFiles] = await Promise.all([
         fetchBytes(files[form]),
-        fieldsNeedFont(fields) ? draftFontFiles(draftFontsFor(form), fields, { fetchFont: fetchCheckedFont, fontkit: PDFLib.fontkit }) : [],
+        fieldsNeedFont(fields) ? draftFontFiles(draftFontsFor(form), fields, { fetchFont: waiting.fetchFont, fontkit: PDFLib.fontkit }) : [],
       ]);
       const bytes = await buildDraftPdf({
         PDFLib, fontkit: PDFLib.fontkit, formBytes, fontFiles, fields,
@@ -2133,6 +2233,7 @@ if (!config) {
       // A draft that was built and offered: an earlier draft problem is over.
       controller.clearError("DRAFT");
     } catch (error) {
+      waiting.done();
       if (tab && !tab.closed) writeTab(tab, t("draft.failed", {}, screenLang()), kind);
       if (by !== signedInUserId()) return;
       // A draft that couldn't be built is an error: the banner, with Try again.
@@ -2154,56 +2255,73 @@ if (!config) {
   // is the rule in src/exit-form-source.mjs (#173): the review must be an
   // approval with a questionnaire, and after Return to signing only the
   // methods that still hold are ticked.
-  async function viewExitForm(reviewId, by) {
+  // A font that can't be downloaded leaves its value blank: the tab first says
+  // what to write in by hand, and offers the form or another try. `reuse` is
+  // the tab that try goes into, because the browser could block a new one.
+  async function viewExitForm(reviewId, by, reuse = null) {
     const state = controller.getState();
     if (!isStaffWindow(state.principal) || by !== signedInUserId()) return;
     const record = state.savedCase;
     const review = (record?.reviews ?? []).find((r) => r?.id === reviewId);
-    const source = exitFormSource(record, review);
-    if (!record || !source) return;
-    const tab = window.open("", "_blank");
+    if (!record || !exitFormSource(record, review)) {
+      // Try again after the case was closed here, or its approval no longer counts.
+      if (reuse) writeTab(reuse, "The Exit Form could not be made. Close this tab and try again.", "exit-form");
+      return;
+    }
+    const tab = reuse ?? window.open("", "_blank");
     if (tab) {
       writeTab(tab, "Preparing the Exit Form…", "exit-form");
     }
     draftOffers.drop();
     showDraftLink();
+    const waiting = waitingTab(tab, "exit-form", (mb) =>
+      `Preparing the Exit Form… This device is downloading fonts for the first time (about ${mb} MB). On slow Wi-Fi this can take a few minutes.`,
+    );
     try {
-      const answers = state.draftAnswers ?? record.answers ?? {};
-      const visible = visibleAnswers(2, answers);
-      const marks = exitFormMarks(
-        source.questionnaire,
-        {
-          taxYear: exitFormTaxYear(record, state.workspace),
-          clientNumber: record.clientNumber ?? "",
-          firstName: answers.tp_first_name,
-          lastName: answers.tp_last_name,
-          // A couple (married, or widowed in the tax year): "Taxpayer & Spouse".
-          ...(spouseShown(visible) ? { spouseFirstName: visible.sp_first_name, spouseLastName: visible.sp_last_name } : {}),
-        },
-        isoToday(),
-      );
-      const PDFLib = await import("./vendor/pdf-lib.mjs");
-      const [formBytes, fontFiles] = await Promise.all([
+      const marks = exitFormMarksFor(record, review, state);
+      const PDFLib = await loadPdfLib();
+      const [formBytes, labelFont, { fontFiles, blanks }] = await Promise.all([
         fetchBytes(EXIT_FORM_FILE),
-        exitFormNeedsFont(marks)
-          ? draftFontFiles(draftFontsFor("zh-t"), exitFormFontFields(marks), { fetchFont: fetchCheckedFont, fontkit: PDFLib.fontkit })
-          : [],
+        fetchBytes(EXIT_FORM_LABEL_FONT),
+        exitFormFonts(marks, { fetchFont: waiting.fetchFont, fontkit: PDFLib.fontkit }),
       ]);
-      const bytes = await buildExitFormPdf({ PDFLib, fontkit: PDFLib.fontkit, formBytes, fontFiles, marks });
+      const bytes = await buildExitFormPdf({
+        PDFLib, fontkit: PDFLib.fontkit, formBytes, labelFont, fontFiles, marks: withBlanks(marks, blanks),
+      });
       if (by !== signedInUserId() || !isStaffWindow(controller.getState().principal)) {
         if (tab && !tab.closed) tab.close();
         return;
       }
-      const url = URL.createObjectURL(new Blob([bytes], { type: "application/pdf" }));
-      draftOffers.keep(url);
-      if (tab && !tab.closed) {
-        tab.location.href = url;
-      } else {
-        draftOffers.offer({ url, fileName: marks.fileName, caseId: record.id, userId: by, kind: "exit-form", reviewId });
+      // Made when the form is opened or offered, and revoked a minute on.
+      const formUrl = () => {
+        const url = URL.createObjectURL(new Blob([bytes], { type: "application/pdf" }));
+        draftOffers.keep(url);
+        return url;
+      };
+      const openForm = () => {
+        tab.location.href = formUrl();
+      };
+      // The tab can wait for hours: a press in it counts only for whoever asked.
+      const ifStillBy = (press) => () => {
+        if (by !== signedInUserId() || !isStaffWindow(controller.getState().principal)) tab.close();
+        else press();
+      };
+      const askInTab = () =>
+        writeTab(tab, blanksText(blanks), "exit-form", [
+          { label: "Open the form", press: ifStillBy(openForm) },
+          { label: "Try again", press: ifStillBy(() => viewExitForm(reviewId, by, tab)) },
+        ]);
+      const tabOpen = tab && !tab.closed;
+      if (tabOpen && !blanks.length) {
+        openForm();
+      } else if (!tabOpen || !askInTab()) {
+        const url = formUrl();
+        draftOffers.offer({ url, fileName: marks.fileName, caseId: record.id, userId: by, kind: "exit-form", reviewId, blanks });
         showDraftLink();
       }
       controller.clearError("DRAFT");
     } catch {
+      waiting.done();
       if (tab && !tab.closed) writeTab(tab, "The Exit Form could not be made. Close this tab and try again.", "exit-form");
       if (by !== signedInUserId()) return;
       controller.noteLocalFailure(
@@ -2211,6 +2329,26 @@ if (!config) {
         () => viewExitForm(reviewId, by),
       );
     }
+  }
+
+  // What this review's Exit Form shows, or null when it may not be made.
+  function exitFormMarksFor(record, review, state) {
+    const source = exitFormSource(record, review);
+    if (!source) return null;
+    const answers = state.draftAnswers ?? record.answers ?? {};
+    const visible = visibleAnswers(2, answers);
+    return exitFormMarks(
+      source.questionnaire,
+      {
+        taxYear: exitFormTaxYear(record, state.workspace),
+        clientNumber: record.clientNumber ?? "",
+        firstName: answers.tp_first_name,
+        lastName: answers.tp_last_name,
+        // A couple (married, or widowed in the tax year): "Taxpayer & Spouse".
+        ...(spouseShown(visible) ? { spouseFirstName: visible.sp_first_name, spouseLastName: visible.sp_last_name } : {}),
+      },
+      isoToday(),
+    );
   }
 
   // ---- leaving Add a case or a case page --------------------------------
@@ -2629,6 +2767,7 @@ if (!config) {
           formDrafts,
           fields.map((field) => field.id).filter(Boolean),
         );
+        syncRemarksPreview(group.closest("form"));
         break;
       }
       case "clear-pool-filters":
@@ -3325,6 +3464,7 @@ if (!config) {
       // is.
       else if (!field.matches("[data-action], #field-confirmed"))
         for (const [id, draft] of checkDrafts(field)) keepDraft(id, draft);
+      syncRemarksPreview(field.form);
       if (field.closest("#volunteer-form")) syncCreateAccount();
       if (field.closest("#start-season-form")) syncStartSeason();
       // The site hours card's draft keeps the revision it began at (ruling R13).
@@ -3360,6 +3500,7 @@ if (!config) {
   root.addEventListener("change", (event) => {
     const field = event.target;
     syncSendBack(field);
+    syncRemarksPreview(field.form);
     if (field.closest?.("#update-form")) {
       syncUpdateForm(field.form);
       return;

@@ -339,6 +339,33 @@ test("the five form PDFs are served and nothing else under forms", async () => {
   });
 });
 
+test("the form fonts are served by exact name, still compressed", async () => {
+  await withServer(CONFIGURED, async (port) => {
+    for (const path of [
+      "/src/fonts/NotoSansSC-Regular.ttf.gz",
+      "/src/fonts/NotoSansTC-Regular.ttf.gz",
+      "/src/fonts/NotoSans-Regular.ttf.gz",
+      "/src/fonts/NotoSans-Bold.ttf.gz",
+    ]) {
+      const response = await request(port, path);
+      assert.equal(response.status, 200, path);
+      assert.equal(response.headers["content-type"], "application/gzip", path);
+      // The browser decompresses it itself: a Content-Encoding would make fetch do it too.
+      assert.equal(response.headers["content-encoding"], undefined, path);
+      assert.equal(response.headers["x-content-type-options"], "nosniff", path);
+    }
+    const labels = await request(port, "/src/fonts/exit-form-labels.ttf");
+    assert.equal(labels.status, 200);
+    assert.equal(labels.headers["content-type"], "font/ttf");
+    for (const path of [
+      "/src/fonts/NotoSansSC-Bold.ttf.gz",
+      "/src/fonts/OFL-NotoSans.txt",
+      "/src/fonts/",
+    ])
+      assert.equal((await request(port, path)).status, 404, path);
+  });
+});
+
 // The module rule admits no digits, so a module named with one boots nowhere:
 // the browser gets a 404 for the import and the app never starts. Every module
 // the app can import must therefore be served.

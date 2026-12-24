@@ -12,6 +12,9 @@ import { toggleLabel } from "../src/sidebar-peek.mjs";
 import { isStaffWindow } from "../src/contracts.mjs";
 import { cleared } from "./support/clearance.mjs";
 import { siteUrl } from "../src/site-root.mjs";
+import { EXIT_FORM_FILE, EXIT_FORM_LABEL_FONT, blanksText, withBlanks } from "../src/exit-form.mjs";
+import { FORM_FONTS, createPreloader, downloadMeter, preloadForm } from "../src/form-fonts.mjs";
+import { draftFontsFor } from "../src/draft-pdf.mjs";
 
 // Phase 0 of the redesign adds the frame without moving any screen into it,
 // so the one thing that must hold today is that a page without a sidebar is
@@ -122,7 +125,7 @@ test("app.mjs makes the Exit Form for a staff window only, and records nothing",
   const body = app.slice(app.indexOf("async function viewExitForm"), app.indexOf("// ---- leaving Add a case"));
   assert.match(body, /if \(!isStaffWindow\(state\.principal\) \|\| by !== signedInUserId\(\)\) return;/);
   assert.match(body, /if \(by !== signedInUserId\(\) \|\| !isStaffWindow\(controller\.getState\(\)\.principal\)\) \{\s*if \(tab && !tab.closed\) tab.close\(\);\s*return;\s*\}/);
-  assert.match(body, /draftOffers\.offer\(\{ url, fileName: marks\.fileName, caseId: record\.id, userId: by, kind: "exit-form", reviewId \}\)/);
+  assert.match(body, /draftOffers\.offer\(\{ url, fileName: marks\.fileName, caseId: record\.id, userId: by, kind: "exit-form", reviewId, blanks \}\)/);
   assert.match(body, /spouseShown\(visible\)/);
   // What it prints follows the rule in src/exit-form-source.mjs (#173).
   assert.match(app, /exitFormSource\(record, review\)/);
@@ -401,6 +404,19 @@ test("app.mjs handles every version-2 action and no longer moves the form by ste
   // Part 4d: its text is a key now (draft.preparing is "Preparing your draft…").
   assert.match(draft, /writeTab\(tab, t\("draft\.preparing", \{\}, screenLang\(\)\), kind\)/);
   assert.match(draft, /writeTab\(tab, t\("draft\.failed", \{\}, screenLang\(\)\), kind\)/);
+  // A large font download is announced in the same tab, in the screen language,
+  // and never over the failure text (#121).
+  assert.match(draft, /const waiting = waitingTab\(tab, kind, \(mb\) => t\("draft\.preparing_fonts", \{ mb \}, screenLang\(\)\)\);/);
+  assert.match(draft, /draftFontFiles\([^\n]*fetchFont: waiting\.fetchFont/);
+  assert.match(draft, /catch \(error\) \{\s*waiting\.done\(\);/);
+  assert.equal(
+    t("draft.preparing_fonts", { mb: 7 }, "en"),
+    "Preparing your draft… The first Chinese draft on this device downloads fonts (about 7 MB). On slow Wi-Fi this can take a few minutes.",
+  );
+  assert.equal(
+    t("draft.preparing_fonts", { mb: 7 }, "zh-Hans"),
+    "正在准备您的草稿… 首次在此设备上制作中文草稿需要下载字体（约 7 MB）。Wi-Fi 较慢时可能需要几分钟。",
+  );
   // Only staff make a 13614-C (hide-draft-13614c-from-clients): refused before any tab opens.
   const staffGuard = draft.search(/kind !== "14446" && [^\n]*!isStaffWindow\(controller\.getState\(\)\.principal\)[^\n]*\)\s*return/);
   assert.ok(staffGuard > 0, "viewDraft refuses a 13614-C for anyone but staff");
@@ -936,7 +952,7 @@ test("app.mjs writes no client text of its own: toasts and patched text go throu
   // The draft's own messages are keys now.
   assert.doesNotMatch(app, /DRAFT_FAILED|DRAFT_FONT_UNCHECKED/);
   assert.match(app, /"draft\.failed"/);
-  assert.match(app, /"draft\.font_unchecked"/);
+  assert.match(readFileSync(new URL("../src/form-fonts.mjs", import.meta.url), "utf8"), /t\("draft\.font_unchecked"\)/);
   // The resend countdown and button, and the in-place form text, take the view language.
   for (const key of ["signin.countdown", "signin.resend_in", "signin.resend", "draft.link", "draft.preparing", "draft.tab_title", "draft14446.tab_title"])
     assert.match(app, new RegExp(`"${key.replace(".", "\\.")}"`), key);
@@ -1741,7 +1757,36 @@ test("strip: the stylesheet wraps it and gives its button 44 px", () => {
   assert.match(css, /\.check-in-strip \.btn\s*\{[^}]*min-height:\s*44px/);
 });
 
-function downloadOfferHarness() {
+// A tab this window opened: enough of a document for writeTab.
+function fakeTab() {
+  const element = (tag) => ({
+    tag,
+    children: [],
+    listeners: {},
+    get textContent() { return this.children.map((child) => (typeof child === "string" ? child : child.textContent)).join(""); },
+    set textContent(text) { this.children = [String(text)]; },
+    append(...children) { this.children.push(...children); },
+    setAttribute() {},
+    addEventListener(type, run) { this.listeners[type] = run; },
+  });
+  const all = (node) => (typeof node === "string" ? [] : [node, ...node.children.flatMap(all)]);
+  const tab = {
+    closed: false,
+    location: { href: "about:blank" },
+    close() { this.closed = true; },
+    document: { title: "", documentElement: element("html"), body: element("body"), createElement: element },
+  };
+  const body = tab.document.body;
+  return {
+    tab,
+    // The body's own text, without the buttons'.
+    text: () => body.children.filter((child) => typeof child === "string").join(""),
+    buttons: () => all(body).filter((node) => node.tag === "button").map((node) => node.textContent),
+    press: (name) => all(body).find((node) => node.tag === "button" && node.textContent === name).listeners.click(),
+  };
+}
+
+function downloadOfferHarness({ tab = null, fonts = async () => ({ fontFiles: [], blanks: [] }), fetchBytes = async () => new Response("") } = {}) {
   const app = readFileSync(new URL("../src/app.mjs", import.meta.url), "utf8");
   const timers = [];
   const revoked = [];
@@ -1772,20 +1817,37 @@ function downloadOfferHarness() {
     onExpire: () => show(),
     setTimer: setTimeout,
   });
+  const made = { opened: 0, urls: [], builds: [], failures: [], cleared: 0 };
   const { showDraftLink: show, viewExitForm } = runInNewContext(
-    app.slice(app.indexOf("function showDraftLink()"), app.indexOf("const isoToday")) +
+    app.slice(app.indexOf("function writeTab("), app.indexOf("const isoToday")) +
     app.slice(app.indexOf("async function viewExitForm("), app.indexOf("// ---- leaving Add a case")) +
     "({ showDraftLink, viewExitForm })",
     {
-      controller: { getState: () => state },
+      controller: {
+        getState: () => state,
+        clearError: () => (made.cleared += 1),
+        noteLocalFailure: (failure, retry) => made.failures.push({ ...failure, retry }),
+      },
       signedInUserId: () => userId,
       draftOffers: offers,
+      window: { open: () => ((made.opened += 1), tab) },
+      URL: { createObjectURL: () => (made.urls.push(`blob:made-${made.urls.length + 1}`), made.urls.at(-1)) },
+      Blob, siteUrl: (url) => url, fetch: fetchBytes,
+      // The form itself is covered in tests/exit-form.test.mjs.
+      loadPdfLib: async () => ({ fontkit: {} }),
+      fontLoader: { load: async (file, { onDownload } = {}) => (onDownload?.(file), new Uint8Array()) },
+      exitFormSource: (record, review) => (review ? { questionnaire: {} } : null),
+      exitFormMarks: () => ({ fileName: "exit-form-1234.pdf", text: [{ name: "Taxpayer name", value: "美 Chen" }, { value: "2026" }] }),
+      exitFormTaxYear: () => 2026, visibleAnswers: () => ({}), spouseShown: () => false, isoToday: () => "2027-03-01",
+      exitFormFonts: (marks, options) => fonts(options),
+      buildExitFormPdf: async ({ marks }) => (made.builds.push(marks.text.map(({ value }) => value)), new Uint8Array([made.builds.length])),
+      EXIT_FORM_FILE, EXIT_FORM_LABEL_FONT, blanksText, withBlanks, downloadMeter,
       root: { querySelector: () => draft, querySelectorAll: () => [review, otherReview] },
       draftLink, document, setTimeout, isStaffWindow, t: () => "Draft ready", screenLang: () => "en",
     },
   );
   return {
-    show, viewExitForm, timers, revoked, draft, review, otherReview, state,
+    show, viewExitForm, timers, revoked, draft, review, otherReview, state, made,
     signIn(id) { userId = id; show(); },
     offer(url, kind = "exit-form") {
       offers.keep(url);
@@ -1875,6 +1937,219 @@ test("a client cannot generate an Exit Form", async () => {
   state.principal = { access: "client" };
   state.savedCase = { id: "case-1", get reviews() { assert.fail("a client cannot access review data"); } };
   await viewExitForm("review-1", "user-1");
+});
+
+const BLANKS = "A font could not be downloaded, so this Exit Form has blanks. Write in by hand: Taxpayer name.";
+const staffCase = () => ({ id: "case-1", reviews: [{ id: "review-1" }] });
+const nameBlank = async () => ({ fontFiles: [], blanks: ["Taxpayer name"] });
+
+test("an Exit Form with every font opens in its tab", async () => {
+  const page = fakeTab();
+  const { state, viewExitForm, made, revoked, timers } = downloadOfferHarness({ tab: page.tab });
+  state.savedCase = staffCase();
+  await viewExitForm("review-1", "user-1");
+  assert.equal(page.tab.location.href, "blob:made-1");
+  assert.deepEqual(page.buttons(), []);
+  assert.deepEqual(made.builds, [["美 Chen", "2026"]]);
+  assert.equal(made.cleared, 1);
+  timers.find(({ delay }) => delay === 60_000).run();
+  assert.deepEqual(revoked, ["blob:made-1"]);
+});
+
+test("an Exit Form with blanks says so first, and Open the form makes its address when pressed", async () => {
+  const page = fakeTab();
+  const { state, viewExitForm, made, revoked, timers, review } = downloadOfferHarness({ tab: page.tab, fonts: nameBlank });
+  state.savedCase = staffCase();
+  await viewExitForm("review-1", "user-1");
+  assert.equal(page.text(), BLANKS);
+  assert.deepEqual(page.buttons(), ["Open the form", "Try again"]);
+  assert.equal(page.tab.location.href, "about:blank");
+  assert.equal(page.tab.document.title, "Exit Form");
+  assert.deepEqual(made.builds, [["2026"]], "the value is left out whole");
+  assert.deepEqual(made.urls, [], "no address yet, so none can expire");
+  assert.equal(timers.length, 0);
+  assert.deepEqual(review.children, [], "no link beside the button too");
+  assert.deepEqual(made.failures, []);
+  page.press("Open the form");
+  assert.equal(page.tab.location.href, "blob:made-1");
+  // Pressed twice: a second address, and each is revoked a minute on.
+  page.press("Open the form");
+  assert.equal(page.tab.location.href, "blob:made-2");
+  for (const { run } of timers) run();
+  assert.deepEqual(revoked, ["blob:made-1", "blob:made-2"]);
+});
+
+test("Try again makes the Exit Form again in the same tab", async () => {
+  const page = fakeTab();
+  const results = [nameBlank, nameBlank, async () => ({ fontFiles: [new Uint8Array()], blanks: [] })];
+  const { state, viewExitForm, made } = downloadOfferHarness({ tab: page.tab, fonts: () => results.shift()() });
+  state.savedCase = staffCase();
+  await viewExitForm("review-1", "user-1");
+  page.press("Try again");
+  assert.equal(page.text(), "Preparing the Exit Form…");
+  assert.deepEqual(page.buttons(), [], "it can't be pressed twice");
+  await new Promise(setImmediate);
+  assert.equal(page.text(), BLANKS, "still no font: the same choice again");
+  page.press("Try again");
+  await new Promise(setImmediate);
+  assert.equal(page.tab.location.href, "blob:made-1");
+  assert.deepEqual(made.builds.at(-1), ["美 Chen", "2026"]);
+  assert.equal(made.opened, 1, "window.open only for the first press");
+});
+
+test("Try again after leaving the case says the form could not be made", async () => {
+  const page = fakeTab();
+  const { state, viewExitForm, made } = downloadOfferHarness({ tab: page.tab, fonts: nameBlank });
+  state.savedCase = staffCase();
+  await viewExitForm("review-1", "user-1");
+  state.savedCase = null;
+  page.press("Try again");
+  assert.equal(page.text(), "The Exit Form could not be made. Close this tab and try again.");
+  assert.deepEqual(page.buttons(), []);
+  assert.equal(made.builds.length, 1);
+});
+
+test("Try again while another client's case is open makes no form for either client", async () => {
+  const page = fakeTab();
+  const { state, viewExitForm, made, review, otherReview } = downloadOfferHarness({ tab: page.tab, fonts: nameBlank });
+  state.savedCase = staffCase();
+  await viewExitForm("review-1", "user-1");
+  state.savedCase = { id: "case-2", reviews: [{ id: "review-2" }] };
+  page.press("Try again");
+  await new Promise(setImmediate);
+  assert.equal(page.text(), "The Exit Form could not be made. Close this tab and try again.");
+  assert.deepEqual(page.buttons(), []);
+  assert.equal(page.tab.location.href, "about:blank");
+  assert.equal(made.builds.length, 1, "only the first press built a form");
+  assert.deepEqual(made.urls, []);
+  assert.deepEqual([review.children, otherReview.children], [[], []]);
+  assert.deepEqual(made.failures, [], "refused before any work, not failed in the middle");
+});
+
+test("an Exit Form whose user changes while its fonts load is never shown", async () => {
+  const whole = async () => ({ fontFiles: [], blanks: [] });
+  for (const [what, change] of [
+    ["signed out", (harness) => harness.signIn(null)],
+    ["another user", (harness) => harness.signIn("user-2")],
+    ["no longer staff", (harness) => (harness.state.principal = { access: "applicant" })],
+  ])
+    for (const retried of [false, true])
+      for (const [result, last] of [["whole", whole], ["with blanks", nameBlank]]) {
+        const name = `${what}, ${retried ? "Try again" : "first press"}, ${result}`;
+        const page = fakeTab();
+        const changing = () => (change(harness), last());
+        const loads = retried ? [nameBlank, changing] : [changing];
+        const harness = downloadOfferHarness({ tab: page.tab, fonts: () => loads.shift()() });
+        harness.state.savedCase = staffCase();
+        await harness.viewExitForm("review-1", "user-1");
+        if (retried) {
+          assert.equal(page.tab.closed, false, name);
+          page.press("Try again");
+          await new Promise(setImmediate);
+        }
+        assert.deepEqual(loads, [], `${name}: the user changed during the load`);
+        assert.equal(page.tab.closed, true, name);
+        assert.equal(page.tab.location.href, "about:blank", name);
+        assert.deepEqual(harness.made.urls, [], name);
+        // Signed in again as the same person: a link kept back would show now.
+        harness.state.principal = { access: "staff" };
+        harness.signIn("user-1");
+        assert.deepEqual(harness.review.children, [], name);
+        assert.deepEqual(harness.made.failures, [], name);
+      }
+});
+
+test("the blanks tab closes when its user is no longer the one signed in", async () => {
+  for (const name of ["Open the form", "Try again"])
+    for (const change of [
+      (harness) => harness.signIn(null),
+      (harness) => harness.signIn("user-2"),
+      (harness) => (harness.state.principal = { access: "applicant" }),
+    ]) {
+      const page = fakeTab();
+      const harness = downloadOfferHarness({ tab: page.tab, fonts: nameBlank });
+      harness.state.savedCase = staffCase();
+      await harness.viewExitForm("review-1", "user-1");
+      change(harness);
+      page.press(name);
+      await new Promise(setImmediate);
+      assert.equal(page.tab.closed, true, name);
+      assert.equal(page.tab.location.href, "about:blank", name);
+      assert.deepEqual(harness.made.urls, [], name);
+      assert.equal(harness.made.builds.length, 1, name);
+    }
+});
+
+test("without a tab, the offered Exit Form link says what is blank", async () => {
+  const closed = fakeTab();
+  closed.tab.closed = true;
+  const unreachable = fakeTab();
+  Object.defineProperty(unreachable.tab, "document", { get() { throw new Error("another site"); } });
+  for (const [what, tab] of [["blocked", null], ["closed", closed.tab], ["unreachable", unreachable.tab]]) {
+    const { state, viewExitForm, review, made } = downloadOfferHarness({ tab, fonts: nameBlank });
+    state.savedCase = staffCase();
+    await viewExitForm("review-1", "user-1");
+    const [link, ...text] = review.children;
+    assert.equal(link.href, "blob:made-1", what);
+    assert.ok(text.join("").includes(BLANKS), what);
+    assert.deepEqual(made.failures, [], what);
+  }
+  const { offer, review } = downloadOfferHarness();
+  offer("blob:whole");
+  assert.doesNotMatch(review.children.slice(1).join(""), /could not be downloaded/);
+});
+
+test("the Exit Form's tab announces a large download, and never over a failure", async () => {
+  const page = fakeTab();
+  const announced = "Preparing the Exit Form… This device is downloading fonts for the first time (about 5 MB). On slow Wi-Fi this can take a few minutes.";
+  const texts = [];
+  const { state, viewExitForm } = downloadOfferHarness({
+    tab: page.tab,
+    fonts: async ({ fetchFont }) => {
+      await fetchFont(FORM_FONTS.latinBold);
+      texts.push(page.text());
+      await fetchFont(FORM_FONTS.tc);
+      texts.push(page.text());
+      return { fontFiles: [], blanks: [] };
+    },
+  });
+  state.savedCase = staffCase();
+  await viewExitForm("review-1", "user-1");
+  assert.deepEqual(texts, ["Preparing the Exit Form…", announced]);
+  assert.equal(page.tab.location.href, "blob:made-1");
+
+  // The blank form fails while the fonts are still on their way.
+  const failing = fakeTab();
+  let next;
+  const harness = downloadOfferHarness({
+    tab: failing.tab,
+    fetchBytes: async () => new Response("", { status: 500 }),
+    fonts: ({ fetchFont }) => new Promise((done) => (next = () => fetchFont(FORM_FONTS.sc).then(done))),
+  });
+  harness.state.savedCase = staffCase();
+  await harness.viewExitForm("review-1", "user-1");
+  const failed = "The Exit Form could not be made. Close this tab and try again.";
+  assert.equal(failing.text(), failed);
+  assert.equal(harness.made.failures[0].message, "The Exit Form could not be made. Try again.");
+  await next();
+  assert.equal(failing.text(), failed);
+});
+
+test("a tab closed while its Exit Form is made doesn't stop the form", async () => {
+  const page = fakeTab();
+  const { state, viewExitForm, review, made } = downloadOfferHarness({
+    tab: page.tab,
+    fonts: async ({ fetchFont }) => {
+      page.tab.closed = true;
+      Object.defineProperty(page.tab, "document", { get() { throw new Error("closed"); } });
+      await fetchFont(FORM_FONTS.tc);
+      return { fontFiles: [], blanks: [] };
+    },
+  });
+  state.savedCase = staffCase();
+  await viewExitForm("review-1", "user-1");
+  assert.equal(review.children[0].href, "blob:made-1");
+  assert.deepEqual(made.failures, []);
 });
 
 test("a clicked Draft 13614-C link keeps its native action and clears on redraw", () => {
@@ -2078,4 +2353,102 @@ test("the draft view and the editing copy refuse a tax year without a form befor
   assert.ok(noForm < edit.indexOf("fetchBytes("), "before any fetch");
   const opener = app.slice(app.indexOf("const bytes = editingCopy(state)") - 400, app.indexOf("const bytes = editingCopy(state)"));
   assert.match(opener, /if \(refuseNoForm\(state\)\) return;/);
+});
+
+test("the Remarks preview is painted while typing and after anything else that changes the form (#122)", () => {
+  const app = readFileSync(fileURLToPath(new URL("../src/app.mjs", import.meta.url)), "utf8");
+  const between = (from, to) => app.slice(app.indexOf(from), app.indexOf(to));
+  const sync = between("function syncRemarksPreview(", "function restoreFormDrafts() {");
+  assert.match(sync, /paintRemarksPreview\(box, formValuesWithLists\(form\)\)/);
+  assert.doesNotMatch(sync, /render\(|\.focus\(/);
+  const input = between('root.addEventListener("input"', 'root.addEventListener("change"');
+  assert.match(input, /syncRemarksPreview\(field\.form\);/);
+  const change = between('root.addEventListener("change"', 'root.addEventListener("submit"');
+  assert.match(change, /syncRemarksPreview\(field\.form\);/);
+  const restore = between("function restoreFormDrafts() {", "function findField(");
+  assert.ok(restore.indexOf("syncRemarksPreview(") > restore.indexOf("restoreDraft("), "after the drafts are back");
+  const clear = between('case "clear-exit-group": {', 'case "clear-pool-filters":');
+  assert.ok(clear.indexOf("syncRemarksPreview(") > clear.indexOf('field.value = ""'), "after the fields are emptied");
+});
+
+// Loading ahead (openspec change self-host-form-fonts, design D10): what
+// app.mjs asks for after a render. Nothing runs until the browser is idle.
+function preloadHarness({ principal = { access: "staff" }, answers = { language: "cantonese" } } = {}) {
+  const app = readFileSync(fileURLToPath(new URL("../src/app.mjs", import.meta.url)), "utf8");
+  const idle = [];
+  const made = { loaded: [], pdfLib: 0, exitForms: [] };
+  const state = { principal, savedCase: { id: "case-1", reviews: [{ id: "review-1" }], answers } };
+  const page = { panel: { hidden: false }, buttons: [] };
+  const preloadFonts = runInNewContext(
+    app.slice(app.indexOf("function preloadFonts("), app.indexOf("// ---- the redraw hold")) + "preloadFonts",
+    {
+      controller: { getState: () => state },
+      root: { querySelector: () => page.panel, querySelectorAll: () => page.buttons },
+      preload: createPreloader({ idle: (fn) => idle.push(fn), saveData: () => false }),
+      fontLoader: { load: async (file) => (made.loaded.push(file), new Uint8Array()) },
+      loadPdfLib: async () => ((made.pdfLib += 1), { fontkit: {} }),
+      exitFormMarksFor: (record, review) => (review ? { needsFont: review.id !== "latin" } : null),
+      exitFormNeedsFont: (marks) => marks.needsFont,
+      exitFormFonts: async (marks, { fetchFont }) => (made.exitForms.push(marks), await fetchFont(FORM_FONTS.latinBold)),
+      preloadForm, draftFontsFor, isStaffWindow,
+    },
+  );
+  const flush = () => Promise.all(idle.splice(0).map((fn) => fn()));
+  const button = (reviewId, shown = true) => ({ dataset: { review: reviewId }, getClientRects: () => ({ length: shown ? 1 : 0 }) });
+  return { render: () => preloadFonts(state), flush, idle, made, state, page, button };
+}
+
+test("app.mjs loads fonts ahead after a render, in staff windows only", () => {
+  const app = readFileSync(fileURLToPath(new URL("../src/app.mjs", import.meta.url)), "utf8");
+  const body = app.slice(app.indexOf("function render(focus"), app.indexOf("// ---- the redraw hold"));
+  assert.match(body, /preloadFonts\(state\);/);
+  assert.match(body, /function preloadFonts\(state\) \{\s*if \(!isStaffWindow\(state\.principal\) \|\| !state\.savedCase\) return;/);
+  for (const principal of [{ access: "applicant" }, null]) {
+    const client = preloadHarness({ principal });
+    client.page.buttons = [client.button("review-1")];
+    client.render();
+    assert.equal(client.idle.length, 0);
+  }
+});
+
+test("the Intake answers tab loads its draft's fonts once, without the if-missing ones", async () => {
+  const staff = preloadHarness();
+  staff.page.panel = { hidden: true };
+  staff.render();
+  assert.equal(staff.idle.length, 0, "another tab is open");
+  staff.page.panel = { hidden: false };
+  staff.render();
+  staff.render();
+  await staff.flush();
+  assert.deepEqual(staff.made.loaded, [FORM_FONTS.tc, FORM_FONTS.latin]);
+  staff.render();
+  assert.equal(staff.idle.length, 0, "considered once per page load");
+});
+
+test("an Exit Form button in view loads what its values need", async () => {
+  const staff = preloadHarness();
+  staff.page.panel = null;
+  staff.state.savedCase.reviews = [{ id: "review-1" }, { id: "latin" }];
+  staff.page.buttons = [staff.button("review-1", false)];
+  staff.render();
+  assert.equal(staff.idle.length, 0, "the button is not in view");
+  staff.page.buttons = [staff.button("review-1"), staff.button("latin")];
+  staff.render();
+  await staff.flush();
+  assert.equal(staff.made.pdfLib, 1, "pdf-lib is imported only when a font is needed");
+  assert.equal(staff.made.exitForms.length, 1);
+  assert.deepEqual(staff.made.loaded, [FORM_FONTS.latinBold]);
+});
+
+test("signing out or opening another case before the browser is idle loads nothing", async () => {
+  for (const leave of [(s) => (s.principal = null), (s) => (s.savedCase = { id: "case-2" }), (s) => (s.savedCase = null)]) {
+    const staff = preloadHarness();
+    staff.page.buttons = [staff.button("review-1")];
+    staff.render();
+    assert.equal(staff.idle.length, 2);
+    leave(staff.state);
+    await staff.flush();
+    assert.deepEqual(staff.made.loaded, []);
+    assert.equal(staff.made.pdfLib, 0);
+  }
 });

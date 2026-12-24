@@ -6,7 +6,7 @@ import { NEUTRAL_SEND_MESSAGE } from "../../src/auth.mjs";
 import { isLoopbackUrl } from "../../src/loopback.mjs";
 import { assertTestTarget } from "../../tools/admin/test-target.mjs";
 import { createDatabaseFixture } from "./database-fixture.mjs";
-import { recordSiteResponse } from "./site-watch.mjs";
+import { recordSiteResponse, recordStrayFont } from "./site-watch.mjs";
 
 // The shared browser harness: one guarded test target, one in-process
 // application server, one database fixture of confirmed synthetic users, and
@@ -359,7 +359,8 @@ export async function loginTestUserById({ page, actor, fixture, otp }) {
 // so the record lives here, for the whole file: each browser file's last
 // top-level test asserts it is empty. Each test file runs in a process of its
 // own, so files never share it. A missing file the app asks for (a logo, a
-// stylesheet, a form) fails the run here even when the screen looks right.
+// stylesheet, a form) fails the run here even when the screen looks right. So
+// does a font any page asks another site for.
 export const siteFailures = [];
 
 /** The list of site failures as one line each, for an assertion message. */
@@ -407,6 +408,9 @@ export async function createBrowserFixture() {
     context.on("response", (response) =>
       recordSiteResponse(response, { appOrigin, expected: expectedSiteFailures, sink: siteFailures }),
     );
+    // Recorded, not blocked: any route on a context makes Playwright answer
+    // Chrome's CORS preflights itself, so no suite would see the database's.
+    context.on("request", (request) => recordStrayFont(request, { appOrigin, sink: siteFailures }));
   };
 
   const fixture = {
@@ -420,7 +424,8 @@ export async function createBrowserFixture() {
     sendPattern: `${target.apiUrl}${SEND_PATH}`,
     cooldownSeconds: APP_COOLDOWN_SECONDS,
     // The site-response guard (design D11). `watchSite(context)` records every
-    // 4xx/5xx the site's own origin answers in that context; `newPage` calls
+    // 4xx/5xx the site's own origin answers in that context, and every font
+    // asked of another site; `newPage` calls
     // it, and so must a test for any context it creates itself.
     // `expectSiteFailure(url)` declares a URL the test fails on purpose,
     // before it routes it. `siteFailures` is the file-wide record.

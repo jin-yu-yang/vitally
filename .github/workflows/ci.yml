@@ -60,6 +60,9 @@ jobs:
       - name: 繁體 map is up to date
         run: npm run build:hant -- --check
 
+      - name: Form label font and widths are up to date
+        run: npm run build:fonts -- --check
+
       # build:intake rewrites src/intake-catalogue-data.mjs and writes a new
       # catalogue migration only when docs/intake-questions changed; on an
       # up-to-date tree it leaves nothing to commit.

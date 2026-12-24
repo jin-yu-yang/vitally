@@ -1758,6 +1758,12 @@ export function exitGroup(title, prefix, { scope = "rev", fixedMethod = null } =
   )}</div><button type="button" class="btn secondary" data-action="clear-exit-group" data-group="${esc(prefix)}">Clear this section</button></div></details>`;
 }
 
+// Under a Remarks box: what the Exit Form will print, filled by app.mjs
+// (paintRemarksPreview). The printed part is hidden while empty; the warning's
+// status region stays in the accessibility tree, so filling it is announced.
+export const remarksPreview = () =>
+  `<div class="remarks-preview" data-remarks-preview><div data-remarks-print hidden><span>Prints on the Exit Form as:</span><p data-remarks-lines></p></div><p class="field-note" data-remarks-cut role="status"></p></div>`;
+
 /**
  * The reviewer questionnaire's fields, ending where the Approve button goes.
  * Going over the return starts from the contact log (D9) and the signing
@@ -1809,7 +1815,7 @@ function reviewerForm(record, ui = {}) {
     signDefault(service),
   )}${appointment}<h4>Exit Form (optional)</h4>${exitGroup("Federal", "federal")}${exitGroup("State", "state")}${LOCAL_TYPES.map(
     ([type, label]) => exitGroup(`Local: ${label}`, `local.${type}`),
-  ).join("")}${textarea("Remarks (optional)", "remarks", "", 'maxlength="2000" rows="3"', scope)}`;
+  ).join("")}${textarea("Remarks (optional)", "remarks", "", 'maxlength="2000" rows="3"', scope)}${remarksPreview()}`;
 }
 
 const yesNo = (value) => (value ? "Yes" : "No");

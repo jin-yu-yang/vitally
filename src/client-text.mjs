@@ -104,6 +104,10 @@ export const TEXT = Object.freeze({
   // The drafts (app.mjs viewDraft): the new tab's text, the fallback link and the failures; the tab's title is per form
   "draft.tab_title": { en: "Draft 13614-C", zh: "13614-C 草稿" },
   "draft.preparing": { en: "Preparing your draft…", zh: "正在准备您的草稿…" },
+  "draft.preparing_fonts": {
+    en: "Preparing your draft… The first Chinese draft on this device downloads fonts (about {mb} MB). On slow Wi-Fi this can take a few minutes.",
+    zh: "正在准备您的草稿… 首次在此设备上制作中文草稿需要下载字体（约 {mb} MB）。Wi-Fi 较慢时可能需要几分钟。",
+  },
   "draft.link": { en: "Your draft is ready: open it", zh: "您的草稿已准备好：打开草稿" },
   "draft.no_form": { en: "This year's Form 13614-C isn't in ViTally yet. Ask the person who maintains ViTally.", zh: "ViTally 还没有今年的 13614-C 表。请联系负责维护 ViTally 的人。" },
   "draft.failed": { en: "The draft could not be made. Close this tab and try again.", zh: "无法生成草稿。请关闭此标签页后再试一次。" },

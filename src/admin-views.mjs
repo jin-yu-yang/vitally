@@ -43,6 +43,7 @@ import {
   taskContacts,
   filingPanel,
   exitGroup,
+  remarksPreview,
 } from "./staff-views.mjs";
 import { LOCAL_TYPES } from "./questionnaires.mjs";
 import { plannedMethod } from "./exit-form-source.mjs";
@@ -1028,7 +1029,7 @@ function returnExitFields(record) {
     "",
   )}${LOCAL_TYPES.map(([type, label]) => exitGroup(`Local: ${label}`, `local.${type}`, { scope })).join(
     "",
-  )}${textarea("Remarks (optional)", "remarks", "", 'maxlength="2000" rows="3"', scope)}`;
+  )}${textarea("Remarks (optional)", "remarks", "", 'maxlength="2000" rows="3"', scope)}${remarksPreview()}`;
 }
 
 /** The return-to-signing confirmation: the client is told to sign again. */

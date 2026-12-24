@@ -15,5 +15,5 @@ test("siteUrl points at a form PDF that exists", () => {
 });
 
 test("siteUrl leaves an absolute URL unchanged", () => {
-  assert.equal(siteUrl("https://cdn.jsdelivr.net/npm/x.ttf"), "https://cdn.jsdelivr.net/npm/x.ttf");
+  assert.equal(siteUrl("https://example.org/x.ttf"), "https://example.org/x.ttf");
 });

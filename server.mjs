@@ -38,6 +38,10 @@ const VENDOR = /^\/src\/vendor\/[a-z-]+\.mjs$/;
 // `src/forms/` is served.
 const FORMS =
   /^\/src\/forms\/(?:f13614c[nt]?-(?:2025|2026)|f14446-pcdc-(?:en|zh-t)|exit-form-pcdc)\.pdf$/;
+// The fonts the PDFs embed, by their exact names: the gzip'd Noto files, served
+// as they are (the browser decompresses them), and the Exit Form's label font.
+const FONTS =
+  /^\/src\/fonts\/(?:NotoSans(?:SC|TC)?-Regular\.ttf\.gz|NotoSans-Bold\.ttf\.gz|exit-form-labels\.ttf)$/;
 const CONFIG = "/public-config.json";
 
 const TYPES = {
@@ -48,6 +52,8 @@ const TYPES = {
   ".png": "image/png",
   ".webp": "image/webp",
   ".pdf": "application/pdf",
+  ".gz": "application/gzip",
+  ".ttf": "font/ttf",
 };
 const JSON_TYPE = "application/json; charset=utf-8";
 const DEFAULT_ROOT = path.dirname(fileURLToPath(import.meta.url));
@@ -105,7 +111,8 @@ const served = (requested) =>
   LANDING_IMAGE.test(requested) ||
   ASSET.test(requested) ||
   VENDOR.test(requested) ||
-  FORMS.test(requested);
+  FORMS.test(requested) ||
+  FONTS.test(requested);
 
 export function createAppServer({ env = process.env, root = DEFAULT_ROOT } = {}) {
   return http.createServer(async (req, res) => {
