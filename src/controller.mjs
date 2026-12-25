@@ -97,6 +97,8 @@ const STAFF_SCREENS = Object.freeze([
   // (`screenAllowed`).
   "my-profile",
 ]);
+// The lists a case page's link leads back to.
+const CASE_LISTS = Object.freeze(["staff", "office-cases", "office-volunteers"]);
 // The screens only a schedule viewer may be on (design D11).
 // My profile is main's (change add-my-profile), a cleared window's, not a
 // schedule viewer's; its "Your shifts this week" follows a cleared window's
@@ -424,8 +426,7 @@ export function createController({
     //   editing: null | {labelId, revision, name, color, error}}.
     labels: [],
     labelMenu: null,
-    // On a phone, whether the case page's lifecycle shows every step
-    // (issue 147). Kept for the window, like the sidebar.
+    // Whether the case page's All steps list is open. Kept from case to case.
     lifecycleOpen: false,
     // The one open menu (menu.mjs), by id, or null. Never saved with the
     // window, and kept through a realtime refresh.
@@ -589,6 +590,8 @@ export function createController({
     workspaceSide: "office",
     // Which tab of the case page this window shows. Overview unless chosen.
     caseTab: "overview",
+    // The list the open case was opened from (CASE_LISTS), or null.
+    caseFrom: null,
     // `{caseId, text: "Saved"}` once an uploaded shaded section was saved,
     // said beside the upload control on that case's page until the next
     // upload or error.
@@ -780,6 +783,7 @@ export function createController({
       boardFilters: state.boardFilters,
       sidebarOpen: sidebarChoice,
       caseTab: state.caseTab,
+      caseFrom: state.caseFrom,
       formSubstep: state.formSubstep,
       revealedAnswers: state.selectedCaseId
         ? { caseId: state.selectedCaseId, ids: state.revealed }
@@ -805,6 +809,7 @@ export function createController({
       state.sidebarOpen = sidebarChoice && !narrow();
     }
     if (typeof saved.caseTab === "string") state.caseTab = saved.caseTab;
+    if (CASE_LISTS.includes(saved.caseFrom)) state.caseFrom = saved.caseFrom;
     if (saved.formSubstep) state.formSubstep = saved.formSubstep;
     // Revealed ids belong to one case: another case's record means nothing.
     if (saved.revealedAnswers && saved.revealedAnswers.caseId === state.selectedCaseId)
@@ -3872,6 +3877,7 @@ export function createController({
     state.boardFilters = {};
     state.openMenu = null;
     state.caseTab = "overview";
+    state.caseFrom = null;
     state.boardSearchDraft = undefined;
     sidebarChoice = true;
     state.sidebarOpen = !narrow();
@@ -3944,6 +3950,12 @@ export function createController({
 
   // ---- navigation (window-local) -----------------------------------------
 
+  // A case page is opening. One opened from another case page, a drawer or any
+  // other page keeps the last list.
+  function rememberCaseList(from) {
+    if (staffWindow() && CASE_LISTS.includes(from)) state.caseFrom = from;
+  }
+
   function navigate(screen) {
     // The no-access window has nowhere to go: the logo and every other
     // navigation do nothing, so the screen and its Sign out stay.
@@ -3968,6 +3980,7 @@ export function createController({
       state.officeDraftCaseId = null;
       state.addCaseShowMissing = false;
     }
+    if (screen === "staff-case") rememberCaseList(state.screen);
     state.screen = screen;
     state.labelMenu = null;
     state.openMenu = null;
@@ -4175,6 +4188,7 @@ export function createController({
   async function selectCase(id, { navigate: move = true } = {}) {
     // Another case opens on its Overview; the same case keeps its tab, which is
     // what a reload restores.
+    const from = state.screen;
     if (state.selectedCaseId !== id) state.caseTab = "overview";
     if (state.savedCase?.id !== id) clearSelection();
     state.selectedCaseId = id;
@@ -4185,13 +4199,15 @@ export function createController({
       applyCase(next);
       noteConnected();
       state.error = null;
-      if (move)
+      if (move) {
+        rememberCaseList(from);
         state.screen =
           staffWindow()
             ? "staff-case"
             : next.stage === "draft"
               ? "intake"
               : "progress";
+      }
     } catch (error) {
       if (error?.code === "NOT_FOUND") forgetGoneCase();
       noteFailure(error);

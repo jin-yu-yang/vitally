@@ -57,6 +57,7 @@ import {
 } from "./update-views.mjs";
 import { renderSeasonSettings, changeSidnDialogBody, startSeasonDialogBody, exportSeasonDialogBody, pauseServiceDialogBody } from "./season-settings-views.mjs";
 import { pageHeader, checkInControl } from "./page-header.mjs";
+import { caseTitle } from "./case-names.mjs";
 import {
   scheduleScreen,
   shiftDrawer,
@@ -523,12 +524,12 @@ export function staffScreen(state) {
         person,
         // The office case page hints toward Cases for a person with both sides.
         canSwitch: hasWorkspaceSwitch(state.principal, person),
-        // The case header says "Signed in as" for a staff account.
+        // Its name says an account has a volunteer before the people are read.
         principal: state.principal,
         // The case header's labels and its open menu.
         labels: state.labels ?? [],
         labelMenu: state.labelMenu ?? null,
-        // On a phone, whether the lifecycle shows every step (issue 147).
+        // Whether All steps shows the list of steps.
         lifecycleOpen: state.lifecycleOpen === true,
         // The demo-tools switch: it shows the Auto-fill button on the forms.
         demoTools: state.demoTools === true,
@@ -549,33 +550,19 @@ export function staffScreen(state) {
         // The Log contact form's time field starts at now (New York).
         now: Date.now(),
       };
-      return office
-        ? frame(
-            state,
-            {
-              line: "OFFICE WORKSPACE",
-              capitals: true,
-              title: "One case",
-              intro: "What the office knows about this case, and the office work you may do on it.",
-              back: backToBoard("Back to Follow-ups"),
-            },
-            renderAdminCase(record, ui),
-          )
-        : frame(
-            state,
-            {
-              line: "VOLUNTEER WORKSPACE",
-              capitals: true,
-              title: "One case",
-              // A staff account acts as no one but itself.
-              intro:
-                state.principal?.access === "staff"
-                  ? "Everything this case holds, and the work you may do on it."
-                  : "Everything this case holds, and the work you may do on it as the volunteer you are acting as.",
-              back: backToBoard("Back to the work board"),
-            },
-            renderStaffCase(record, person, ui),
-          );
+      // The list the case was opened from, or this side's board when that list
+      // is not open to them here.
+      const back =
+        state.caseFrom === "office-cases" && allowed("office-cases")
+          ? { label: "All cases", action: "open-cases" }
+          : state.caseFrom === "office-volunteers" && allowed("office-volunteers")
+            ? { label: "Volunteers", action: "open-volunteers" }
+            : backToBoard(office ? "Follow-ups" : "Work board");
+      return frame(
+        state,
+        { titleHtml: caseTitle(record), titleId: "case-title", back: { ...back, id: "case-back", above: true } },
+        office ? renderAdminCase(record, ui) : renderStaffCase(record, person, ui),
+      );
     }
     if (screen === "office-add-case")
       return frame(

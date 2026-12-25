@@ -72,6 +72,7 @@ const FIELDS = Object.freeze({
   boardFilters: asFilters,
   sidebarOpen: asBoolean,
   caseTab: asString,
+  caseFrom: asString,
   revealedAnswers: asRevealedAnswers,
 });
 

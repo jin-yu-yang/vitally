@@ -838,7 +838,8 @@ textarea::placeholder {
   margin-bottom: 21px;
 }
 .section-head h2,
-.section-head h3 {
+.section-head h3,
+.section-head h4 {
   margin: 0;
 }
 .detail-row {
@@ -2424,10 +2425,6 @@ textarea::placeholder {
   flex: none;
   margin-top: 2px;
 }
-.staff-header p:first-of-type {
-  margin-top: 0;
-  color: var(--vt-muted);
-}
 .request-card {
   border: 1px solid var(--vt-line);
   border-left: 3px solid var(--vt-primary);
@@ -2600,7 +2597,11 @@ textarea::placeholder {
     padding-right: 24px;
   }
 }
+/* A live redraw gives the keyboard back to the page itself. The margin keeps
+   that from scrolling, which would put the case page's way back under the
+   fixed menu button. */
 .app-main .narrow {
+  scroll-margin-top: 80px;
   width: 100%;
   max-width: 1240px;
   padding: 8px 0 40px;
@@ -3007,117 +3008,145 @@ textarea::placeholder {
 }
 
 /* ---- The case page (restyle PR 2) ---- */
+/* The card under the title: the stage and All steps, the bar, the steps when
+   they are open, then the people, labels and Application ID on one line. */
 .staff-header {
-  padding: 20px 22px;
+  padding: 16px 24px;
   border-color: var(--vt-line);
   border-radius: var(--vt-radius);
 }
-.case-title-row {
+.staff-header .field-note {
+  margin: 8px 0 0;
+}
+.lifecycle-now {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: 10px 14px;
+  gap: 2px 14px;
+  margin-bottom: 8px;
 }
-.case-title-row h2 {
-  margin: 0;
-  font-family: var(--vt-serif);
-  font-size: 30px;
-  font-weight: 400;
+.lifecycle-stage {
+  font-size: 17px;
+  font-weight: 600;
   color: var(--vt-ink);
 }
-.case-people {
-  display: flex;
-  gap: 8px;
+.lifecycle-where {
+  font-size: 15px;
+  color: var(--vt-muted);
+}
+.lifecycle-now .btn.text {
+  min-height: 36px;
   margin-left: auto;
-}
-.name-pill {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  padding: 4px 12px;
-  border: 1px solid var(--vt-line);
-  border-radius: 999px;
-  background: var(--vt-surface);
-  font-size: 13px;
-}
-.name-pill small {
-  color: var(--vt-muted);
-}
-/* The phone line ("Step 4 of 10 · Preparing", All steps) shows only up to
-   800 px; see the end of this file (issue 147). */
-.lifecycle-phone {
-  display: none;
-}
-.lifecycle {
-  display: flex;
-  list-style: none;
   padding: 0;
-  margin: 18px 0 8px;
-  overflow-x: auto;
+  font-size: 15px;
+  color: var(--vt-ink);
+  text-decoration: underline;
+  text-underline-offset: 3px;
 }
-.lifecycle-step {
-  flex: 1 0 96px;
-  position: relative;
+/* A closed case's parts are neutral: the plain line colour, like those still
+   to come. */
+.lifecycle-bar {
   display: flex;
-  flex-direction: column;
-  align-items: center;
-  gap: 6px;
-  font-size: 12px;
-  color: var(--vt-muted);
-  text-align: center;
+  gap: 4px;
+  margin-bottom: 10px;
 }
-.lifecycle-step::before {
-  content: "";
-  position: absolute;
-  top: 6px;
-  left: -50%;
-  width: 100%;
-  height: 2px;
+.lifecycle-bar i {
+  flex: 1;
+  height: 6px;
+  border-radius: 999px;
   background: var(--vt-line);
 }
-.lifecycle-step:first-child::before {
+.lifecycle-bar .done {
+  background: var(--vt-progress);
+}
+.lifecycle-bar .current {
+  background: var(--vt-primary);
+}
+.lifecycle-bar .current.amend {
+  background: var(--vt-stage-amend);
+}
+.lifecycle {
+  display: grid;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  gap: 6px 14px;
+  margin: 0 0 12px;
+  padding: 0;
+  list-style: none;
+  counter-reset: lifecycle;
+  font-size: 14px;
+  color: var(--vt-muted);
+}
+.lifecycle[hidden] {
   display: none;
 }
-.lifecycle-dot {
-  position: relative;
-  z-index: 1;
-  width: 14px;
-  height: 14px;
-  border-radius: 50%;
-  background: var(--vt-surface);
-  border: 2px solid var(--vt-primary-line);
+.lifecycle-step {
+  display: flex;
+  gap: 8px;
+  counter-increment: lifecycle;
 }
-.lifecycle-step.done .lifecycle-dot,
-.lifecycle-step.done::before,
-.lifecycle-step.current::before {
-  background: var(--vt-progress);
+.lifecycle-label::before {
+  content: counter(lifecycle) ". ";
+}
+/* Filled when done or current, hollow when still to come. */
+.lifecycle-dot {
+  flex: none;
+  width: 10px;
+  height: 10px;
+  margin-top: 5px;
+  border: 2px solid var(--vt-primary-line);
+  border-radius: 50%;
+}
+.lifecycle-step.done .lifecycle-dot {
   border-color: var(--vt-progress);
+  background: var(--vt-progress);
+}
+.lifecycle-step.current {
+  color: var(--vt-primary);
+  font-weight: 600;
 }
 .lifecycle-step.current .lifecycle-dot {
   border-color: var(--vt-primary);
   background: var(--vt-primary);
-  box-shadow: 0 0 0 4px var(--vt-primary-soft);
 }
-.lifecycle-step.current .lifecycle-label {
-  color: var(--vt-ink);
-  font-weight: 600;
+.lifecycle-step.current.amend {
+  color: var(--vt-stage-amend);
 }
-.lifecycle-step.amend .lifecycle-dot {
+.lifecycle-step.current.amend .lifecycle-dot {
   border-color: var(--vt-stage-amend);
   background: var(--vt-stage-amend);
-  box-shadow: 0 0 0 4px var(--vt-stage-amend-bg);
 }
 /* A closed case: the steps before Closed are neither done nor still to come. */
-.lifecycle-step.neutral {
-  color: var(--vt-muted);
-}
 .lifecycle-step.neutral .lifecycle-dot {
   border-color: var(--vt-line);
-  background: var(--vt-surface);
 }
-.lifecycle-step.neutral::before,
-.lifecycle-step.neutral + .lifecycle-step.current::before {
-  background: var(--vt-line);
+.case-meta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 22px;
+  font-size: 15px;
+  color: var(--vt-muted);
+}
+.case-person :is(b, .you, .unassigned) {
+  font-style: normal;
+  font-weight: 600;
+  color: var(--vt-ink);
+}
+.case-meta .case-label-row {
+  margin: 0;
+}
+.case-meta .btn.label-add {
+  min-height: 36px;
+  border: 0;
+  border-radius: 8px;
+  font-size: 15px;
+}
+/* With no chip before it, its words line up with the rest of the line. */
+.case-meta .label-add:first-child {
+  margin-left: -10px;
+}
+.case-id {
+  margin-left: auto;
 }
 .case-tabs {
   display: flex;
@@ -3179,13 +3208,41 @@ textarea::placeholder {
   flex-wrap: wrap;
   gap: 10px;
 }
-.case-details {
-  display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  column-gap: 24px;
-}
+/* Case details: the facts in a grid, then the milestones and the review. */
 .case-details .section-head {
-  grid-column: 1 / -1;
+  margin-bottom: 14px;
+}
+.case-facts {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(170px, 1fr));
+  gap: 16px 28px;
+  margin: 0;
+}
+.case-facts dt {
+  font-size: 15px;
+  color: var(--vt-muted);
+}
+.case-facts dd {
+  margin: 0;
+  font-size: 17px;
+  font-weight: 600;
+  color: var(--vt-ink);
+  overflow-wrap: anywhere;
+}
+.case-part {
+  margin-top: 18px;
+  padding-top: 14px;
+  border-top: 1px solid var(--vt-line);
+}
+.case-part h3 {
+  margin: 0;
+  font-size: 17px;
+}
+.case-part > p {
+  margin: 2px 0 0;
+}
+.case-part > p:not(.field-note) {
+  color: var(--vt-ink);
 }
 .case-panel .detail-row {
   border-bottom-color: var(--vt-line);
@@ -3197,11 +3254,25 @@ textarea::placeholder {
   color: var(--vt-ink);
 }
 @media (max-width: 800px) {
-  .case-details {
-    grid-template-columns: minmax(0, 1fr);
+  .staff-header {
+    padding: 14px 16px;
   }
-  .case-people {
+  .lifecycle {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .case-id {
     margin-left: 0;
+  }
+}
+/* On a phone All steps stays beside the stage, and the step goes under both. */
+@media (max-width: 480px) {
+  .lifecycle-stage {
+    flex: 1 1 0;
+    min-width: 0;
+  }
+  .lifecycle-where {
+    flex-basis: 100%;
+    order: 1;
   }
 }
 
@@ -3412,6 +3483,22 @@ textarea::placeholder {
   margin: 0;
   line-height: 1.1;
 }
+/* The case page: the way back above the title, and the client number in it. */
+.page-heading > .page-back {
+  justify-content: flex-start;
+  min-height: 32px;
+  padding: 0;
+  font-size: 15px;
+  font-weight: 400;
+  color: var(--vt-muted);
+}
+.page-heading #case-title {
+  overflow-wrap: anywhere;
+}
+.page-heading .case-number {
+  font-weight: 500;
+  color: var(--vt-muted);
+}
 .page-header .page-line {
   color: var(--vt-muted);
   line-height: 1.5;
@@ -3461,6 +3548,9 @@ textarea::placeholder {
     margin: 0;
     font-size: 28px;
   }
+  .page-heading > .page-back {
+    min-height: var(--vt-tap);
+  }
   .check-in-control {
     width: 100%;
     justify-content: space-between;
@@ -3469,21 +3559,21 @@ textarea::placeholder {
   .page-header .page-actions .btn {
     min-height: var(--vt-tap);
   }
-  .page-heading:has(> [data-action="open-board"]) {
+  .page-heading:has(> [data-action="open-board"]:not(.page-back)) {
     display: grid;
     grid-template-columns: minmax(0, 1fr) auto;
     align-items: center;
     column-gap: 12px;
   }
-  .page-heading:has(> [data-action="open-board"]) > * {
+  .page-heading:has(> [data-action="open-board"]:not(.page-back)) > * {
     grid-column: 1 / -1;
   }
-  .page-heading:has(> [data-action="open-board"]) > .overline {
+  .page-heading:has(> [data-action="open-board"]:not(.page-back)) > .overline {
     grid-column: 1;
     grid-row: 1;
     margin-bottom: 0;
   }
-  .page-heading > [data-action="open-board"] {
+  .page-heading > [data-action="open-board"]:not(.page-back) {
     grid-column: 2;
     grid-row: 1;
     justify-self: end;
@@ -4637,17 +4727,6 @@ textarea::placeholder {
   font-weight: 400;
   font-style: italic;
   font-size: 12px;
-  color: var(--vt-muted);
-}
-/* After the heading in the DOM (so heading navigation reads it next), but
-   lifted onto its own line above the heading inside the wrapping flex row.
-   The negative margin takes the row gap (10px) back down to 4px. */
-.case-client-number {
-  order: -1;
-  flex-basis: 100%;
-  margin: 0 0 -6px;
-  font-size: 13px;
-  font-weight: 600;
   color: var(--vt-muted);
 }
 .client-shell .id-pill > div + div {
@@ -6836,6 +6915,10 @@ html:lang(zh-Hant) {
   font-weight: 600;
 }
 .review-attempt h4 {
+  margin: 0;
+  font-size: 16px;
+}
+.review-attempt h5 {
   margin: 12px 0 4px;
   font-size: 13px;
   letter-spacing: 0.02em;
@@ -8308,52 +8391,19 @@ button.schedule-shift {
 /* ---- Phone: the office and volunteer case pages (issue 147) ----
    Up to 800 px (where the sidebar becomes a menu), so nothing sits off-screen
    to the right and every control is a full tap target:
-   - the lifecycle runs down the case header instead of scrolling sideways;
    - the case tabs wrap onto a second row instead of scrolling sideways;
-   - the Preparer and Reviewer pills keep each name on one line, and drop to
-     a row of their own when they do not fit beside each other;
-   - + Add a label, a label's remove button, the label colours, the
+   - All steps, + Add a label, a label's remove button, the label colours, the
      Contacts tab's Copy all, Copy and Edit, and the small check rows are
      44 px tall. Placed last so it wins over the rules above at the same
      specificity. */
 @media (max-width: 800px) {
-  .lifecycle {
-    flex-direction: column;
-    margin: 16px 0 8px;
-    overflow: visible;
-  }
-  .lifecycle-step {
-    flex: none;
-    flex-direction: row;
-    align-items: flex-start;
-    gap: 10px;
-    font-size: 13px;
-    line-height: 24px;
-    text-align: left;
-  }
-  .lifecycle-step::before {
-    top: -12px;
-    left: 6px;
-    width: 2px;
-    height: 24px;
-  }
-  .lifecycle-dot {
-    flex: none;
-    margin-top: 5px;
-  }
   .case-tabs {
     flex-wrap: wrap;
     gap: 0 20px;
     overflow-x: visible;
   }
-  .case-people {
-    flex-wrap: wrap;
-  }
-  .case-people .name-pill {
-    flex: none;
-    max-width: 100%;
-  }
-  .btn.label-add,
+  .lifecycle-now .btn.text,
+  .case-meta .btn.label-add,
   .label-color-choice,
   .contact-actions .btn,
   .contacts-panel .section-head .btn {
@@ -8373,30 +8423,5 @@ button.schedule-shift {
     min-height: var(--vt-tap);
     margin: 0;
     align-items: center;
-  }
-}
-
-/* Issue 147, on a phone: the case header's lifecycle is one line, the
-   current step and where it sits, with All steps to open the list (the
-   intake's All steps works the same way). This keeps "Your next step" on the
-   first screen; the list itself is drawn by the block above. */
-@media (max-width: 800px) {
-  .lifecycle-phone {
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    gap: 12px;
-    margin: 16px 0 8px;
-  }
-  .lifecycle-now {
-    min-width: 0;
-    font-weight: 600;
-  }
-  .lifecycle-phone .btn {
-    flex-shrink: 0;
-    white-space: nowrap;
-  }
-  .lifecycle-wrap:not(.is-open) .lifecycle {
-    display: none;
   }
 }

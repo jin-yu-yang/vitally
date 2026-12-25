@@ -41,7 +41,6 @@ import {
   formatTime,
   relativeDay,
   formatClientNumber,
-  clientNumberLabel,
   languageCell,
   loadingLine,
   unloadedLine,
@@ -856,10 +855,10 @@ const LIFECYCLE = Object.freeze([
   "accepted",
 ]);
 
-// The record, so that E-filed and Accepted carry the filing method's staff
-// name. A bare stage name still works (a list row, a test). On a phone (up to
-// 800 px) the stylesheet shows one line, "Step 4 of 10 · Preparing", with an
-// All steps button that opens the list (issue 147); `open` is that choice.
+// The case's progress: the stage, where it sits, a bar of ten parts, and the
+// list of steps that All steps opens (`open`). It takes the record, so that
+// E-filed and Accepted carry the filing method's staff name; a bare stage name
+// still works.
 export function lifecycleBar(subject, { open = false } = {}) {
   const record = typeof subject === "string" ? { stage: subject } : (subject ?? {});
   const stage = record.stage;
@@ -876,58 +875,71 @@ export function lifecycleBar(subject, { open = false } = {}) {
       ? (record.documentsOrigin ?? null)
       : (record.holdOrigin ?? null);
   const amendStep = correcting ? "preparing" : rejected ? "efiled" : heldOn;
-  const amendStage = correcting ? "corrections_required" : rejected ? "rejected" : stage;
   const closed = stage === "closed";
   const accepted = stage === "accepted";
   const steps = closed ? [...LIFECYCLE, "closed"] : LIFECYCLE;
   const at = steps.indexOf(amendStep ?? stage);
-  const list = `<ol id="case-lifecycle" class="lifecycle" aria-label="Where this case is">${steps.map((step, index) => {
-    // A case can be closed from any stage and nothing records which, so the
-    // steps before Closed are neutral (neither done nor still to come); the
-    // History tab shows the path it took. An accepted case has finished every
-    // step, so none is current.
+  // A case can be closed from any stage and nothing records which, so the
+  // steps before Closed are neutral (neither done nor still to come); the
+  // History tab shows the path it took. An accepted case has finished every
+  // step, so none is current.
+  const drawn = steps.map((step, index) => {
     const state = closed
       ? step === "closed" ? "current" : "neutral"
       : accepted
         ? "done"
         : at < 0 ? "todo" : index === at ? "current" : index < at ? "done" : "todo";
     const amend = !closed && amendStep !== null && step === amendStep;
-    const label = describeStage(amend ? amendStage : step, "en", record).label;
-    return `<li class="lifecycle-step ${state}${amend ? " amend" : ""}"${state === "current" ? ' aria-current="step"' : ""}><span class="lifecycle-dot"></span><span class="lifecycle-label">${esc(label)}</span></li>`;
-  }).join("")}</ol>`;
-  // The phone line names the current step and where it sits; a closed case
-  // (closable from any stage) and a stage off the bar name the stage only.
-  const shownStage = amendStep !== null && !closed ? amendStage : stage;
-  const where = describeStage(shownStage, "en", record).label;
-  const counted = !closed && at >= 0;
-  const line = counted ? `Step ${at + 1} of ${steps.length} · ${where}` : where;
-  return `<div class="lifecycle-wrap${open ? " is-open" : ""}"><div class="lifecycle-phone"><span class="lifecycle-now">${esc(line)}</span><button type="button" class="btn secondary" data-action="toggle-lifecycle" aria-expanded="${open}" aria-controls="case-lifecycle">All steps</button></div>${list}</div>`;
+    return { step, state, amend, mark: `${state}${amend ? " amend" : ""}` };
+  });
+  const nameOf = (name) => describeStage(name, "en", record).label;
+  const list = `<ol id="case-lifecycle" class="lifecycle" aria-label="Where this case is"${open ? "" : " hidden"}>${drawn
+    .map(
+      ({ step, state, amend, mark }) =>
+        `<li class="lifecycle-step ${mark}"${state === "current" ? ' aria-current="step"' : ""}><span class="lifecycle-dot"></span><span class="lifecycle-label">${esc(nameOf(amend ? stage : step))}</span></li>`,
+    )
+    .join("")}</ol>`;
+  const total = LIFECYCLE.length;
+  const bar = `<div class="lifecycle-bar" aria-hidden="true">${drawn
+    .slice(0, total)
+    .map(({ mark }) => `<i class="${mark}"></i>`)
+    .join("")}</div>`;
+  // The summary's line has a step's plain name: no filing method, and none of
+  // the note in "Filing in progress (preparing)".
+  const stepName = (name) => describeStage(name, "en").label.replace(/ \(.*\)$/, "");
+  // A stage off the bar with no known step (a draft, a Hold with no origin),
+  // and a closed case, name the stage only.
+  const where =
+    closed || at < 0
+      ? ""
+      : amendStep !== null
+        ? `On step ${at + 1} of ${total} · ${stepName(amendStep)}`
+        : `Step ${at + 1} of ${total}${at + 1 < total ? ` · Next: ${stepName(steps[at + 1])}` : ""}`;
+  return `<div class="lifecycle-now"><strong class="lifecycle-stage">${esc(nameOf(stage))}</strong>${when(
+    where,
+    `<span class="lifecycle-where">${esc(where)}</span>`,
+  )}<button type="button" class="btn text" data-action="toggle-lifecycle" aria-expanded="${open}" aria-controls="case-lifecycle">${open ? "Hide steps" : "All steps"}</button></div>${bar}${list}`;
 }
 
-const namePill = (role, id, name, personId) =>
-  `<span class="name-pill"><small>${role}</small> ${who(id, name, personId)}</span>`;
-
-// Who this window is: only a staff screen shows the case header, and a staff
-// account is its own person, so it reads "Signed in as" (add-staff-identity,
-// D9), or says the account has no volunteer behind it yet.
-const whoThisWindowIs = (person, principal) => {
-  const name = person?.name ?? principal?.personName;
-  return name ? `Signed in as ${name}.` : NO_LINKED_VOLUNTEER;
-};
+const casePerson = (role, id, name, personId) =>
+  `<span class="case-person"><span>${role}</span> <b>${who(id, name, personId)}</b></span>`;
 
 // The case's labels, and for those who may label it, the menu (change
 // add-case-labels). A closed case, or a viewer who cannot label it, reads the
 // chips alone.
-function labelRow(record, person, ui) {
+function caseLabels(record, person, ui) {
   const labels = record.labels ?? [];
   const editable = canLabelCase(record, person);
   const menu = editable && ui?.labelMenu?.caseId === record.id ? ui.labelMenu : null;
-  if (!labels.length && !editable) return "";
+  if (!labels.length && !editable) return { row: "", menu: "" };
   const chips = labels.map((label) => labelChip(label, editable ? { removeFor: record.id, disabled: Boolean(ui?.busy) } : {})).join("");
   const add = editable
     ? `<button type="button" class="btn text label-add" data-action="open-label-menu" data-case-id="${esc(record.id)}" aria-expanded="${menu ? "true" : "false"}">+ Add a label</button>`
     : "";
-  return `<div class="case-label-row">${chips}${add}</div>${menu ? labelMenu(record, person, ui.labels ?? [], menu, Boolean(ui.busy)) : ""}`;
+  return {
+    row: `<div class="case-label-row">${chips}${add}</div>`,
+    menu: menu ? labelMenu(record, person, ui.labels ?? [], menu, Boolean(ui.busy)) : "",
+  };
 }
 
 function labelForm(editing) {
@@ -972,33 +984,52 @@ function labelMenu(record, person, labels, menu, busy = false) {
   return `<div class="label-menu" role="group" aria-label="Labels"><div class="label-menu-head"><strong>Labels</strong><button type="button" class="btn text" data-action="close-label-menu" aria-label="Close the label menu">×</button></div>${body}</div>`;
 }
 
+/**
+ * The card under the case page's title: where the case stands, then who works
+ * on it, its labels and its Application ID on one line. `principal` names the
+ * account's volunteer while the people are still being read.
+ */
 export function caseHeader(record, person, principal = null, ui = {}) {
-  return `<section class="panel staff-header" aria-labelledby="case-title"><div class="case-title-row"><h2 id="case-title" tabindex="-1">${esc(record.reference ?? "This case")}</h2><div class="case-client-number">${esc(record.clientNumber == null ? clientNumberLabel(record) : `Client ${formatClientNumber(record.clientNumber)}`)}</div>${stageBadge(record.stage, "en", { record })}<span class="case-people">${namePill("Preparer", record.preparerId, record.preparerName, person?.id)}${namePill("Reviewer", record.reviewerId, record.reviewerName, person?.id)}</span></div>${labelRow(record, person, ui)}${lifecycleBar(record, { open: ui?.lifecycleOpen === true })}<p class="field-note">${esc(
-    whoThisWindowIs(person, principal),
-  )}</p></section>`;
+  const labels = caseLabels(record, person, ui);
+  return `<section class="panel staff-header" aria-label="Case progress">${lifecycleBar(record, {
+    open: ui?.lifecycleOpen === true,
+  })}<div class="case-meta">${casePerson("Preparer", record.preparerId, record.preparerName, person?.id)}${casePerson(
+    "Reviewer",
+    record.reviewerId,
+    record.reviewerName,
+    person?.id,
+  )}${labels.row}${when(
+    record.reference,
+    `<span class="case-id"><span class="sr-only">Application ID </span><span id="case-reference">${esc(record.reference)}</span></span>`,
+  )}</div>${labels.menu}${when(
+    !(person?.name ?? principal?.personName),
+    `<p class="field-note">${esc(NO_LINKED_VOLUNTEER)}</p>`,
+  )}</section>`;
 }
 
-/** The facts the old header listed, kept as rows the story and office read. */
-export function caseDetails(record) {
-  const described = describeStage(record.stage, "en", record);
-  return `<section class="panel case-details" aria-labelledby="details-title"><div class="section-head"><h2 id="details-title">Case details</h2></div>${detailRow("Stage", described.label)}${detailRow(
-    "Preparation version",
-    record.preparationVersion ? `Version ${record.preparationVersion}` : "Not prepared yet",
-  )}${detailRow("Intake checks", record.intakeVerified ? "Recorded" : "Not recorded yet")}${detailRow(
-    "Preparer",
-    record.preparerName ?? (record.preparerId ? UNKNOWN_PERSON : "Unassigned"),
-  )}${detailRow(
-    "Reviewer",
-    record.reviewerName ?? (record.reviewerId ? UNKNOWN_PERSON : "Unassigned"),
-  )}${when(
-    Array.isArray(record.participantNames),
-    detailRow("Prepared by (all versions)", record.participantNames?.join(", ") || "Nobody yet"),
-  )}${detailRow(
-    "Last reminded",
-    record.lastRemindedAt
-      ? `${formatTime(record.lastRemindedAt)}${record.lastRemindedByName ? ` by ${record.lastRemindedByName}` : ""}`
-      : "Not reminded yet",
-  )}${detailRow("Updated", record.updatedAt ? formatTime(record.updatedAt) : "No updates yet")}</section>`;
+/**
+ * The facts of a case that have happened; the card above has its stage and its
+ * people. The volunteer's page adds the preparation milestones and the review
+ * (`work`); the office's has the facts alone.
+ */
+export function caseDetails(record, { work = false } = {}) {
+  const preparedBy = record.participantNames?.join(", ");
+  const facts = [
+    ["Intake checks", record.intakeVerified ? "Recorded" : ""],
+    ["Updated", record.updatedAt ? formatTime(record.updatedAt) : ""],
+    ["Return version", record.preparationVersion || ""],
+    ["Prepared by", preparedBy],
+    [
+      "Last reminded",
+      record.lastRemindedAt
+        ? `${formatTime(record.lastRemindedAt)}${record.lastRemindedByName ? ` by ${record.lastRemindedByName}` : ""}`
+        : "",
+    ],
+  ].filter(([, value]) => value);
+  return `<section class="panel case-details" aria-labelledby="details-title"><div class="section-head"><h2 id="details-title">Case details</h2></div>${when(
+    facts.length,
+    `<dl class="case-facts">${facts.map(([label, value]) => `<div><dt>${esc(label)}</dt><dd>${esc(value)}</dd></div>`).join("")}</dl>`,
+  )}${when(work, `${milestonesPart(record)}${reviewPart(record)}`)}</section>`;
 }
 
 // ---------------------------------------------------------------------------
@@ -1656,17 +1687,12 @@ export function nextStep(record, rights, ui = {}) {
   )}</p>${body}</section>`;
 }
 
-// The preparation milestones, not the stage sentence or blockers "Your next
-// step" already shows: which version is current and who has prepared it.
-function preparationPanel(record) {
-  return `<section class="panel" aria-labelledby="preparation-title"><div class="section-head"><h2 id="preparation-title">Preparation milestones</h2></div><p class="field-note">${esc(TAXSLAYER_NOTE)} Nothing here signs or files a return.</p>${detailRow(
-    "Preparation version",
-    record.preparationVersion ? `Version ${record.preparationVersion}` : "Not prepared yet",
-  )}${when(
-    Array.isArray(record.participantNames),
-    detailRow("Prepared by (all versions)", record.participantNames?.join(", ") || "Nobody yet"),
-  )}</section>`;
-}
+// While a return is being prepared or corrected, where that is done. The facts
+// above it in Case details have the version and who prepared it.
+const milestonesPart = (record) =>
+  PREPARATION_WORK_STAGES.includes(record.stage)
+    ? `<div class="case-part"><h3 id="milestones-title">Preparation milestones</h3><p class="field-note">${esc(TAXSLAYER_NOTE)} Nothing here signs or files a return.</p></div>`
+    : "";
 
 // ---------------------------------------------------------------------------
 // The preparer and reviewer questionnaires (design D7, D9, D10)
@@ -1975,12 +2001,11 @@ function reviewAttempts(record) {
     (record.preparerQuestionnaires ?? []).find(
       (q) => Number(q?.preparationVersion) === Number(attempt?.preparationVersion),
     ) ?? null;
-  if (!attempts.length)
-    return emptyLine("No review attempt has been opened on this case yet.");
+  if (!attempts.length) return "";
   return `<ol class="review-list">${attempts
     .map(
       (attempt) =>
-        `<li class="review-attempt"><div class="section-head"><h3>Version ${esc(attempt?.preparationVersion)}</h3><span class="badge ${attempt?.status === "approved" ? "green" : attempt?.status === "corrections_requested" ? "amber" : "teal"}"><i></i>${esc(named(REVIEW_STATUS, attempt?.status, "Review"))}</span></div>${detailRow(
+        `<li class="review-attempt"><div class="section-head"><h4>Version ${esc(attempt?.preparationVersion)}</h4><span class="badge ${attempt?.status === "approved" ? "green" : attempt?.status === "corrections_requested" ? "amber" : "teal"}"><i></i>${esc(named(REVIEW_STATUS, attempt?.status, "Review"))}</span></div>${detailRow(
           "Reviewer",
           attempt?.reviewerName ?? (attempt?.reviewerId ? UNKNOWN_PERSON : "Unassigned"),
         )}${when(attempt?.findings, detailRow("Corrections asked for", attempt?.findings))}${when(
@@ -1998,17 +2023,35 @@ function reviewAttempts(record) {
         )}${when(
           attempt?.clientContactNote,
           detailRow("Conversation note", attempt?.clientContactNote),
-        )}<h4>Preparer's answers</h4>${preparerAnswers(preparerFor(attempt))}${when(
+        )}<h5>Preparer's answers</h5>${preparerAnswers(preparerFor(attempt))}${when(
           attempt?.status === "approved",
-          `<h4>Reviewer's answers</h4>${reviewerAnswers(reviewerQuestionnaireOf(record, attempt))}${exitFormTool(record, attempt)}`,
+          `<h5>Reviewer's answers</h5>${reviewerAnswers(reviewerQuestionnaireOf(record, attempt))}${exitFormTool(record, attempt)}`,
         )}<small>Opened ${esc(formatTime(attempt?.createdAt))}${when(attempt?.decidedAt, ` · decided ${esc(formatTime(attempt?.decidedAt))}`)}</small></li>`,
     )
     .join("")}</ol>`;
 }
 
-// Every review attempt on this case. The decision is in "Your next step".
-function reviewPanel(record) {
-  return `<section class="panel" aria-labelledby="review-title"><div class="section-head"><h2 id="review-title">Independent review</h2></div><p class="field-note">A reviewer never reviews a case they prepared, at any version.</p>${reviewAttempts(record)}</section>`;
+// The review's part of Case details: who a waiting case needs, the answers sent
+// for a version no reviewer has opened yet, and every attempt. The decision is
+// in "Your next step".
+function reviewPart(record) {
+  const waiting = when(
+    record.stage === "review_ready",
+    `<p>${esc("Waiting for a reviewer. It can't be someone who prepared this return.")}</p>`,
+  );
+  const opened = new Set((record.reviews ?? []).map((attempt) => Number(attempt?.preparationVersion)));
+  const unopened = (record.preparerQuestionnaires ?? []).filter((q) => !opened.has(Number(q?.preparationVersion)));
+  const sent = when(
+    unopened.length,
+    `<ol class="review-list">${unopened
+      .map(
+        (q) =>
+          `<li class="review-attempt"><h4>Version ${esc(q.preparationVersion)}</h4><h5>Preparer's answers</h5>${preparerAnswers(q)}</li>`,
+      )
+      .join("")}</ol>`,
+  );
+  const body = `${waiting}${reviewAttempts(record)}${sent}`;
+  return body ? `<div class="case-part"><h3 id="review-title">Review</h3>${body}</div>` : "";
 }
 
 /**
@@ -2400,8 +2443,8 @@ export function historyPanel(record, staffShaped, taxYear) {
 }
 
 /**
- * One case: a header, then five tabs (spec section 6). Overview holds the next
- * step and the facts; the other tabs hold the rest. Every panel is rendered, so
+ * One case: a header card, then its tabs. Overview holds the next step and the
+ * facts; the other tabs hold the rest. Every panel is rendered, so
  * each control keeps its hook whichever tab is showing.
  *
  * @param {object} caseRecord a decorated staff Case (`decorateStaffCase`)
@@ -2422,7 +2465,7 @@ export function renderStaffCase(caseRecord, person, ui = {}) {
       "overview",
       "Overview",
       staffShaped
-        ? `${nextStep(record, rights, view)}${filingPanel(record)}${caseDetails(record)}${preparationPanel(record)}${reviewPanel(record)}`
+        ? `${nextStep(record, rights, view)}${caseDetails(record, { work: true })}${filingPanel(record)}`
         : `${caseDetails(record)}${notLoaded}`,
     ],
     [

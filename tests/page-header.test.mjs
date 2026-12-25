@@ -35,6 +35,12 @@ test("the header holds the line, intro, way back, check-in and actions it was gi
   assert.match(html, /<\/div><div id="control"><\/div><div class="page-actions"><button id="add"><\/button><\/div><\/div>$/);
 });
 
+test("a way back marked above comes before the title", () => {
+  const html = pageHeader({ title: "Case", back: { label: "All cases", action: "open-cases", id: "case-back", above: true } });
+  assert.match(html, /<div class="page-heading"><button[^>]*class="btn text page-back" data-action="open-cases" id="case-back">[^]*?All cases<\/button><h1>Case<\/h1><\/div>/);
+  assert.equal(count(html, /<button/g), 1);
+});
+
 test("the header keeps a capitals line for the pages that have one", () => {
   assert.match(pageHeader({ line: "ADD A CASE", capitals: true, title: "Add a case" }), /<span class="overline">ADD A CASE<\/span><h1>/);
 });

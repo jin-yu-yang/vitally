@@ -10,7 +10,9 @@ import { timeLabel, shiftLine } from "./volunteer-check-in.mjs";
  * `title` is text; `titleHtml` is HTML already escaped, used instead of it.
  * `titleId` names the title so that code can move the keyboard to it. `line`
  * sits above the title, in small capitals with `capitals`. `back` is
- * `{label, action}`. `checkIn` and `actions` are HTML.
+ * `{label, action}`, under the intro; with `above` it comes before the title,
+ * and `id` tells it from a side menu button with the same action. `checkIn`
+ * and `actions` are HTML.
  */
 export function pageHeader({
   line = "",
@@ -26,8 +28,11 @@ export function pageHeader({
   const above = !line ? "" : capitals ? `<span class="overline">${esc(line)}</span>` : `<p class="page-line">${esc(line)}</p>`;
   const heading = `<h1${titleId ? ` id="${esc(titleId)}" tabindex="-1"` : ""}>${titleHtml || esc(title)}</h1>`;
   const under = intro ? `<p>${esc(intro)}</p>` : "";
-  const way = back ? button(`${icon("back")} ${esc(back.label)}`, back.action, "text") : "";
-  return `<div class="page-intro page-header"><div class="page-heading">${above}${heading}${under}${way}</div>${checkIn}${
+  const way = back
+    ? button(`${icon("back")} ${esc(back.label)}`, back.action, back.above ? "text page-back" : "text", back.id ? `id="${esc(back.id)}"` : "")
+    : "";
+  const block = back?.above ? `${way}${above}${heading}${under}` : `${above}${heading}${under}${way}`;
+  return `<div class="page-intro page-header"><div class="page-heading">${block}</div>${checkIn}${
     actions ? `<div class="page-actions">${actions}</div>` : ""
   }</div>`;
 }

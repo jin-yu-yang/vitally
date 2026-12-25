@@ -33,7 +33,7 @@ test('admin task and preparation have distinct owners', () => {
   const html = renderAdminCase({stage:'preparing',preparerId:'alex',
     preparerName:'Alex',followups:[{assigneeName:'Sam',status:'open'}],
     requests:[],history:[],answers:{language:'Mandarin'}}, {});
-  assert.match(html, /Preparation[^]*Alex/);
+  assert.match(html, /Preparer[^]*Alex/);
   assert.match(html, /Follow-up[^]*Sam/);
 });
 
@@ -935,15 +935,16 @@ test("the close-case dialog is reachable from the shared modal frame", () => {
   assert.equal(dialog({ dialog: null }), "");
 });
 
-test("the office case page uses the same header and five tabs", () => {
+test("the office case page uses the same header card and tabs", () => {
   const html = renderAdminCase(officeCase(), { person: SAM, caseTab: "followup" });
-  assert.match(html, /<h2 id="case-title" tabindex="-1">/);
+  assert.match(html, /aria-label="Case progress"/);
   assert.match(html, /<ol id="case-lifecycle" class="lifecycle"/);
   assert.match(html, /id="case-tab-followup" aria-controls="case-panel-followup" aria-selected="true"/);
   assert.match(html, /id="case-panel-overview"[^>]*hidden>[\s\S]*How this case reached the office[\s\S]*Screening checks[\s\S]*Case details/);
-  // "Stage" used to appear twice on Overview: once in the origin section and
-  // once in Case details. Only the Case details row is left.
-  assert.equal((html.match(/<span>Stage<\/span>/g) ?? []).length, 1);
+  // The stage is in the header card alone, not in a row on the Overview.
+  assert.doesNotMatch(html, /<(span|dt)>Stage</);
+  // The office has the facts of Case details, and neither its milestones nor its review.
+  assert.doesNotMatch(html, /id="milestones-title"|id="review-title"/);
   assert.match(html, /id="case-panel-documents"[^>]*hidden>[\s\S]*<h2 id="documents-title">Documents<\/h2>/);
   assert.match(html, /id="case-panel-history"[^>]*hidden>[\s\S]*History/);
 });
@@ -1889,4 +1890,15 @@ test("Return to signing dialog: one Remarks preview, under the Remarks box", () 
   const html = returnToSigningDialogBody({ savedCase: { federalMethod: "efile", federalResult: "rejected" } });
   assert.equal((html.match(/data-remarks-preview/g) ?? []).length, 1);
   assert.match(html, /name="remarks"[^>]*><\/textarea><\/label><div class="remarks-preview" data-remarks-preview><div data-remarks-print hidden><span>Prints on the Exit Form as:<\/span><p data-remarks-lines><\/p><\/div><p class="field-note" data-remarks-cut role="status"><\/p><\/div>/);
+});
+
+test("the office Overview keeps every office panel", () => {
+  const review = { id: "r1", preparationVersion: 1, status: "approved", reviewerId: "morgan", decidedAt: "2026-10-17T15:00:00.000Z" };
+  const answers = { reviewId: "r1", completedOn: "2026-10-17", wentOver: true, wentOverOn: "2026-10-16", exitForm: { federal: null, state: null, local: [] } };
+  const html = renderAdminCase(
+    officeCase({ stage: "efiled", federalMethod: "efile", stateMethod: "efile", reviews: [review], reviewerQuestionnaires: [answers], internalHistory: [] }),
+    { person: SAM },
+  );
+  for (const title of ["How this case reached the office", "Screening checks", "Exit Form", "Filing", "Case details"])
+    assert.match(html, new RegExp(`<h2 id="[a-z-]+">${title}</h2>`), title);
 });

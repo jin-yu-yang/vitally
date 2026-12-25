@@ -92,11 +92,9 @@ test("the stylesheet hides a closed sidebar rather than leaving it to the UA def
 
 test("the stylesheet draws a closed case's earlier lifecycle steps as neutral", () => {
   const css = readFileSync(fileURLToPath(new URL("../src/styles.css", import.meta.url)), "utf8");
-  assert.match(css, /\.lifecycle-step\.neutral/);
-  assert.match(
-    css,
-    /\.lifecycle-step\.neutral \+ \.lifecycle-step\.current::before\s*\{[^}]*var\(--vt-line\)/,
-  );
+  assert.match(css, /\.lifecycle-bar i\s*\{[^}]*var\(--vt-line\)/);
+  assert.match(css, /\.lifecycle-step\.neutral \.lifecycle-dot\s*\{[^}]*var\(--vt-line\)/);
+  assert.doesNotMatch(css, /\.lifecycle-bar \.neutral/);
 });
 
 test("an Exit Form group hides the fields its Result does not use (#108)", () => {
@@ -1468,8 +1466,7 @@ test("a staff account's screens name it and act as no one", () => {
     screen: "staff-case",
     savedCase: { id: "case-1", reference: "VT-AB2C-DE3F", stage: "preparation_ready", answers: {} },
   });
-  assert.match(onCase, /Everything this case holds, and the work you may do on it\.</);
-  assert.doesNotMatch(onCase, /acting as/i);
+  assert.doesNotMatch(onCase, /Everything this case holds|One case|acting as|Signed in as/i);
   // The Add a case fill pill follows the switch alone.
   const add = { ...base, screen: "office-add-case", workspace: { defaultIntakeVersion: 2 }, officeDraft: true, draftAnswers: {} };
   assert.match(staffScreen({ ...add, demoTools: true }), /data-action="fill-assisted-intake"/);
@@ -1674,15 +1671,15 @@ const controlState = (overrides = {}) => ({
   checkIn: { loaded: true, canCheckIn: true, open: null, busy: false, today: "2027-02-06", shifts: [] },
   ...overrides,
 });
-const headerCase = { id: "case-1", reference: "VT-AB2C-DE3F", stage: "preparation_ready", answers: {} };
+const headerCase = { id: "case-1", reference: "VT-AB2C-DE3F", stage: "preparation_ready", clientNumber: 1044, answers: { tp_first_name: "Wei", tp_last_name: "Chen" } };
 // Every staff page past the setup screen: its title, and the state that shows it.
 const STAFF_PAGES = [
   ["Follow-ups", {}],
   ["Work board", { workspaceSide: "cases" }],
   ["All cases", { screen: "office-cases" }],
   ["Add a case", { screen: "office-add-case", workspace: { defaultIntakeVersion: 2 }, officeDraft: true, draftAnswers: {} }],
-  ["One case", { screen: "staff-case", savedCase: headerCase }],
-  ["One case", { screen: "staff-case", savedCase: headerCase, workspaceSide: "cases" }],
+  ["#1044 Wei Chen", { screen: "staff-case", savedCase: headerCase }],
+  ["#1044 Wei Chen", { screen: "staff-case", savedCase: headerCase, workspaceSide: "cases" }],
   ["Volunteers", { screen: "office-volunteers" }],
   ["Post an update", { screen: "office-updates" }],
   ["Season settings", { screen: "office-settings" }],
@@ -1697,7 +1694,7 @@ test("page header: every staff page has one title and one check-in control, whet
     for (const sidebarOpen of [true, false]) {
       const html = staffScreen(scheduleViewerOf(controlState({ ...over, sidebarOpen })));
       assert.equal((html.match(/<h1/g) ?? []).length, 1, title);
-      assert.match(html, new RegExp(`<h1>${title}</h1>`), title);
+      assert.equal(html.match(/<h1[^>]*>(.*?)<\/h1>/)[1].replace(/<[^>]*>/g, ""), title);
       assert.equal((html.match(/class="check-in-control"/g) ?? []).length, 1, title);
       // The header is the first thing in the page, and holds the control.
       assert.match(html, /<div class="app-main"><main id="main" class="narrow" tabindex="-1"><div class="page-intro page-header">/, title);
@@ -1708,7 +1705,7 @@ test("page header: every staff page has one title and one check-in control, whet
 
 test("page header: these pages have no capitals line and no intro sentence", () => {
   for (const [title, over] of STAFF_PAGES) {
-    if (["Follow-ups", "Work board", "Add a case", "One case"].includes(title)) continue;
+    if (["Follow-ups", "Work board", "Add a case", "#1044 Wei Chen"].includes(title)) continue;
     const html = staffScreen(scheduleViewerOf(controlState(over)));
     assert.doesNotMatch(html, /class="overline"/, title);
     assert.doesNotMatch(headerOf(html).split("</h1>")[0], /<p|<span/, title);
@@ -1733,6 +1730,44 @@ test("page header: Add a case keeps its capitals line, intro and way back; it is
   assert.doesNotMatch(pool, /class="page-actions"/);
   assert.match(pool, /<div class="filter-row">[^]*<button[^>]*data-action="open-add-case"/);
   assert.doesNotMatch(staffScreen(controlState({ workspaceSide: "cases" })), /open-add-case/);
+});
+
+const onCasePage = (over = {}, record = {}) =>
+  staffScreen(controlState({ screen: "staff-case", savedCase: { ...headerCase, ...record }, ...over }));
+const titleText = (html) => html.match(/<h1 id="case-title" tabindex="-1">(.*?)<\/h1>/)[1].replace(/<[^>]*>/g, "");
+
+test("case page: the title is the client number and the taxpayer's name", () => {
+  for (const workspaceSide of ["office", "cases"]) {
+    assert.equal(titleText(onCasePage({ workspaceSide })), "#1044 Wei Chen");
+    assert.equal(titleText(onCasePage({ workspaceSide }, { answers: {} })), "#1044 No name yet");
+    assert.equal(titleText(onCasePage({ workspaceSide }, { stage: "draft", clientNumber: null })), "No number yet Wei Chen");
+  }
+  const html = onCasePage({}, { answers: { tp_last_name: "<img src=x>" } });
+  assert.equal(titleText(html), "#1044 &lt;img src=x&gt;");
+  assert.equal((html.match(/id="case-title"/g) ?? []).length, 1);
+});
+
+test("case page: the link back, above the title, names the list the case was opened from", () => {
+  const back = (over) => {
+    const html = onCasePage(over);
+    const link = html.match(/<button[^>]*id="case-back"[^>]*>[^]*?<\/button>/)[0];
+    assert.ok(html.indexOf(link) < html.indexOf('id="case-title"'), "above the title");
+    return [link.match(/data-action="([^"]*)"/)[1], link.replace(/<[^>]*>/g, "").trim()];
+  };
+  assert.deepEqual(back({ caseFrom: "staff" }), ["open-board", "Follow-ups"]);
+  assert.deepEqual(back({ caseFrom: "staff", workspaceSide: "cases" }), ["open-board", "Work board"]);
+  assert.deepEqual(back({ caseFrom: "office-cases" }), ["open-cases", "All cases"]);
+  assert.deepEqual(back({ caseFrom: "office-volunteers" }), ["open-volunteers", "Volunteers"]);
+  assert.deepEqual(back({ caseFrom: "office-volunteers", workspaceSide: "cases" }), ["open-volunteers", "Volunteers"]);
+  // A list that is not open on this side, or to this person, and none at all.
+  assert.deepEqual(back({ caseFrom: "office-cases", workspaceSide: "cases" }), ["open-board", "Work board"]);
+  assert.deepEqual(back({ caseFrom: null }), ["open-board", "Follow-ups"]);
+  const volunteer = {
+    principal: { access: "staff", personId: "person-riley", clearance: cleared({ capabilities: ["prepare"] }) },
+    people: [{ id: "person-riley", name: "Riley Park", capabilities: ["prepare"] }],
+  };
+  for (const caseFrom of ["office-cases", "office-volunteers"])
+    assert.deepEqual(back({ ...volunteer, caseFrom }), ["open-board", "Work board"], caseFrom);
 });
 
 test("page header: the setup screen has no control; an uncleared workspace admin's page has the header without one", () => {
@@ -2307,7 +2342,9 @@ test("issue 147: on a phone a staff page's header is compact and Back sits on th
   assert.ok(start > 0, "the block is there");
   const block = /@media \(max-width: 800px\)\s*\{([\s\S]*?)\n\}/.exec(css.slice(start))?.[1] ?? "";
   assert.match(block, /\.app-main \.page-header h1\s*\{[^}]*font-size:\s*28px/);
-  assert.match(block, /\.page-heading > \[data-action="open-board"\]\s*\{[^}]*grid-row:\s*1/);
+  assert.match(block, /\.page-heading > \[data-action="open-board"\]:not\(\.page-back\)\s*\{[^}]*grid-row:\s*1/);
+  // The case page's way back is above its title, a full tap target.
+  assert.match(block, /\.page-heading > \.page-back\s*\{[^}]*min-height:\s*var\(--vt-tap\)/);
 });
 // Issue 147 follow-ups from PR 288's list.
 test("issue 147: on a staff screen the connection notice starts after the fixed sidebar toggle", () => {

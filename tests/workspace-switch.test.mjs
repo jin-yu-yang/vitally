@@ -124,8 +124,8 @@ test("one record draws both case pages", () => {
     participants: [], reviews: [],
   };
   const office = draw(["admin", "reviewer"], { screen: "staff-case", savedCase });
-  assert.match(office, /OFFICE WORKSPACE/);
+  assert.match(office, /id="case-back"[^]*?Follow-ups<\/button>[^]*How this case reached the office/);
   const cases = draw(["admin", "reviewer"], { screen: "staff-case", savedCase, workspaceSide: "cases" });
-  assert.match(cases, /VOLUNTEER WORKSPACE/);
+  assert.match(cases, /id="case-back"[^]*?Work board<\/button>[^]*Your next step/);
   assert.doesNotMatch(cases, /Staff sections are not loaded/);
 });

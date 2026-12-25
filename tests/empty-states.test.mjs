@@ -29,6 +29,8 @@ import { STATES, SENTENCES } from "./empty-states.states.mjs";
 // The same change redrew the work board on purpose: no second title, a find box with
 // its magnifier inside, Unclaimed, filter menus, "Show all languages" where the empty
 // state repeated Clear filters, and a new note. The queue's note changed with it.
+// Both case pages were redrawn on purpose too: a header card with the progress summary,
+// and Case details with only what has happened, holding the milestones and the review.
 //
 // The case pages print "Updated" with formatTime, in the machine's own time
 // zone, and the fixture was captured in New York. Node re-reads TZ when it is

@@ -2106,6 +2106,60 @@ test("the sidebar starts open, toggles, survives a reload and reopens after sign
   again.controller.stop();
 });
 
+// The list a case was opened from (change streamline-work-lists-and-case-page).
+test("a case remembers the list it was opened from, through other pages, a reload and until sign-out", async () => {
+  const shared = fakeSession();
+  const store = fakeStore({
+    principal: { userId: "p1", workspaceId: "w1", access: "staff", personId: "alex", clearance: { ...PREPARER_CLEARED, scheduleViewer: true } },
+    people: [{ id: "alex", name: "Alex", capabilities: ["admin", "prepare"] }],
+    cases: ["case-a", "case-b"].map((id) => ({ id, reference: id, stage: "review_ready", revision: 4, answers: {} })),
+  });
+  const { controller } = build({ store, sessionStorage: shared });
+  const from = () => controller.getState().caseFrom;
+  await controller.start();
+  assert.equal(from(), null);
+  await controller.selectCase("case-a");
+  assert.equal(from(), "staff");
+  controller.navigate("office-cases");
+  // Read in place, from a list's own control: the case is not open yet.
+  await controller.selectCase("case-b", { navigate: false });
+  assert.equal(from(), "staff");
+  // A claim opens it with navigate.
+  controller.navigate("staff-case");
+  assert.equal(from(), "office-cases");
+  // From a case page, and from a page that is no list, the last list stays.
+  await controller.selectCase("case-a");
+  assert.equal(from(), "office-cases");
+  controller.navigate("schedule");
+  await controller.selectCase("case-b");
+  assert.equal(from(), "office-cases");
+  controller.navigate("office-volunteers");
+  await controller.selectCase("case-a");
+  assert.equal(from(), "office-volunteers");
+  controller.stop();
+
+  const again = build({ store, sessionStorage: shared }).controller;
+  await again.start();
+  assert.equal(again.getState().screen, "staff-case");
+  assert.equal(again.getState().caseFrom, "office-volunteers");
+  await again.signOut();
+  assert.equal(again.getState().caseFrom, null);
+  again.stop();
+});
+
+test("a saved list that is no list of cases is not restored", async () => {
+  const shared = fakeSession({ "vitally:client:v1:p1": JSON.stringify({ screen: "staff", caseFrom: "my-profile" }) });
+  const store = fakeStore({
+    principal: { userId: "p1", workspaceId: "w1", access: "staff", personId: "alex" },
+    people: [{ id: "alex", name: "Alex", capabilities: ["prepare"] }],
+    cases: [],
+  });
+  const { controller } = build({ store, sessionStorage: shared });
+  await controller.start();
+  assert.equal(controller.getState().caseFrom, null);
+  controller.stop();
+});
+
 // The side menu lies over a narrow page (change streamline-work-lists-and-case-page).
 const narrowWindow = async (isNarrow = true) => {
   const size = { narrow: isNarrow };
@@ -8562,7 +8616,7 @@ test("losing Admin on an office case page keeps the case", async () => {
   const state = controller.getState();
   assert.equal(state.screen, "staff-case");
   assert.equal(state.selectedCaseId, "case-a");
-  assert.match(staffScreen(state), /Back to the work board/);
+  assert.match(staffScreen(state), /id="case-back"[^]*?Work board<\/button>/);
   controller.stop();
 });
 
@@ -8719,8 +8773,9 @@ test("a ceiling admin whose only role is Intaker gets Volunteers and Follow-ups,
   assert.doesNotMatch(staffScreen(controller.getState()), /<h1>All cases/);
   await controller.selectCase("case-a");
   const onCase = staffScreen(controller.getState());
-  assert.match(onCase, /OFFICE WORKSPACE/);
-  assert.doesNotMatch(onCase, /VOLUNTEER WORKSPACE/);
+  // The office's case page. All cases is not theirs, so the link leads to their board.
+  assert.match(onCase, /How this case reached the office/);
+  assert.match(onCase, /data-action="open-board" id="case-back">[^]*?Follow-ups<\/button>/);
   controller.navigate("office-volunteers");
   await controller.loadVolunteers();
   assert.equal(volunteerReads(store), 1);

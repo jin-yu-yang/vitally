@@ -549,8 +549,8 @@ test("reminders are shown on the case page, not the board", () => {
     }),
     ALEX,
   );
-  assert.match(reminded, /Last reminded<\/span><strong>Sep 11[^<]*by Sam/);
-  assert.match(renderStaffCase(staffCase(), ALEX), /Last reminded<\/span><strong>Not reminded yet/);
+  assert.match(reminded, /<dt>Last reminded<\/dt><dd>Sep 11[^<]*by Sam<\/dd>/);
+  assert.doesNotMatch(renderStaffCase(staffCase(), ALEX), /Last reminded|Not reminded yet/);
   // Sending a reminder is the office's own screen, not this one.
   assert.doesNotMatch(reminded, /data-case-action="REMIND"/);
 });
@@ -1497,12 +1497,13 @@ test("the Filing panel renders nothing before E-filed, and reads a client-shaped
   assert.match(bare, /Waiting for an answer/);
 });
 
-test("the staff case page puts the Filing panel after the next step", () => {
+test("the staff Overview is the next step, then Case details, then Filing", () => {
   const html = renderStaffCase(
     staffCase({ stage: "rejected", filingAttempts: ATTEMPTS }),
     ALEX,
   );
-  assert.ok(html.indexOf('id="next-step-title"') < html.indexOf(">Filing</h2>"));
+  const at = ['id="next-step-title"', 'id="details-title"', ">Filing</h2>"].map((mark) => html.indexOf(mark));
+  assert.ok(at[0] > 0 && at[0] < at[1] && at[1] < at[2], String(at));
   assert.match(html, /Site coordinator to correct the SSN/);
 });
 
@@ -1521,35 +1522,91 @@ test("the filing actions have their history sentences", () => {
   assert.equal(EVENT_SENTENCES.RETURN_TO_SIGNING, "returned the case to signing");
 });
 
-test("the case header names the case, its stage and its people", () => {
+test("the case header card holds the stage, the people and the Application ID", () => {
   const html = caseHeader(staffCase({ stage: "reviewing", preparerId: "alex", reviewerId: "morgan" }), MORGAN);
-  assert.match(html, /<h2 id="case-title" tabindex="-1">VT-AB2C-DE3F<\/h2>/);
-  assert.match(html, /class="badge prep"/);
+  assert.match(html, /^<section class="panel staff-header" aria-label="Case progress">/);
+  assert.match(html, /<strong class="lifecycle-stage">Review in progress<\/strong>/);
   assert.match(html, /<ol id="case-lifecycle" class="lifecycle"/);
-  assert.match(html, /Preparer<\/small> Alex/);
-  assert.match(html, /Reviewer<\/small> <strong class="you">You<\/strong>/);
-  assert.match(html, /Signed in as Morgan\./);
+  assert.match(html, /Preparer<\/span> <b>Alex<\/b>/);
+  assert.match(html, /Reviewer<\/span> <b><strong class="you">You<\/strong><\/b>/);
+  assert.match(html, /Application ID <\/span><span id="case-reference">VT-AB2C-DE3F<\/span>/);
+  // The title is the page's own (views.mjs), and the side menu names the person.
+  assert.doesNotMatch(html, /<h[1-3]|case-title|Signed in as/);
   assert.match(caseHeader(staffCase(), null), /This account isn(?:'|&#39;)t linked to a volunteer yet\. Ask your site coordinator\./);
 });
 
-test("a staff account's case header says who is signed in", () => {
+test("the case header says an account has no volunteer only when it has no person", () => {
   const riley = { id: "riley", name: "Riley Park", capabilities: ["prepare"] };
   const staff = caseHeader(staffCase(), riley, { access: "staff", personId: "riley", personName: "Riley Park" });
-  assert.match(staff, /Signed in as Riley Park\./);
-  assert.doesNotMatch(staff, /Acting as/);
-  // The principal's own name stands in when the roster has not loaded yet.
-  assert.match(
+  assert.doesNotMatch(staff, /Riley Park|Acting as|linked to a volunteer/);
+  // The principal's own name says there is one when the roster has not loaded yet.
+  assert.doesNotMatch(
     caseHeader(staffCase(), null, { access: "staff", personId: "riley", personName: "Riley Park" }),
-    /Signed in as Riley Park\./,
+    /linked to a volunteer/,
   );
 });
 
-test("case details keep the rows the story and the office read", () => {
-  const html = caseDetails(staffCase({ intakeVerified: true, lastRemindedAt: "2026-09-11T14:00:00.000Z", lastRemindedByPersonId: "sam" }));
-  for (const label of ["Stage", "Preparation version", "Intake checks", "Preparer", "Reviewer", "Last reminded", "Updated"])
-    assert.match(html, new RegExp(`<div class="detail-row"><span>${label}</span>`), label);
-  assert.match(html, /<span>Intake checks<\/span><strong>Recorded<\/strong>/);
-  assert.match(html, /<span>Preparer<\/span><strong>Alex<\/strong>/);
+const factsOf = (html) => [...html.matchAll(/<dt>([^<]*)<\/dt><dd>([^<]*)<\/dd>/g)].map((m) => [m[1], m[2]]);
+
+test("case details list the facts that have happened, and no fact the header card shows", () => {
+  const html = caseDetails(staffCase({ intakeVerified: true, preparationVersion: 2, lastRemindedAt: "2026-09-11T14:00:00.000Z", lastRemindedByPersonId: "sam" }));
+  const facts = factsOf(html);
+  assert.deepEqual(facts.map(([label]) => label), ["Intake checks", "Updated", "Return version", "Prepared by", "Last reminded"]);
+  assert.equal(facts[0][1], "Recorded");
+  assert.equal(facts[2][1], "2");
+  assert.equal(facts[3][1], "Alex");
+  assert.match(facts[4][1], /^Sep 11.* by Sam$/);
+  assert.match(html, /<section class="panel case-details" aria-labelledby="details-title">/);
+  // The facts alone: the office's page has no milestones and no review.
+  assert.doesNotMatch(html, /<h3/);
+  assert.match(caseDetails(staffCase({ participants: ["<b>"] })), /<dd>Unknown person<\/dd>/);
+});
+
+test("case details of a case nobody has started name no version, no milestone and no review", () => {
+  const html = renderStaffCase(
+    staffCase({ stage: "preparation_ready", intakeVerified: false, preparationVersion: 0, preparerId: null, reviewerId: null, participants: [], reviews: [] }),
+    ALEX,
+  );
+  const details = html.slice(html.indexOf('id="details-title"'), html.indexOf('id="case-panel-intake"'));
+  assert.deepEqual(factsOf(details).map(([label]) => label), ["Updated"]);
+  assert.doesNotMatch(details, /<h3|Not prepared yet|Not recorded yet|Nobody yet|Not reminded yet|No review attempt|TaxSlayer/);
+});
+
+test("while a return is prepared or corrected, Case details says it is prepared in TaxSlayer", () => {
+  for (const stage of ["preparing", "corrections_required"])
+    assert.match(
+      caseDetails(staffCase({ stage }), { work: true }),
+      /<h3 id="milestones-title">Preparation milestones<\/h3><p class="field-note">ViTally records the milestone only\. The return itself is prepared by hand in TaxSlayer\. Nothing here signs or files a return\.<\/p>/,
+      stage,
+    );
+  for (const stage of ["preparation_ready", "review_ready", "reviewing", "accepted"])
+    assert.doesNotMatch(caseDetails(staffCase({ stage }), { work: true }), /TaxSlayer\. Nothing here/, stage);
+});
+
+test("a case waiting for a reviewer says so, and who it can't be", () => {
+  const waiting = (over) => caseDetails(staffCase({ stage: "review_ready", preparationVersion: 1, reviews: [], ...over }), { work: true });
+  const html = waiting({});
+  assert.match(html, /<h3 id="review-title">Review<\/h3><p>Waiting for a reviewer\. It can&#39;t be someone who prepared this return\.<\/p>/);
+  // A resubmitted return waits again, and its earlier attempt stays.
+  const again = waiting({ preparationVersion: 2, reviews: [{ id: "r0", preparationVersion: 1, status: "corrections_requested", findings: "Fix it.", reviewerId: "morgan" }] });
+  assert.match(again, /Waiting for a reviewer\./);
+  assert.match(again, /Fix it\./);
+  assert.doesNotMatch(caseDetails(staffCase({ stage: "reviewing" }), { work: true }), /Waiting for a reviewer/);
+});
+
+test("the preparer's answers show once they are sent, before a reviewer opens an attempt", () => {
+  const html = caseDetails(
+    staffCase({ stage: "review_ready", preparationVersion: 1, reviews: [], preparerQuestionnaires: [prepQ()] }),
+    { work: true },
+  );
+  assert.match(html, /<h4>Version 1<\/h4>/);
+  assert.equal((html.match(/<h5>Preparer's answers<\/h5>/g) ?? []).length, 1);
+  // With its attempt open, they show in the attempt and nowhere else.
+  const open = caseDetails(
+    staffCase({ stage: "reviewing", preparationVersion: 1, reviews: [reviewRow({ preparationVersion: 1 })], preparerQuestionnaires: [prepQ()] }),
+    { work: true },
+  );
+  assert.equal((open.match(/<h5>Preparer's answers<\/h5>/g) ?? []).length, 1);
 });
 
 // ---------------------------------------------------------------------------
@@ -1612,12 +1669,11 @@ test("your next step offers the one action that fits, or says who the case waits
   );
 });
 
-test("the staff case page is five tabs, with each action in exactly one place", () => {
+test("the staff case page is its tabs, with each action in exactly one place", () => {
   const html = renderStaffCase(staffCase({ stage: "reviewing", preparerId: "alex", reviewerId: "morgan", participants: ["alex"], reviews: [{ id: "r1", status: "open", preparationVersion: 1 }] }), MORGAN, { caseTab: "documents" });
-  assert.match(html, /<h2 id="case-title" tabindex="-1">/);
   for (const [key] of CASE_TABS) assert.match(html, new RegExp(`id="case-panel-${key}"`));
   assert.match(html, /id="case-tab-documents" aria-controls="case-panel-documents" aria-selected="true"/);
-  assert.match(html, /id="case-panel-overview"[^>]*hidden>[\s\S]*Your next step[\s\S]*Case details[\s\S]*Preparation milestones[\s\S]*Independent review/);
+  assert.match(html, /id="case-panel-overview"[^>]*hidden>[\s\S]*Your next step[\s\S]*Case details[\s\S]*<h3 id="review-title">Review<\/h3>/);
   assert.equal((html.match(/data-case-action="APPROVE_REVIEW"/g) ?? []).length, 1);
   assert.match(html, /id="case-panel-intake"[^>]*>[\s\S]*What the client told us/);
   assert.match(html, /id="case-panel-history"[^>]*>[\s\S]*History/);
@@ -1859,14 +1915,9 @@ test("the board search box asks for a client number or an Application ID", () =>
   assert.equal(find[1].replace(/<[^>]*>/g, "").trim(), "");
 });
 
-test("the case header shows the client number above the heading, after it in reading order", () => {
+test("the case header leaves the client number to the page's title", () => {
   const html = caseHeader(staffCase({ clientNumber: 93, season: 2025 }), MORGAN);
-  // The heading comes first in the DOM so heading navigation lands on it and
-  // reads the number next; CSS lifts the number above it on screen.
-  assert.match(html, /<div class="case-title-row"><h2 id="case-title" tabindex="-1">VT-AB2C-DE3F<\/h2><div class="case-client-number">Client #093<\/div>/);
-  assert.doesNotMatch(html, /case-client-number[\s\S]*<h2 id="case-title"/);
-  const draft = caseHeader(staffCase({ stage: "draft", clientNumber: null }), MORGAN);
-  assert.match(draft, /<div class="case-client-number">No number yet<\/div>/);
+  assert.doesNotMatch(html, /#093/);
 });
 
 test("a submit entry names the client number the server assigned", () => {
@@ -3001,7 +3052,7 @@ test("review panel shows answers per version", () => {
     reviewerQuestionnaires: [revQ()],
   });
   const html = renderStaffCase(record, MORGAN);
-  assert.equal((html.match(/<h4>Preparer's answers<\/h4>/g) ?? []).length, 2);
+  assert.equal((html.match(/<h5>Preparer's answers<\/h5>/g) ?? []).length, 2);
   assert.match(html, /<span>How it was confirmed<\/span><strong>In person<\/strong>/);
   assert.match(html, /<span>How it was confirmed<\/span><strong>Phone<\/strong>/);
   assert.match(html, /<span>Exit Form, Federal<\/span><strong>E-file, refund 120\.00 by direct deposit<\/strong>/);
@@ -3172,7 +3223,7 @@ test("the case page header names Accepted by the filing method", () => {
     staffCase({ stage: "accepted", federalMethod: "paper", stateMethod: "paper", federalResult: "given_to_client", stateResult: "given_to_client" }),
     SAM,
   );
-  assert.match(html, /<i><\/i>Paper<\/span>/);
+  assert.match(html, /<strong class="lifecycle-stage">Paper<\/strong>/);
   assert.doesNotMatch(html, /Mailed/);
 });
 
@@ -3589,28 +3640,50 @@ test("issue 147: a board row names its cells and labels the small ones, so a pho
   assert.match(row, /<td class="board-actions">/);
 });
 
-test("issue 147: the lifecycle's phone line names the current step and where it sits, with All steps", () => {
-  const line = (stage, over = {}) => lifecycleBar({ stage, ...over }).match(/<span class="lifecycle-now">([^<]*)</)?.[1];
-  // It agrees with the list: the current step's position and its label.
-  const html = lifecycleBar("preparing");
-  const steps = [...html.matchAll(/class="lifecycle-step ([a-z ]+)"[^>]*><span class="lifecycle-dot"><\/span><span class="lifecycle-label">([^<]*)</g)];
-  const at = steps.findIndex((m) => m[1] === "current");
-  assert.equal(line("preparing"), `Step ${at + 1} of ${steps.length} · ${steps[at][2]}`);
-  // Corrections show on the step they return to, with their own name.
-  assert.match(line("corrections_required"), /^Step \d+ of \d+ · Corrections in progress$/);
-  // A closed case names the stage only: it can be closed from any stage.
-  assert.equal(line("closed"), "Closed");
-  // A stage off the bar names the stage only.
-  assert.doesNotMatch(line("draft"), /^Step/);
+test("the progress summary names the stage, the step and the next one, with All steps", () => {
+  const summary = (stage, over = {}) => {
+    const html = lifecycleBar({ stage, ...over });
+    return [
+      html.match(/<strong class="lifecycle-stage">([^<]*)</)?.[1],
+      html.match(/<span class="lifecycle-where">([^<]*)</)?.[1] ?? "",
+      [...html.matchAll(/<i class="([a-z ]+)">/g)].map((m) => m[1]).join(" "),
+    ];
+  };
+  const parts = (...runs) => runs.flatMap(([state, count]) => Array(count).fill(state)).join(" ");
+  assert.deepEqual(summary("preparation_ready"), [
+    "Pending intake / filing",
+    "Step 3 of 10 · Next: Filing in progress",
+    parts(["done", 2], ["current", 1], ["todo", 7]),
+  ]);
+  assert.deepEqual(summary("accepted"), ["Accepted", "Step 10 of 10", parts(["done", 10])]);
+  // A stage off the ten steps comes first, and the step it belongs to second.
+  assert.deepEqual(summary("corrections_required"), [
+    "Corrections in progress",
+    "On step 4 of 10 · Filing in progress",
+    parts(["done", 3], ["current amend", 1], ["todo", 6]),
+  ]);
+  assert.deepEqual(summary("awaiting_documents", { documentsOrigin: "screening" }).slice(0, 2), [
+    "Waiting for documents",
+    "On step 2 of 10 · Screening in progress",
+  ]);
+  assert.deepEqual(summary("on_hold", { holdOrigin: "review_approved" }).slice(0, 2), ["Hold", "On step 7 of 10 · Ready to exit"]);
+  assert.deepEqual(summary("rejected", { federalMethod: "efile", stateMethod: "efile" }).slice(0, 2), ["Rejected", "On step 9 of 10 · E-filed"]);
+  // With no known origin, a draft or a closed case, the stage alone.
+  assert.deepEqual(summary("on_hold"), ["Hold", "", parts(["todo", 10])]);
+  assert.equal(summary("draft")[1], "");
+  assert.deepEqual(summary("closed", { closingReason: "withdrawn" }), ["Closed · Withdrawn", "", parts(["neutral", 10])]);
+  // The bar repeats the words beside it, so a screen reader skips it.
+  assert.match(lifecycleBar("preparing"), /<div class="lifecycle-bar" aria-hidden="true">/);
+});
 
+test("All steps opens the list of steps, and reads Hide steps while it is open", () => {
   const shut = lifecycleBar("preparing");
-  assert.match(shut, /<div class="lifecycle-wrap">/);
-  assert.match(shut, /<button type="button" class="btn secondary" data-action="toggle-lifecycle" aria-expanded="false" aria-controls="case-lifecycle">All steps<\/button>/);
+  assert.match(shut, /data-action="toggle-lifecycle" aria-expanded="false" aria-controls="case-lifecycle">All steps<\/button>/);
+  assert.match(shut, /<ol id="case-lifecycle" class="lifecycle" aria-label="Where this case is" hidden>/);
   const open = lifecycleBar("preparing", { open: true });
-  assert.match(open, /<div class="lifecycle-wrap is-open">/);
-  assert.match(open, /aria-expanded="true"/);
-  // The full list is always in the page; the stylesheet hides it on a phone until opened.
-  assert.match(shut, /<ol id="case-lifecycle" class="lifecycle"/);
+  assert.match(open, /data-action="toggle-lifecycle" aria-expanded="true" aria-controls="case-lifecycle">Hide steps<\/button>/);
+  assert.match(open, /<ol id="case-lifecycle" class="lifecycle" aria-label="Where this case is">/);
+  assert.match(caseHeader(staffCase(), ALEX, null, { lifecycleOpen: true }), />Hide steps</);
 });
 
 // A choice the tax year doesn't offer counts as unanswered (add-13614c-rev-10-2026,
