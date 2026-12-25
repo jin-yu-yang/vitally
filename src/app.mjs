@@ -2541,12 +2541,14 @@ if (!config) {
       // The check-in control (change add-volunteer-check-in): sent at once,
       // nothing asked. Focus, restore and realtime re-read it in the controller.
       case "check-in":
-      case "check-out":
+      case "check-out": {
+        const held = document.activeElement === target;
         await (action === "check-in" ? controller.checkIn() : controller.checkOut());
         // The busy button could not hold the keyboard: it goes to the button
         // now there, unless the person has moved on.
-        if (!root.contains(document.activeElement)) root.querySelector("#check-in-button")?.focus();
+        if (held && !root.contains(document.activeElement)) root.querySelector("#check-in-button")?.focus();
         break;
+      }
       case "remove-shift":
         // Asked over the drawer; the drawer's opener stays the one to go back to.
         controller.openDialog("remove-shift", { shiftId: target.dataset.shiftId });

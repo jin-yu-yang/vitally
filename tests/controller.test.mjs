@@ -13283,6 +13283,10 @@ const withMyShifts = (store) => {
   };
   return store;
 };
+const withProfile = (store) => {
+  store.getMyProfile = async () => ({ revision: 1, name: "Riley Park" });
+  return store;
+};
 async function onShiftControl(setup = () => {}) {
   const store = withMyShifts(checkInStore());
   setup(store);
@@ -13377,6 +13381,112 @@ test("shift today: on My profile one read serves its list and the control", asyn
   assert.match(html, /Your shift: 1–6 pm/);
   assert.match(html, /Sat, Feb 6 · 1 pm – 6 pm · Preparer/);
   controller.stop();
+});
+
+test("shift today: a My profile read that answers after sign-out leaves nothing behind, and the next person's read counts", async () => {
+  const store = withProfile(withMyShifts(checkInStore()));
+  const auth = { ...idleAuth(), verifyCode: async () => {} };
+  const { controller } = build({ store, auth, clock: SCHEDULE_NOW });
+  await controller.start();
+  await settled();
+  store.holdShifts = true;
+  void controller.navigate("my-profile");
+  void store.handlers.onChange({ table: "shifts", eventType: "UPDATE", id: "s-1", personId: "person-riley" });
+  await settled();
+  assert.equal(store.heldShifts.length, 2);
+  await controller.signOut();
+  store.heldShifts.shift()();
+  await settled();
+  const out = controller.getState();
+  assert.equal(out.myShifts, null);
+  assert.equal(out.lists.myShifts, "loading");
+  assert.deepEqual(out.checkIn.shifts, []);
+  // Quinn signs in to the same window; Riley's other read answers while
+  // Quinn's is out.
+  const late = store.heldShifts.shift();
+  store.getPrincipal = async () => ({
+    ...STAFF_PRINCIPAL,
+    userId: "user-quinn",
+    personId: "person-quinn",
+    personName: "Quinn Harper",
+    clearance: { ...RILEY_CLEARED },
+  });
+  store.week.shifts = [{ ...TODAY_SHIFT, shiftId: "s-2", startHour: 10, endHour: 12 }];
+  await controller.verifyCode("123456");
+  await settled();
+  assert.equal(controller.getState().principal.userId, "user-quinn");
+  late();
+  await settled();
+  assert.deepEqual(controller.getState().checkIn.shifts, []);
+  assert.equal(controller.getState().myShifts, null);
+  for (const release of store.heldShifts.splice(0)) release();
+  await settled();
+  assert.deepEqual(controller.getState().checkIn.shifts.map((shift) => shift.shiftId), ["s-2"]);
+  controller.stop();
+});
+
+test("shift today: an older My profile read does not replace a newer read of the control's", async () => {
+  const { store, controller } = await onShiftControl(withProfile);
+  store.holdShifts = true;
+  void controller.navigate("my-profile");
+  await settled();
+  store.week.shifts = [{ ...TODAY_SHIFT, startHour: 10, endHour: 12 }];
+  await controller.readMyCheckIn();
+  const [older, newer] = store.heldShifts;
+  newer();
+  await settled();
+  older();
+  await settled();
+  const html = staffScreen(controller.getState());
+  assert.match(html, /Your shift: 10 am–12 pm/);
+  assert.match(html, /Sat, Feb 6 · 10 am – 12 pm · Preparer/);
+  controller.stop();
+});
+
+test("shift today: a re-read that fails on My profile drops the shift beside Check in and keeps the list", async () => {
+  const { store, controller } = await onShiftControl(withProfile);
+  await controller.navigate("my-profile");
+  await settled();
+  assert.match(staffScreen(controller.getState()), /Your shift: 1–5 pm/);
+  // The office removed the shift, and the re-read fails.
+  store.failShifts = true;
+  await store.handlers.onChange({ table: "shifts", eventType: "UPDATE", id: "s-1", personId: "person-riley" });
+  await settled();
+  const state = controller.getState();
+  assert.deepEqual(state.checkIn.shifts, []);
+  assert.equal(state.error, null);
+  const html = staffScreen(state);
+  assert.doesNotMatch(html, /Your shift:/);
+  assert.match(html, /Sat, Feb 6 · 1 pm – 5 pm · Preparer/);
+  controller.stop();
+});
+
+test("shift today: a refresh, a restore and a workspace change on My profile read the week once", async () => {
+  const sessionStorage = fakeSession();
+  const store = withProfile(withMyShifts(checkInStore()));
+  const first = build({ store, sessionStorage, clock: SCHEDULE_NOW });
+  await first.controller.start();
+  await first.controller.navigate("my-profile");
+  await settled();
+  let reads = shiftsReads(store);
+  await first.events.emit("focus");
+  await settled();
+  assert.equal(shiftsReads(store), reads + 1, "focus");
+  reads = shiftsReads(store);
+  await store.handlers.onChange({ table: "workspaces", eventType: "UPDATE", id: "w1" });
+  await settled();
+  assert.equal(shiftsReads(store), reads + 1, "workspace");
+  first.controller.stop();
+  reads = shiftsReads(store);
+  const again = build({ store, sessionStorage, clock: SCHEDULE_NOW });
+  await again.controller.start();
+  await settled();
+  assert.equal(again.controller.getState().screen, "my-profile");
+  assert.equal(shiftsReads(store), reads + 1, "restore");
+  const html = staffScreen(again.controller.getState());
+  assert.match(html, /Your shift: 1–5 pm/);
+  assert.match(html, /Sat, Feb 6 · 1 pm – 5 pm · Preparer/);
+  again.controller.stop();
 });
 
 test("shift today: a window that may not check in reads no shift on an edit", async () => {
