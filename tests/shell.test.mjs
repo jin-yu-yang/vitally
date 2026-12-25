@@ -524,6 +524,17 @@ test("app.mjs folds the answers, and an action chosen in a menu closes it first"
   assert.match(click, /getAttribute\("role"\) === "menuitem"[\s\S]*closeMenuInPlace\(\)/);
 });
 
+// No DOM harness here, so the wiring is pinned: what the browser checks proved.
+test("a lost action gives the keyboard to its menu's button, a lost document button to its row's", () => {
+  const app = appSource();
+  const restore = app.slice(app.indexOf("function restoreMenuItem("), app.indexOf("function focusMenuItem("));
+  assert.match(restore, /else if \(before\.item\.radio\) focusMenuItem\(\);\s*else list\.parentElement\.querySelector\("\.menu-button"\)\.focus\(\);/);
+  assert.match(app, /const docRow = active\?\.closest\?\.\("\.doc-row"\)\?\.id/);
+  assert.match(app, /!restoreField\(keyboard\) && docRow && !findField\(keyboard\)\)\s*focusDocRow\(docRow\);/);
+  const row = app.slice(app.indexOf("function focusDocRow("), app.indexOf("function focusMenuItem("));
+  assert.match(row, /getElementById\(`menu-\$\{id\}`\) \?\? document\.getElementById\(id\)/);
+});
+
 test("a document's button is found again by its card and status, never another card's", () => {
   const focus = describeFocus({ tagName: "BUTTON", id: "", name: "", dataset: { action: "mark-card", slot: "w2.tp", status: "received" } });
   assert.deepEqual(focusSelectors(focus), ['[data-action="mark-card"][data-slot="w2.tp"][data-status="received"]']);

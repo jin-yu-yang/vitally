@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { clearFilters, filterMenu, menu, nextItem } from "../src/menu.mjs";
+import { clearFilters, filterMenu, findItem, menu, nextItem } from "../src/menu.mjs";
 
 const languages = (over = {}) =>
   filterMenu({
@@ -102,6 +102,29 @@ test("Clear names the filters it turns off, and shows only when one is on", () =
     clearFilters(["officeKind", "language"], true),
     /id="clear-filters"[^>]*data-action="clear-filters" data-keys="officeKind,language"[^>]*>Clear<|data-action="clear-filters"[^>]*id="clear-filters" data-keys="officeKind,language"[^>]*>Clear</,
   );
+});
+
+// What app.mjs reads from an item before and after a redraw.
+const action = (label, key = `{"action":"mark-card","status":"${label}"}`, id = "menu-doc-w2-0") => ({ id, radio: false, key, label });
+const choice = (value, id) => ({ id, radio: true, key: `{"value":"${value}"}`, label: value });
+
+test("an action is found again only as itself, never by its place", () => {
+  const undo = action("Undo received");
+  const verify = action("Mark verified", undefined, "menu-doc-w2-1");
+  assert.equal(findItem(verify, [undo, verify]), 1);
+  // A colleague's update took it away: what stands in its place does something else.
+  assert.equal(findItem(action("Mark verified"), [undo]), -1);
+  assert.equal(findItem(undo, [action("Undo verified")]), -1);
+  // Off while an action runs, or refused, it carries no data: still the same words.
+  assert.equal(findItem(action("Mark verified", "{}"), [undo]), -1);
+  assert.equal(findItem(action("Mark verified", "{}"), [undo, verify]), 1);
+  assert.equal(findItem(verify, [action("Mark verified", "{}")]), 0);
+});
+
+test("a choice is found again by what it chooses", () => {
+  const [all, cantonese] = [choice("all", "a-0"), choice("Cantonese", "a-1")];
+  assert.equal(findItem(cantonese, [all, choice("Mandarin", "a-1"), choice("Cantonese", "a-2")]), 2);
+  assert.equal(findItem(cantonese, [all, choice("Mandarin", "a-1")]), -1);
 });
 
 test("nextItem wraps and knows Home and End", () => {

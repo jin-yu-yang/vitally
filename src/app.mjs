@@ -73,7 +73,7 @@ import * as client from "./client-views.mjs";
 import { staffPausedScreen, clientPausedScreen } from "./paused-views.mjs";
 import { createSidebarPeek, peekZone, toggleLabel } from "./sidebar-peek.mjs";
 import { createRedrawHold } from "./redraw-hold.mjs";
-import { nextItem } from "./menu.mjs";
+import { findItem, nextItem } from "./menu.mjs";
 import { createGesture, dragIgnores, dragResult, gestureLive } from "./schedule-drag.mjs";
 import { STORAGE_KEY, createLanguageRequests, isLang, loadHantWithin, viewLang } from "./language.mjs";
 import { createHantLoader, hantReady } from "./hant.mjs";
@@ -347,6 +347,7 @@ if (!config) {
     const active = document.activeElement;
     const keyboard = active?.closest?.("#app") ? describeFocus(active) : null;
     const menuBefore = describeOpenMenu(active);
+    const docRow = active?.closest?.(".doc-row")?.id;
     const scrollX = window.scrollX;
     const scrollY = window.scrollY;
     root.innerHTML = views.page(state, screenFor(state));
@@ -416,7 +417,9 @@ if (!config) {
     } else if (focus) {
       root.querySelector("#main")?.focus();
       window.scrollTo(0, 0);
-    } else if (keyboard && !restoreMenuItem(menuBefore)) restoreField(keyboard);
+    } else if (keyboard && !restoreMenuItem(menuBefore)) {
+      if (!restoreField(keyboard) && docRow && !findField(keyboard)) focusDocRow(docRow);
+    }
     // A held upload read that has just appeared takes the keyboard, to its
     // heading (Task 3 draws it); a redraw of the same read leaves it be.
     const review = state.shadedReview ?? null;
@@ -442,9 +445,14 @@ if (!config) {
 
   const openList = () => root.querySelector('.menu-list[role="menu"]');
   const menuItems = (list) => [...list.querySelectorAll('[role^="menuitem"]')];
-  // What an item does. A live update can add or drop a choice, so an item is
-  // found again by this and not by its place in the list.
-  const itemKey = (item) => JSON.stringify({ ...item.dataset });
+  // What an item is, for finding it again after a redraw (findItem).
+  const describeItem = (item) => ({
+    id: item.id,
+    radio: item.getAttribute("role") === "menuitemradio",
+    key: JSON.stringify({ ...item.dataset }),
+    // The words without a refused action's reason.
+    label: item.querySelector(".menu-label")?.firstChild?.textContent ?? "",
+  });
 
   // Before a redraw: the open list, how far it is scrolled, and the item that
   // has the keyboard, if one has.
@@ -452,7 +460,7 @@ if (!config) {
     const list = openList();
     if (!list) return null;
     const item = list.contains(active) ? active : null;
-    return { id: list.id, scrollTop: list.scrollTop, item: item && { id: item.id, key: itemKey(item) } };
+    return { id: list.id, scrollTop: list.scrollTop, item: item && describeItem(item) };
   }
 
   // The list starts under its button. One that would leave the window on the
@@ -468,18 +476,24 @@ if (!config) {
   }
 
   // Answers whether the keyboard is back in the menu it was in. When its choice
-  // has gone, it goes to the ticked one or the first.
+  // has gone, it goes to the ticked one or the first. When its action has gone,
+  // it goes to the menu's button: another action could undo a colleague's work.
   function restoreMenuItem(before) {
     const list = openList();
     if (!before?.item || list?.id !== before.id) return false;
     const items = menuItems(list);
-    const same =
-      before.item.key === "{}"
-        ? items.find((item) => item.id === before.item.id)
-        : items.find((item) => itemKey(item) === before.item.key);
+    const same = items[findItem(before.item, items.map(describeItem))];
     if (same) same.focus();
-    else focusMenuItem();
+    else if (before.item.radio) focusMenuItem();
+    else list.parentElement.querySelector(".menu-button").focus();
     return true;
+  }
+
+  // The keyboard was on a document row (its id) and its control has gone: to
+  // the row's status menu, which only opens, or else to the row. Never to
+  // another action.
+  function focusDocRow(id) {
+    (document.getElementById(`menu-${id}`) ?? document.getElementById(id))?.focus();
   }
 
   function focusMenuItem() {

@@ -82,6 +82,15 @@ export function filterMenu({ key, value, options, open = false, name = "", defau
 export const clearFilters = (keys, on) =>
   on ? button("Clear", "clear-filters", "text", `id="clear-filters" data-keys="${esc(keys.join(","))}"`) : "";
 
+// Which of `items` is `was` after a redraw, or -1. Each is `{id, radio, key,
+// label}`, `key` the item's data. A choice is what it chooses. An action is its
+// words, which it keeps while it is off and carries no data: never its place,
+// where a live update may have put an action that does something else.
+export function findItem(was, items) {
+  if (!was.radio) return items.findIndex((item) => !item.radio && item.label === was.label);
+  return items.findIndex((item) => (was.key === "{}" ? item.id === was.id : item.key === was.key));
+}
+
 // Where a key moves to among `count` items; null when it is not a menu key.
 export function nextItem(key, at, count) {
   if (!count) return null;
