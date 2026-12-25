@@ -968,7 +968,14 @@ test("the office pool and the add-a-case page route by the staff member's person
 
   const pool = staffScreen(state);
   assert.match(pool, /<h1>All cases<\/h1>/);
-  assert.match(pool, /<h2 id="pool-title">All cases<\/h2>/);
+  assert.equal((pool.match(/<h[1-6]/g) ?? []).length, 1, "the page's title is its only heading");
+  // Add a case is beside the filter menus here, once, and in the header on Follow-ups.
+  assert.equal((pool.match(/data-action="open-add-case"/g) ?? []).length, 1);
+  assert.doesNotMatch(pool, /class="page-actions"/);
+  assert.match(pool, /<div class="filter-row">[^]*data-action="open-add-case"/);
+  assert.match(staffScreen({ ...state, screen: "staff" }), /class="page-actions"><button[^>]*data-action="open-add-case"/);
+  // An open menu is drawn open.
+  assert.match(staffScreen({ ...state, openMenu: "filter-poolStage" }), /id="menu-filter-poolStage-list"/);
   assert.match(navItem(pool, "All cases"), /aria-current="page"/);
   assert.doesNotMatch(navItem(pool, "Follow-ups"), /aria-current/);
   assert.match(navItem(pool, "Follow-ups"), /data-action="open-board"/);

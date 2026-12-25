@@ -613,7 +613,7 @@ function boardTabs(chosen, counts) {
 // Enter or the magnifier searches; the magnifier is the form's submit button.
 function searchForm(chosen, ui = {}) {
   const value = ui.searchDraft !== undefined ? ui.searchDraft : chosen.search;
-  return `<form id="board-search-form" class="board-search" role="search"><label class="sr-only" for="field-board-search">Find a client # or Application ID</label><button id="board-search-submit" type="submit" aria-label="Find">${icon("search")}</button><input id="field-board-search" name="boardSearch" type="search" value="${esc(value)}" placeholder="Client # or Application ID" autocomplete="off"></form>`;
+  return `<form id="board-search-form" class="board-search" role="search"><label class="sr-only" for="field-board-search">Find a client # or Application ID</label><input id="field-board-search" name="boardSearch" type="search" value="${esc(value)}" placeholder="Client # or Application ID" autocomplete="off"><button id="board-search-submit" type="submit" aria-label="Find">${icon("search")}</button></form>`;
 }
 
 const who = (id, name, personId) =>

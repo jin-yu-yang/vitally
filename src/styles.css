@@ -2743,7 +2743,9 @@ textarea::placeholder {
   border-color: var(--vt-primary);
   box-shadow: 0 0 0 2px var(--vt-primary-soft);
 }
+/* The box comes first for the keyboard; the magnifier is drawn at its left. */
 .board-search button {
+  order: -1;
   display: grid;
   place-items: center;
   flex: none;
@@ -2946,34 +2948,24 @@ textarea::placeholder {
 /* The work board and All cases fit a 1280 px window with the sidebar open
    (issue 147): the stage, labels, names and date wrap rather than pushing the
    last column out of the box, and a reason sits above its Open button when
-   the row is tight. The phone, the service, the language letters, the buttons
-   and All cases' reference stay on one line; a client's name may wrap. */
-.staff-board .board-table td,
-.staff-board .board-table tbody th,
-.case-pool .pool-table td,
-.case-pool .pool-table tbody th {
+   the row is tight. The phone, the service, the language letters and the
+   buttons stay on one line; a client's name may wrap. */
+:is(.staff-board, .case-pool) .board-table td,
+:is(.staff-board, .case-pool) .board-table tbody th {
   white-space: normal;
 }
-.staff-board .board-table thead th,
-.staff-board .board-table td,
-.staff-board .board-table tbody th,
-.case-pool .pool-table thead th,
-.case-pool .pool-table td,
-.case-pool .pool-table tbody th {
+:is(.staff-board, .case-pool) .board-table thead th,
+:is(.staff-board, .case-pool) .board-table td,
+:is(.staff-board, .case-pool) .board-table tbody th {
   padding-left: 8px;
   padding-right: 8px;
 }
-.staff-board .board-table .badge,
-.case-pool .pool-table .badge {
+:is(.staff-board, .case-pool) .board-table .badge {
   white-space: normal;
 }
-.staff-board .board-table .client-number,
-.staff-board .board-table .board-service,
-.staff-board .board-table .phone-mask,
-.case-pool .pool-table .board-reference,
-.case-pool .pool-table .client-number,
-.case-pool .pool-table .board-service,
-.case-pool .pool-table .phone-mask {
+:is(.staff-board, .case-pool) .board-table .client-number,
+:is(.staff-board, .case-pool) .board-table .board-service,
+:is(.staff-board, .case-pool) .board-table .phone-mask {
   white-space: nowrap;
 }
 .staff-board .board-row-actions {
@@ -2984,8 +2976,7 @@ textarea::placeholder {
    smaller, so the reviewer's Waiting for review tab keeps Claim review
    inside the box at 1280 px. */
 @media (max-width: 1439px) {
-  .app-shell:not(.sidebar-closed) .staff-board .board-table-wrap,
-  .app-shell:not(.sidebar-closed) .case-pool .pool-table {
+  .app-shell:not(.sidebar-closed) :is(.staff-board, .case-pool) .board-table-wrap {
     font-size: 13px;
   }
 }
@@ -3537,18 +3528,6 @@ textarea::placeholder {
 .case-pool .board-note {
   color: var(--vt-muted);
 }
-.case-pool .filter-group {
-  flex-wrap: wrap;
-}
-/* A count inside a selected (dark) chip keeps its own light pill. */
-.case-pool .btn.chip .count {
-  margin-left: 2px;
-  padding: 1px 7px;
-  border-radius: 999px;
-  background: var(--vt-primary-soft);
-  color: var(--vt-ink);
-  font-size: 12px;
-}
 .office-queue .queue-table td,
 .office-queue .queue-table tbody th {
   vertical-align: top;
@@ -3571,6 +3550,7 @@ textarea::placeholder {
 }
 /* The link is a client's name here, not an Application ID. */
 .staff-board .board-reference,
+.case-pool .board-reference,
 .office-queue .board-reference {
   letter-spacing: 0;
   text-align: left;
@@ -3578,7 +3558,7 @@ textarea::placeholder {
   overflow-wrap: anywhere;
 }
 @media (max-width: 800px) {
-  .staff-board .board-table .board-reference,
+  :is(.staff-board, .case-pool) .board-table .board-reference,
   .office-queue .queue-table tbody th .board-reference {
     min-height: var(--vt-tap);
     margin: 0;
@@ -3796,14 +3776,47 @@ textarea::placeholder {
 .filter-row [data-action="open-close-unsigned"] {
   margin: 0 -12px 0 auto;
 }
+.filter-row [data-action="open-add-case"] {
+  margin-left: auto;
+}
+/* The menus wrap among themselves, so Add a case stays at the right of the row. */
+@media (min-width: 801px) {
+  .case-pool .filter-row {
+    align-items: flex-start;
+  }
+  .case-pool .filter-menus {
+    flex: 1 1 0;
+    min-width: 0;
+  }
+}
+@media (max-width: 800px) {
+  .filter-row [data-action="open-add-case"] {
+    flex: 1 1 100%;
+  }
+}
+/* All cases' stage menu: a phase's stages are quieter than the phase. */
+.stage-menu .menu-list {
+  width: 300px;
+  max-height: 470px;
+}
+.stage-menu .is-indented .menu-count {
+  background: none;
+  font-weight: 400;
+}
+@media (min-width: 801px) {
+  .stage-menu .is-indented {
+    min-height: 36px;
+  }
+}
 
-/* ---- Follow-ups and the work board as cards (issue 147) ----
+/* ---- Follow-ups, the work board and All cases as cards (issue 147) ----
    Whenever a table's box is narrower than the table needs (a phone, a
    tablet, or a laptop window with the sidebar open), each row is a card, so
    nothing sits off to the right. Follow-ups' table needs about 860 px; the
    board's about 900 px at 13 px text and 930 at 14, so the board's limit is
    in em of its own text size. At 1280 px with the sidebar open both stay
-   tables (PR 285).
+   tables (PR 285). All cases is the work board's table without the actions,
+   and shares its rules.
    Follow-ups puts the task and how long it has waited on top, then the
    client, what's needed, language and contact preference; the work board
    puts the client and stage on top, then phone, updated, language, service,
@@ -3814,11 +3827,11 @@ textarea::placeholder {
 .office-queue .board-table-wrap {
   container: queue-table / inline-size;
 }
-.staff-board .board-table-wrap {
+:is(.staff-board, .case-pool) .board-table-wrap {
   container: board-table / inline-size;
   font-size: 14px;
 }
-.staff-board .board-table {
+:is(.staff-board, .case-pool) .board-table {
   font-size: inherit;
 }
 @container queue-table (max-width: 879px) {
@@ -3891,11 +3904,11 @@ textarea::placeholder {
   }
 }
 @container board-table (max-width: 70em) {
-  .staff-board .board-table,
-  .staff-board .board-table tbody {
+  :is(.staff-board, .case-pool) .board-table,
+  :is(.staff-board, .case-pool) .board-table tbody {
     display: block;
   }
-  .staff-board .board-table thead {
+  :is(.staff-board, .case-pool) .board-table thead {
     position: absolute;
     width: 1px;
     height: 1px;
@@ -3903,18 +3916,18 @@ textarea::placeholder {
     clip-path: inset(50%);
     white-space: nowrap;
   }
-  .staff-board .board-table tr {
+  :is(.staff-board, .case-pool) .board-table tr {
     display: grid;
     grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
     gap: 10px 12px;
     padding: 14px 14px 16px;
     border-top: 1px solid var(--vt-line);
   }
-  .staff-board .board-table tbody tr:first-child {
+  :is(.staff-board, .case-pool) .board-table tbody tr:first-child {
     border-top: 0;
   }
-  .staff-board .board-table td,
-  .staff-board .board-table tbody th {
+  :is(.staff-board, .case-pool) .board-table td,
+  :is(.staff-board, .case-pool) .board-table tbody th {
     display: block;
     min-width: 0;
     padding: 0;
@@ -3922,7 +3935,7 @@ textarea::placeholder {
     text-align: left;
     white-space: normal;
   }
-  .staff-board .board-table td[data-label]::before {
+  :is(.staff-board, .case-pool) .board-table td[data-label]::before {
     content: attr(data-label);
     display: block;
     margin-bottom: 2px;
@@ -3932,32 +3945,32 @@ textarea::placeholder {
     letter-spacing: 0.06em;
     text-transform: uppercase;
   }
-  .staff-board .board-client {
+  :is(.staff-board, .case-pool) .board-client {
     grid-row: 1;
     grid-column: 1;
   }
-  .staff-board .board-stage {
+  :is(.staff-board, .case-pool) .board-stage {
     grid-row: 1;
     grid-column: 2;
     justify-self: end;
     text-align: right;
   }
-  .staff-board .board-phone-cell {
+  :is(.staff-board, .case-pool) .board-phone-cell {
     order: 1;
   }
-  .staff-board .board-updated {
+  :is(.staff-board, .case-pool) .board-updated {
     order: 2;
   }
-  .staff-board .board-language {
+  :is(.staff-board, .case-pool) .board-language {
     order: 3;
   }
-  .staff-board .board-service {
+  :is(.staff-board, .case-pool) .board-service {
     order: 4;
   }
-  .staff-board .board-preparer {
+  :is(.staff-board, .case-pool) .board-preparer {
     order: 5;
   }
-  .staff-board .board-reviewer {
+  :is(.staff-board, .case-pool) .board-reviewer {
     order: 6;
   }
   .staff-board .board-actions {
@@ -4006,16 +4019,16 @@ textarea::placeholder {
   }
 }
 @container board-table (min-width: 600px) and (max-width: 70em) {
-  .staff-board .board-table tr {
+  :is(.staff-board, .case-pool) .board-table tr {
     grid-template-columns: repeat(4, minmax(0, 1fr));
   }
   .staff-board .board-table.no-phone tr {
     grid-template-columns: repeat(5, minmax(0, 1fr));
   }
-  .staff-board .board-client {
+  :is(.staff-board, .case-pool) .board-client {
     grid-column: 1 / -2;
   }
-  .staff-board .board-stage {
+  :is(.staff-board, .case-pool) .board-stage {
     grid-column: -2 / -1;
   }
   .staff-board .board-row-actions {
@@ -4580,61 +4593,11 @@ textarea::placeholder {
   text-decoration: underline;
 }
 
-/* ---- The case pool ---- */
-.case-pool h2 {
-  font-size: 17px;
-  letter-spacing: 0;
-  margin-bottom: 14px;
-}
-.case-pool > .filter-group {
-  margin-bottom: 16px;
-}
-.case-pool .pool-filters {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 12px;
-  margin: 0 0 14px;
-}
-.case-pool .pool-filter {
-  flex: 1 1 160px;
-  min-width: 0;
-  margin: 0;
-}
-.case-pool .pool-filter > span {
-  font-size: 12px;
-  font-weight: 600;
-  margin-bottom: 4px;
-  color: var(--vt-muted);
-}
-.case-pool .pool-filter select {
-  height: 44px;
-  min-height: 44px;
-  padding: 8px 12px;
-  font-size: 14px;
-  color: var(--vt-ink);
-}
+/* ---- All cases ---- */
 .case-pool .pool-summary {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 6px 12px;
   font-size: 13px;
   color: var(--vt-muted);
   margin: 0 0 12px;
-}
-.case-pool .pool-summary .field-note {
-  margin: 0;
-  color: var(--vt-muted);
-}
-.case-pool .pool-phase {
-  display: block;
-  margin-top: 4px;
-  font-size: 12px;
-  color: var(--vt-muted);
-}
-.case-pool .pool-table td,
-.case-pool .pool-table tbody th {
-  vertical-align: top;
 }
 
 /* ---- Every dialog's notes ---- */

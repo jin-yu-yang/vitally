@@ -61,7 +61,7 @@ import {
 } from "./staff-views.mjs";
 import { dialogLocked, rolesChangedLine } from "./role-gates.mjs";
 import { clearFilters, filterMenu } from "./menu.mjs";
-import { caseLink } from "./case-names.mjs";
+import { caseLink, joinedName } from "./case-names.mjs";
 
 // Sam's office screens that are not one case: the Follow-ups queue. Pure
 // functions of records and one persona, exactly like `admin-views.mjs` — no
@@ -570,12 +570,6 @@ export const closeUnsignedHeading = (ticked, total) =>
     total === 1 ? "case that is" : "cases that are"
   } waiting for a signature, as Dismissed?`;
 
-const unsignedName = (record) =>
-  [record?.answers?.tp_first_name, record?.answers?.tp_last_name]
-    .map((part) => String(part ?? "").trim())
-    .filter(Boolean)
-    .join(" ") || "—";
-
 /**
  * The season-end confirmation. `state.cases` is the loaded list; `unticked`
  * names cases to draw unticked. The confirm button is drawn disabled: the page
@@ -593,7 +587,7 @@ export function closeUnsignedDialogBody(state = {}) {
         record.revision,
       )}" aria-label="Close ${esc(record.reference)}"${unticked.has(record.id) ? "" : " checked"}></td><th scope="row"><label for="${id}">${esc(
         record.reference,
-      )}</label></th><td>${esc(unsignedName(record))}</td><td>${where}</td><td>${esc(
+      )}</label></th><td>${esc(joinedName(record.answers) || "—")}</td><td>${where}</td><td>${esc(
         unsignedWaiting(waitingDays(record.updatedAt, state.now ?? Date.now())),
       )}</td></tr>`;
     })

@@ -601,11 +601,14 @@ export function staffScreen(state) {
     if (screen === "office-cases")
       return frame(
         state,
-        { title: "All cases", actions: addCaseAction },
+        { title: "All cases" },
         renderCasePool(cases, people, {
+          // Beside the filter menus here, not in the header.
+          actions: addCaseAction,
           list: state.lists?.cases ?? "ready",
           person,
           filters: state.boardFilters,
+          openMenu: state.openMenu ?? null,
           labels: state.labels ?? [],
           now: Date.now(),
         }),

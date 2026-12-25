@@ -1,8 +1,10 @@
 import { STAGES, CLOSING_REASONS } from "./contracts.mjs";
 import { phaseTab, describeStage, CLOSING_REASON_NAMES } from "./domain.mjs";
 import { clientLanguages, languageOptions, languageSummary, speaksLanguage, serviceLabel } from "./intake-catalogue.mjs";
-import { esc, icon, button, labelChip, relativeDay, stageBadge, clientNumberTag, languageCell, loadingLine, unloadedLine, emptyState } from "./ui.mjs";
+import { esc, icon, relativeDay, stageBadge, languageCell, loadingLine, unloadedLine, emptyState } from "./ui.mjs";
 import { sortLabels } from "./case-labels.mjs";
+import { menu, filterMenu, clearFilters } from "./menu.mjs";
+import { caseLink } from "./case-names.mjs";
 import { listPhone, rowLabels, when } from "./staff-views.mjs";
 
 export const POOL_TABS = Object.freeze([
@@ -43,6 +45,8 @@ export function poolPhase(record) {
   return phaseTab(record);
 }
 
+const stagesOf = (phase) => POOL_STAGES.filter((stage) => poolPhase({ stage }) === phase);
+
 export function poolFilters(filters, labels = []) {
   const chosen = { ...DEFAULT_POOL_FILTERS };
   for (const key of POOL_FILTER_KEYS) {
@@ -50,9 +54,13 @@ export function poolFilters(filters, labels = []) {
     if (value) chosen[key] = value;
   }
   if (!TAB_VALUES.includes(chosen.poolPhase)) chosen.poolPhase = "all";
-  if (chosen.poolStage !== "all" && !POOL_STAGES.includes(chosen.poolStage)) chosen.poolStage = "all";
+  // A saved stage brings its phase; one of another phase, or the only stage of
+  // its own, is dropped. So the list and the menu always agree.
+  const own = poolPhase({ stage: chosen.poolStage });
+  if (own && chosen.poolPhase === "all") chosen.poolPhase = own;
+  if (own !== chosen.poolPhase || stagesOf(own).length === 1) chosen.poolStage = "all";
   if (chosen.poolLabel !== "all" && chosen.poolLabel !== "none" && !labels.some((l) => l.id === chosen.poolLabel)) chosen.poolLabel = "all";
-  // The reason filter belongs to the Closed tab: anywhere else it is "all".
+  // The reason filter belongs to Closed: anywhere else it is "all".
   if (chosen.poolPhase !== "closed" || !POOL_REASONS.includes(chosen.poolReason)) chosen.poolReason = "all";
   return chosen;
 }
@@ -79,12 +87,12 @@ const matchesLabel = (record, chosen) =>
 const matchesPerson = (id, chosen) =>
   chosen === "all" || (chosen === "unassigned" ? !id : id === chosen);
 
-export function filterPool(cases = [], chosen, { ignorePhase = false } = {}) {
+export function filterPool(cases = [], chosen) {
   return (Array.isArray(cases) ? cases : []).filter(
     (record) =>
-      (ignorePhase || chosen.poolPhase === "all" || poolPhase(record) === chosen.poolPhase) &&
+      (chosen.poolPhase === "all" || poolPhase(record) === chosen.poolPhase) &&
       matchesValue(record?.stage, chosen.poolStage) &&
-      (ignorePhase || matchesReason(record, chosen.poolReason)) &&
+      matchesReason(record, chosen.poolReason) &&
       speaksLanguage(clientLanguages(record?.answers), chosen.poolLanguage) &&
       matchesValue(record?.answers?.service, chosen.poolService, serviceLabel) &&
       matchesLabel(record, chosen.poolLabel) &&
@@ -93,23 +101,34 @@ export function filterPool(cases = [], chosen, { ignorePhase = false } = {}) {
   );
 }
 
-export function poolCounts(cases = [], chosen) {
-  const scoped = filterPool(cases, chosen, { ignorePhase: true });
-  return Object.fromEntries(
-    TAB_VALUES.map((tab) => [tab, tab === "all" ? scoped.length : scoped.filter((r) => poolPhase(r) === tab).length]),
-  );
+/**
+ * The stage menu's entries: every phase, and under a phase of more than one
+ * stage, its stages. The counts follow the other filters, and ignore the phase,
+ * stage and reason chosen now.
+ *
+ * @returns {{phase: string, stage: string, label: string, count: number, indent: boolean}[]}
+ */
+export function stageChoices(cases = [], chosen) {
+  const scoped = filterPool(cases, { ...chosen, poolPhase: "all", poolStage: "all", poolReason: "all" });
+  return POOL_TABS.flatMap(([phase, label]) => {
+    const inPhase = phase === "all" ? scoped : scoped.filter((record) => poolPhase(record) === phase);
+    const stages = stagesOf(phase);
+    return [
+      { phase, stage: "all", label, count: inPhase.length, indent: false },
+      ...(stages.length > 1 ? stages : []).map((stage) => ({
+        phase,
+        stage,
+        label: describeStage(stage).label,
+        count: inPhase.filter((record) => record.stage === stage).length,
+        indent: true,
+      })),
+    ];
+  });
 }
 
 // ---------------------------------------------------------------------------
 // The page
 // ---------------------------------------------------------------------------
-
-// No `ui.select`: it adds a blank "Select an option" entry, which reads as a
-// real choice here. And no `name`, so no form handler or answer draft reads it.
-const filterSelect = (label, key, value, options) =>
-  `<label class="field pool-filter" for="field-${key}"><span>${esc(label)}</span><select id="field-${key}" data-board-filter="${key}">${options
-    .map(([v, t]) => `<option value="${esc(v)}"${v === value ? " selected" : ""}>${esc(t)}</option>`)
-    .join("")}</select></label>`;
 
 const valueOptions = (cases, key, anyLabel, labelOf) => [
   ["all", anyLabel],
@@ -124,74 +143,103 @@ const valueOptions = (cases, key, anyLabel, labelOf) => [
 
 // A volunteer added on the Roster has no capabilities and could never have
 // prepared or reviewed a case, so they are not offered. A person read without
-// the field at all is kept.
-const personOptions = (people) => [
-  ["all", "Anyone"],
-  ["unassigned", "Unassigned"],
-  ...people
-    .filter((p) => !Array.isArray(p?.capabilities) || p.capabilities.length > 0)
-    .map((person) => [person.id, person.name ?? person.id]),
-];
+// the field at all is kept, and so is the one already chosen, by name.
+const personOptions = (people, anyLabel, chosen) => {
+  const offered = people.filter(
+    (person) => !Array.isArray(person?.capabilities) || person.capabilities.length > 0 || person.id === chosen,
+  );
+  const known = ["all", "unassigned"].includes(chosen) || offered.some((person) => person.id === chosen);
+  return [
+    ["all", anyLabel],
+    ["unassigned", "Unassigned"],
+    ...offered.map((person) => [person.id, person.name ?? person.id]),
+    ...(known ? [] : [[chosen, "Unknown"]]),
+  ];
+};
 
-const TAB_LABELS = Object.fromEntries(POOL_TABS);
-const NARROWING_KEYS = POOL_FILTER_KEYS.filter((key) => key !== "poolPhase");
+// One menu for the phase and the stage. It sets both, so it has its own action.
+function stageMenu(cases, chosen, open) {
+  const choices = stageChoices(cases, chosen);
+  const isChosen = ({ phase, stage }) => phase === chosen.poolPhase && stage === chosen.poolStage;
+  return menu({
+    id: "filter-poolStage",
+    className: "stage-menu",
+    name: "Stage",
+    label: choices.find(isChosen).label,
+    on: chosen.poolPhase !== "all",
+    open,
+    items: choices.map((choice) => ({
+      label: choice.label,
+      action: "set-pool-stage",
+      attrs: `data-phase="${esc(choice.phase)}" data-stage="${esc(choice.stage)}"`,
+      count: choice.count,
+      checked: isChosen(choice),
+      indent: choice.indent,
+    })),
+  });
+}
+
 const who = (name, id) => (id ? esc(name ?? "Unknown") : `<span class="unassigned">Unassigned</span>`);
 
+// The work board's cell classes and data-labels: the row is the same card in a
+// narrow window.
 function poolRow(record, now, person) {
-  const phase = TAB_LABELS[poolPhase(record)];
-  return `<tr class="pool-row"><th scope="row">${clientNumberTag(record)}<button class="board-reference" data-action="open-case" data-case-id="${esc(record.id)}">${esc(record.reference)}</button>${rowLabels(record)}</th><td>${stageBadge(record.stage, "en", { record })}${
-    phase ? `<span class="pool-phase">${esc(phase)}</span>` : ""
-  }</td><td>${listPhone(record, person, "pool-phone")}</td><td>${languageCell(languageSummary(clientLanguages(record?.answers)))}</td><td class="board-service">${esc(serviceLabel(record?.answers?.service) || "—")}</td><td>${who(record.preparerName, record.preparerId)}</td><td>${who(record.reviewerName, record.reviewerId)}</td><td class="board-updated">${esc(
+  return `<tr class="pool-row"><th scope="row" class="board-client">${caseLink(record)}${rowLabels(record)}</th><td class="board-stage">${stageBadge(record.stage, "en", { record })}</td><td class="board-phone-cell" data-label="Phone">${listPhone(record, person, "pool-phone")}</td><td class="board-language" data-label="Language">${languageCell(languageSummary(clientLanguages(record?.answers)))}</td><td class="board-service" data-label="Service">${esc(serviceLabel(record?.answers?.service) || "—")}</td><td class="board-preparer" data-label="Preparer">${who(record.preparerName, record.preparerId)}</td><td class="board-reviewer" data-label="Reviewer">${who(record.reviewerName, record.reviewerId)}</td><td class="board-updated" data-label="Updated">${esc(
     record.updatedAt ? relativeDay(record.updatedAt, now) : "No updates yet",
   )}</td></tr>`;
 }
 
+/**
+ * All cases: every case this season, one filter row and one table.
+ *
+ * @param {object[]} cases  decorated Cases (`decorateStaffCase`)
+ * @param {object[]} people `listPeople()`, for the preparer and reviewer menus
+ * @param {object}   ui     `{list, person, filters, openMenu, labels, now, actions}`;
+ *   `actions` is HTML for the right of the filter row, drawn in every state
+ */
 export function renderCasePool(cases = [], people = [], ui = {}) {
+  const actions = ui.actions ?? "";
   if (ui.list === "loading" || ui.list === "failed")
-    return `<section class="panel case-pool" aria-labelledby="pool-title"><h2 id="pool-title">All cases</h2>${
+    return `<section class="panel case-pool" aria-label="Cases">${when(actions, `<div class="filter-row">${actions}</div>`)}${
       ui.list === "loading" ? loadingLine("Loading cases…") : unloadedLine("The cases couldn't load.")
     }</section>`;
   const all = Array.isArray(cases) ? cases : [];
   const now = ui.now ?? Date.now();
   const person = ui.person ?? null;
-  const chosen = poolFilters(ui.filters, ui.labels ?? []);
-  const counts = poolCounts(all, chosen);
+  const labels = ui.labels ?? [];
+  const chosen = poolFilters(ui.filters, labels);
   const shown = filterPool(all, chosen).sort(
     (a, b) => (Date.parse(b?.updatedAt) || 0) - (Date.parse(a?.updatedAt) || 0),
   );
-  const narrowed = NARROWING_KEYS.some((key) => chosen[key] !== "all");
-  const tabs = `<div class="filter-group" role="group" aria-label="Case phase">${POOL_TABS.map(([value, label]) =>
-    button(
-      `${esc(label)} <span class="count">${counts[value]}</span>`,
-      "set-board-filter",
-      chosen.poolPhase === value ? "chip selected" : "chip",
-      `data-filter="poolPhase" data-value="${esc(value)}" aria-pressed="${chosen.poolPhase === value}"`,
-    ),
-  ).join("")}</div>`;
-  const filters = `<div class="pool-filters">${filterSelect(
-    "Stage", "poolStage", chosen.poolStage,
-    [["all", "Any stage"], ...POOL_STAGES.map((stage) => [stage, describeStage(stage).label])],
-  )}${when(
-    chosen.poolPhase === "closed",
-    filterSelect("Closed reason", "poolReason", chosen.poolReason, REASON_OPTIONS),
-  )}${filterSelect("Language", "poolLanguage", chosen.poolLanguage, languageOptions(all, "Any language"))}${filterSelect(
-    "Service", "poolService", chosen.poolService, valueOptions(all, "service", "Any service", serviceLabel),
-  )}${filterSelect("Label", "poolLabel", chosen.poolLabel, [
-    ["all", "Any label"],
-    ...sortLabels(ui.labels ?? []).map((label) => [label.id, label.name]),
-    ["none", "No label"],
-  ])}${filterSelect("Prepared by", "poolPreparer", chosen.poolPreparer, personOptions(people))}${filterSelect(
-    "Reviewed by", "poolReviewer", chosen.poolReviewer, personOptions(people),
-  )}</div>`;
-  const summary = `<p class="pool-summary"><span role="status">Showing ${shown.length} of ${all.length} cases</span> ${
-    narrowed
-      ? button("Clear filters", "clear-pool-filters", "text")
-      : `<span class="field-note">No filters. Showing every case this season.</span>`
-  }</p>`;
+  const narrowed = POOL_FILTER_KEYS.some((key) => chosen[key] !== "all");
+  const isOpen = (key) => ui.openMenu === `filter-${key}`;
+  // Each choice counts the rows the list would have with it and the other filters.
+  const poolMenu = (key, name, options) =>
+    filterMenu({
+      key,
+      name,
+      value: chosen[key],
+      open: isOpen(key),
+      options: options.map(([value, label]) => [value, label, filterPool(all, { ...chosen, [key]: value }).length]),
+    });
+  const menus = [
+    stageMenu(all, chosen, isOpen("poolStage")),
+    when(chosen.poolPhase === "closed", poolMenu("poolReason", "Closed reason", REASON_OPTIONS)),
+    poolMenu("poolLanguage", "Language", languageOptions(all, "Any language")),
+    poolMenu("poolService", "Service", valueOptions(all, "service", "Any service", serviceLabel)),
+    poolMenu("poolLabel", "Label", [
+      ["all", "Any label"],
+      ...sortLabels(labels).map((label) => [label.id, label.name]),
+      ["none", "No label"],
+    ]),
+    poolMenu("poolPreparer", "Prepared by", personOptions(people, "Any preparer", chosen.poolPreparer)),
+    poolMenu("poolReviewer", "Reviewed by", personOptions(people, "Any reviewer", chosen.poolReviewer)),
+    clearFilters(POOL_FILTER_KEYS, narrowed),
+  ].join("");
   const body = shown.length
     ? `<div class="board-table-wrap"><table class="board-table pool-table"><thead><tr><th scope="col">Client</th><th scope="col">Stage</th><th scope="col">Phone</th><th scope="col">Language</th><th scope="col">Service</th><th scope="col">Preparer</th><th scope="col">Reviewer</th><th scope="col">Updated</th></tr></thead><tbody>${shown
         .map((record) => poolRow(record, now, person))
         .join("")}</tbody></table></div>`
-    : emptyState({ icon: "folder", text: narrowed || chosen.poolPhase !== "all" ? "No case matches these filters." : "No cases yet this season." });
-  return `<section class="panel case-pool" aria-labelledby="pool-title"><h2 id="pool-title">All cases</h2>${tabs}${filters}${summary}${body}<p class="field-note board-note">${icon("lock")} This pool shows workflow only: no taxpayer names, no addresses and no document contents. Phone numbers stay masked until you hover over or tab to them, so they don't show on a shared screen.</p></section>`;
+    : emptyState({ icon: "folder", text: narrowed ? "No case matches these filters." : "No cases yet this season." });
+  return `<section class="panel case-pool" aria-label="Cases"><div class="filter-row"><div class="filter-menus" role="group" aria-label="Filters">${menus}</div>${actions}</div><p class="pool-summary" role="status">Showing ${shown.length} of ${all.length} cases</p>${body}<p class="field-note board-note">${icon("lock")} Names are shown so you can recognize returning clients. Phone numbers stay masked until you hover over or tab to them, so they don't show on a shared screen.</p></section>`;
 }

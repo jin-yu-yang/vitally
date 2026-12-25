@@ -1724,12 +1724,14 @@ test("page header: the work board and Follow-ups name their workspace in a plain
   for (const html of [board, queue]) assert.doesNotMatch(html, /class="overline"/);
 });
 
-test("page header: Add a case keeps its capitals line, intro and way back; it is offered on Follow-ups and All cases", () => {
+test("page header: Add a case keeps its capitals line, intro and way back; it is offered in Follow-ups' header and beside All cases' filters", () => {
   const add = staffScreen(controlState(STAFF_PAGES[3][1]));
   assert.match(add, /<span class="overline">OFFICE · ADD A CASE<\/span><h1>Add a case<\/h1><p>Enter a walk-in client&#39;s answers yourself\./);
   assert.match(add, /data-action="open-board"[^>]*>[^]*?Back to Follow-ups<\/button>/);
-  for (const over of [{}, { screen: "office-cases" }])
-    assert.match(staffScreen(controlState(over)), /<div class="page-actions"><button[^>]*data-action="open-add-case"/);
+  assert.match(staffScreen(controlState({})), /<div class="page-actions"><button[^>]*data-action="open-add-case"/);
+  const pool = staffScreen(controlState({ screen: "office-cases" }));
+  assert.doesNotMatch(pool, /class="page-actions"/);
+  assert.match(pool, /<div class="filter-row">[^]*<button[^>]*data-action="open-add-case"/);
   assert.doesNotMatch(staffScreen(controlState({ workspaceSide: "cases" })), /open-add-case/);
 });
 
@@ -2380,7 +2382,7 @@ test("the Remarks preview is painted while typing and after anything else that c
   assert.match(change, /syncRemarksPreview\(field\.form\);/);
   const restore = between("function restoreFormDrafts() {", "function findField(");
   assert.ok(restore.indexOf("syncRemarksPreview(") > restore.indexOf("restoreDraft("), "after the drafts are back");
-  const clear = between('case "clear-exit-group": {', 'case "clear-pool-filters":');
+  const clear = between('case "clear-exit-group": {', 'case "set-workspace-side":');
   assert.ok(clear.indexOf("syncRemarksPreview(") > clear.indexOf('field.value = ""'), "after the fields are emptied");
 });
 

@@ -1335,7 +1335,7 @@ test("the board's filters are this window's, kept per user and dropped on sign-o
     status: "available",
     language: "Cantonese",
   });
-  again.controller.clearBoardFilters();
+  again.controller.clearBoardFilters(["status", "language"]);
   assert.deepEqual(again.controller.getState().boardFilters, {});
   again.controller.setBoardFilter("search", "VT-AAAA");
   assert.equal(again.controller.getState().boardFilters.search, "VT-AAAA");
@@ -1369,6 +1369,7 @@ test("an open menu survives a realtime refresh and closes with a choice, a move 
 
   for (const [name, close] of [
     ["a filter", () => controller.setBoardFilter("language", "Cantonese")],
+    ["a stage", () => controller.setBoardFilters({ poolPhase: "review", poolStage: "review_ready" })],
     ["Clear", () => controller.clearBoardFilters(["language"])],
     ["a dialog", () => controller.openDialog("request-corrections")],
     ["a case", () => controller.selectCase("case-a")],
@@ -1393,8 +1394,25 @@ test("clearing named board filters keeps the others", async () => {
   controller.setBoardFilter("poolPhase", "closed");
   controller.clearBoardFilters(POOL_FILTER_KEYS);
   assert.deepEqual(controller.getState().boardFilters, { status: "review" });
-  controller.clearBoardFilters();
-  assert.deepEqual(controller.getState().boardFilters, {});
+  controller.stop();
+});
+
+test("several filters are set at once: one save, one render, and the others stay", async () => {
+  const shared = fakeSession();
+  const { controller, renders } = build({ store: fakeStore(), sessionStorage: shared });
+  await controller.start();
+  controller.setBoardFilter("poolLanguage", "Mandarin");
+  const drawn = renders.count;
+  let saves = 0;
+  const setItem = shared.setItem.bind(shared);
+  shared.setItem = (...args) => {
+    saves += 1;
+    return setItem(...args);
+  };
+  controller.setBoardFilters({ poolPhase: "review", poolStage: "review_ready" });
+  assert.deepEqual(controller.getState().boardFilters, { poolLanguage: "Mandarin", poolPhase: "review", poolStage: "review_ready" });
+  assert.equal(renders.count, drawn + 1);
+  assert.equal(saves, 1);
   controller.stop();
 });
 
@@ -1424,10 +1442,10 @@ test("the board search draft survives a re-render but not a filter change", asyn
   controller.setBoardFilter("language", "Cantonese");
   assert.equal(controller.getState().boardSearchDraft, undefined);
 
-  // So does clearing every filter.
+  // Clear turns off the menus beside the box, not what is being typed in it.
   controller.setBoardSearchDraft("more typing");
-  controller.clearBoardFilters();
-  assert.equal(controller.getState().boardSearchDraft, undefined);
+  controller.clearBoardFilters(["language"]);
+  assert.equal(controller.getState().boardSearchDraft, "more typing");
 
   // Never written to window-local storage: only the saved search is.
   controller.setBoardSearchDraft("not persisted");

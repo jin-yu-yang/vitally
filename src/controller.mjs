@@ -4077,10 +4077,15 @@ export function createController({
   // view of the same list everybody else sees, so they are stored beside the
   // selection rather than sent anywhere.
   function setBoardFilter(name, value) {
-    if (!name) return;
-    const next = { ...state.boardFilters, [name]: String(value ?? "") };
+    if (name) setBoardFilters({ [name]: String(value ?? "") });
+  }
+
+  // Several at once, for a choice that is more than one filter: All cases'
+  // stage menu sets the phase, the stage and the reason.
+  function setBoardFilters(patch) {
+    const next = { ...state.boardFilters, ...patch };
     // A tab is what the person asked to see, so choosing one ends a search.
-    if (name === "status") delete next.search;
+    if ("status" in patch) delete next.search;
     state.boardFilters = next;
     state.openMenu = null;
     // Whatever was half-typed is now either sent (a search submit) or
@@ -4091,17 +4096,11 @@ export function createController({
     show();
   }
 
-  // With a list of names, only those filters go (the office pool clears its
-  // own without touching the volunteer board's); with none, every filter does.
+  // Only the named filters go: a list clears its own, never another list's.
   function clearBoardFilters(keys) {
-    if (Array.isArray(keys)) {
-      const next = { ...state.boardFilters };
-      for (const key of keys) delete next[key];
-      state.boardFilters = next;
-    } else {
-      state.boardFilters = {};
-      state.boardSearchDraft = undefined;
-    }
+    const next = { ...state.boardFilters };
+    for (const key of keys) delete next[key];
+    state.boardFilters = next;
     state.openMenu = null;
     persistSession();
     show();
@@ -6583,6 +6582,7 @@ export function createController({
     closeUnsigned,
     editContact,
     setBoardFilter,
+    setBoardFilters,
     clearBoardFilters,
     setBoardSearchDraft,
     setSidebar,

@@ -71,7 +71,6 @@ import {
 import * as views from "./views.mjs";
 import * as client from "./client-views.mjs";
 import { staffPausedScreen, clientPausedScreen } from "./paused-views.mjs";
-import { POOL_FILTER_KEYS } from "./pool-views.mjs";
 import { createSidebarPeek, peekZone, toggleLabel } from "./sidebar-peek.mjs";
 import { createRedrawHold } from "./redraw-hold.mjs";
 import { nextItem } from "./menu.mjs";
@@ -2865,13 +2864,6 @@ if (!config) {
         syncRemarksPreview(group.closest("form"));
         break;
       }
-      case "clear-pool-filters":
-        controller.clearBoardFilters(POOL_FILTER_KEYS);
-        // "Clear filters" goes once nothing is narrowed; the keyboard goes to
-        // the first filter rather than falling out to the page.
-        if (!root.querySelector('[data-action="clear-pool-filters"]'))
-          root.querySelector("#field-poolStage")?.focus();
-        break;
       case "set-workspace-side":
         // The pressed side is already where the person is: nothing happens.
         if (target.getAttribute("aria-pressed") === "true") break;
@@ -3059,6 +3051,16 @@ if (!config) {
           if (shown) shown.focus();
           else focusFilterButton([target.dataset.filter]);
         }
+        break;
+      // All cases' one stage menu. Its counts ignore the closed reason, so a
+      // choice in it lets the reason go too.
+      case "set-pool-stage":
+        controller.setBoardFilters({
+          poolPhase: target.dataset.phase,
+          poolStage: target.dataset.stage,
+          poolReason: "all",
+        });
+        focusFilterButton(["poolStage"]);
         break;
       case "clear-filters": {
         const keys = target.dataset.keys.split(",");
@@ -3620,11 +3622,6 @@ if (!config) {
     }
     if (field.matches?.("input[data-site-day]")) {
       syncSiteDays();
-      return;
-    }
-    if (field.matches?.("select[data-board-filter]")) {
-      controller.setBoardFilter(field.dataset.boardFilter, field.value);
-      root.querySelector(`#${field.id}`)?.focus();
       return;
     }
     if (field.matches?.("select[data-volunteer-filter]")) {

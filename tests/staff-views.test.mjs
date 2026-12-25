@@ -1854,6 +1854,8 @@ test("the board search box asks for a client number or an Application ID", () =>
   // The magnifier inside the box is the button; it has no visible word.
   const find = html.match(/<button id="board-search-submit"[^>]*>([^]*?)<\/button>/);
   assert.match(find[0], /type="submit" aria-label="Find"/);
+  // The keyboard reaches the box first; the stylesheet draws the magnifier at its left.
+  assert.ok(html.indexOf('id="field-board-search"') < html.indexOf('id="board-search-submit"'));
   assert.equal(find[1].replace(/<[^>]*>/g, "").trim(), "");
 });
 
