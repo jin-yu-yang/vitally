@@ -210,6 +210,17 @@ test("a resend whose restart is refused sends no email", async () => {
   assert.ok(!names(calls).includes("sendInvitation"));
 });
 
+test("a resend too soon passes its reason on and sends no email", async () => {
+  const error = { code: "VT007", message: "VALIDATION", details: "RESEND_TOO_SOON" };
+  for (const refusedBy of ["prepare", "record"]) {
+    const { deps, calls } = fakes({ [refusedBy]: { data: null, error } });
+    const response = await handleAccountRequest(post({ op: "resend", volunteerId: VOLUNTEER }), deps);
+    assert.equal(response.status, 400, refusedBy);
+    assert.deepEqual(await response.json(), { code: "VALIDATION", reason: "RESEND_TOO_SOON" }, refusedBy);
+    assert.ok(!names(calls).includes("sendInvitation"), refusedBy);
+  }
+});
+
 test("a refusal maps VT007 detail to 400 {code:'VALIDATION', reason}", async () => {
   const { deps, calls } = fakes({
     prepare: { data: null, error: { code: "VT007", message: "VALIDATION", details: "NO_EMAIL" } },

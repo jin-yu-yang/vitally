@@ -12,7 +12,7 @@ import {
   describeSiteFailures,
   siteFailures,
 } from "./support/browser-fixture.mjs";
-import { assertInvitation, latestCode, latestInvitation } from "./support/mail-catcher.mjs";
+import { assertInvitation, invitationCount, latestCode, latestInvitation } from "./support/mail-catcher.mjs";
 import { TEST_SITE_NUMBER } from "./support/database-fixture.mjs";
 import { redactAddresses, WORK_BOARD_HEADING } from "./support/story-pages.mjs";
 import { NEUTRAL_SEND_MESSAGE } from "../src/auth.mjs";
@@ -54,6 +54,9 @@ const SEND_INTERVAL_MS = 60_000;
 // margin, and never more than this. Limits are never lowered to pass a test.
 const REPEAT_WAIT_MS = 65_000;
 const REPEAT_WAIT_CEILING_MS = 75_000;
+
+// What staff read when the database refuses a Resend within 60 seconds.
+const TOO_SOON = "Wait a minute between invitations to the same person. Try again shortly.";
 
 // The setup screen an uncleared staff member signs in to (change
 // add-volunteer-clearance), and the site coordinator it names: the fixture's
@@ -669,6 +672,8 @@ async function runEngineGate(t, engineName) {
             await confirm.getByRole("button", { name: "Send", exact: true }).click();
             const row = panel.locator("tbody tr", { hasText: email });
             await row.getByText("Invited", { exact: true }).waitFor();
+            await row.locator('[data-action="client-resend"]').click();
+            await panel.getByText(TOO_SOON, { exact: true }).waitFor();
 
             const invitation = await latestInvitation(mailUrl, email, { after, timeoutMs: 30_000 });
             const { rows } = await fixture.database.sql(
@@ -682,6 +687,7 @@ async function runEngineGate(t, engineName) {
               [userId, fixture.database.workspaceId],
             );
             assertInvitation(invitation, { email, siteUrl: SITE_URL, expiresAt: expiry.rows[0].expires_at });
+            assert.equal(await invitationCount(mailUrl, email), 1, "a refused Resend sends nothing");
             // The invitation has no code: ask for one, as the sign-in screen does.
             const codeAfter = new Date(Date.now() - 2_000);
             const requested = await fixture
@@ -839,6 +845,8 @@ async function runEngineGate(t, engineName) {
             await admin.page.getByText("Status:", { exact: false }).getByText("Invited", { exact: true }).waitFor();
             const other = await db.sql("select id from auth.users where lower(email)=$1", [otherEmail]);
             created.push(...other.rows.map((row) => row.id));
+            await admin.page.locator('[data-action="account-resend"]').click();
+            await admin.page.getByText(TOO_SOON, { exact: true }).waitFor();
             await admin.page.getByRole("button", { name: "Cancel invitation", exact: true }).click();
             await admin.page
               .getByRole("dialog", { name: "Cancel this invitation?" })
