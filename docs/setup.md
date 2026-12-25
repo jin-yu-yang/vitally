@@ -1117,6 +1117,10 @@ enough for a test with about 10 testers. The real season's sender and quota are 
 [#215](https://github.com/jin-yu-yang/vitally/issues/215). When Resend refuses a send, the admin
 sees "Use Resend later" and the account still exists.
 
+**Resend gap.** Since migration 073, Resend is refused within 60 seconds of an account's last
+invitation, a failed send included (#230). The gap is per account: it does not cap the daily total.
+073 changes only the database, so the `accounts` function needs no redeploy for it.
+
 **Replies.** The email says "Questions? Reply to this email." Replies to `help@govitally.org` are
 forwarded to a team member's inbox (Cloudflare Email Routing), so use fictional data in the test.
 

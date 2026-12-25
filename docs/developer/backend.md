@@ -125,6 +125,11 @@ RPCs are `vitally_cancel_invitation`, `vitally_expire_invitations`,
 `vitally_complete_site_check` and `vitally_activate_client_account` (migration 047; design D10 to
 D12 and D15 of the archived change).
 
+Resend is refused with `RESEND_TOO_SOON` within 60 seconds of the account's last invitation, from
+Create account, Invite or Resend (073, #230). A failed send counts too: the database records the
+invitation before the email goes out. `vitally_private.account_check` makes the check in the
+database, under the workspace lock, so of two resends at the same moment only one passes.
+
 **Email delivery.** Two kinds of email exist, and they go different ways.
 
 - **Sign-in codes** come from Supabase Auth. The local stack catches them in its local mailbox
