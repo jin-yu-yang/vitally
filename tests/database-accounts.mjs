@@ -1445,13 +1445,14 @@ test("sign-in accounts against real Supabase", async (t) => {
       // queue behind it and then run one after the other.
       const blocker = await openDatabase({ kind: "test" });
       let open = false;
+      let calls = [];
       try {
         await blocker.query("begin");
         open = true;
         const { pid } = (await blocker.query("select pg_backend_pid() as pid")).rows[0];
         await blocker.query("select pg_advisory_xact_lock(hashtextextended($1::text,0))", [f.workspaceId]);
         // A Supabase call is sent only when .then is called.
-        const calls = [1, 2].map(() => admin.rpc("vitally_record_account", resendArgs(target)).then((answer) => answer));
+        calls = [1, 2].map(() => admin.rpc("vitally_record_account", resendArgs(target)).then((answer) => answer));
         // Only waiters behind this blocker, never another test file's.
         let waiting = 0;
         for (let i = 0; i < 100 && waiting < 2; i += 1) {
@@ -1479,6 +1480,8 @@ test("sign-in accounts against real Supabase", async (t) => {
       } finally {
         if (open) await blocker.query("rollback").catch(() => {});
         await blocker.end();
+        // After a failure, the released calls finish before the next subtest.
+        await Promise.allSettled(calls);
       }
     });
 

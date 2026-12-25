@@ -25,7 +25,7 @@ it. Run everything described here against the local stack from [`docs/setup.md`]
 
 ## Migrations
 
-The schema is seventy-two plain SQL files (001 to 072) in [`supabase/migrations/`](../../supabase/migrations/), applied
+The schema is seventy-three plain SQL files (001 to 073) in [`supabase/migrations/`](../../supabase/migrations/), applied
 in order by [`tools/admin/migrate.mjs`](../../tools/admin/migrate.mjs).
 
 | File | Adds |
