@@ -423,8 +423,9 @@ export function createController({
     // On a phone, whether the case page's lifecycle shows every step
     // (issue 147). Kept for the window, like the sidebar.
     lifecycleOpen: false,
-    // On a phone, whether Follow-ups' filter chips are open (issue 147).
-    queueFiltersOpen: false,
+    // The one open menu (menu.mjs), by id, or null. Never saved with the
+    // window, and kept through a realtime refresh.
+    openMenu: null,
     // Whether each list has been read (design D6): a first load that failed
     // must never look like an empty list.
     lists: {
@@ -2109,6 +2110,7 @@ export function createController({
     }
     endNotifications();
     state.schedule = { ...state.schedule, drawer };
+    state.openMenu = null;
     state.dialog = "shift";
     state.dialogContext = { shiftId: drawer.shiftId };
     state.error = null;
@@ -2309,6 +2311,7 @@ export function createController({
   function showCheckInDrawer(drawer) {
     endNotifications();
     state.schedule = { ...state.schedule, checkInDrawer: drawer };
+    state.openMenu = null;
     state.dialog = "check-in";
     state.dialogContext = { checkInId: drawer.checkInId };
     state.error = null;
@@ -3822,6 +3825,7 @@ export function createController({
     state.openAddSubsteps = ["before.ready"];
     state.addCaseShowMissing = false;
     state.boardFilters = {};
+    state.openMenu = null;
     state.caseTab = "overview";
     state.boardSearchDraft = undefined;
     state.sidebarOpen = true;
@@ -3920,6 +3924,7 @@ export function createController({
     }
     state.screen = screen;
     state.labelMenu = null;
+    state.openMenu = null;
     state.error = null;
     state.dialog = null;
     state.dialogContext = null;
@@ -3959,6 +3964,7 @@ export function createController({
     // Change the SIDN and Start next season open without an earlier refusal.
     if (name === "change-sidn") state.seasonSettingsUi = { ...state.seasonSettingsUi, sidnError: null };
     if (name === "start-season") state.seasonSettingsUi = { ...state.seasonSettingsUi, startRefusal: null };
+    state.openMenu = null;
     state.dialog = name;
     state.dialogContext = context ? { ...context } : null;
     state.removeFromRosterError = null;
@@ -4030,6 +4036,7 @@ export function createController({
     // A tab is what the person asked to see, so choosing one ends a search.
     if (name === "status") delete next.search;
     state.boardFilters = next;
+    state.openMenu = null;
     // Whatever was half-typed is now either sent (a search submit) or
     // superseded (any other filter, including "Clear search"), so the box
     // goes back to showing the saved search.
@@ -4049,6 +4056,7 @@ export function createController({
       state.boardFilters = {};
       state.boardSearchDraft = undefined;
     }
+    state.openMenu = null;
     persistSession();
     show();
   }
@@ -4106,6 +4114,7 @@ export function createController({
 
   function setCaseTab(value) {
     state.caseTab = String(value || "overview");
+    state.openMenu = null;
     persistSession();
     show();
   }
@@ -4118,6 +4127,7 @@ export function createController({
     if (state.selectedCaseId !== id) state.caseTab = "overview";
     if (state.savedCase?.id !== id) clearSelection();
     state.selectedCaseId = id;
+    state.openMenu = null;
     persistSession();
     try {
       const next = await store.getCase(id);
@@ -5454,8 +5464,8 @@ export function createController({
     show();
   }
 
-  function toggleQueueFilters() {
-    state.queueFiltersOpen = !state.queueFiltersOpen;
+  function setOpenMenu(id) {
+    state.openMenu = id || null;
     show();
   }
 
@@ -6443,7 +6453,7 @@ export function createController({
     openLabelMenu,
     closeLabelMenu,
     toggleLifecycle,
-    toggleQueueFilters,
+    setOpenMenu,
     setLabelSearch,
     toggleCaseLabel,
     startLabelEdit,

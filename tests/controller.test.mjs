@@ -1349,6 +1349,41 @@ test("the board's filters are this window's, kept per user and dropped on sign-o
   again.controller.stop();
 });
 
+test("an open menu survives a realtime refresh and closes with a choice, a move or a dialog", async () => {
+  const store = staffStore({ cases: [{ id: "case-a", reference: "VT-AAAA", stage: "review_ready", revision: 4, answers: {} }] });
+  const shared = fakeSession();
+  const { controller } = build({ store, sessionStorage: shared });
+  const open = () => controller.getState().openMenu;
+  await controller.start();
+  assert.equal(open(), null);
+  controller.setOpenMenu("filter-language");
+  assert.equal(open(), "filter-language");
+  await store.handlers.onChange({ table: "cases", eventType: "UPDATE", id: "case-a", caseId: "case-a" });
+  await controller.refresh();
+  assert.equal(open(), "filter-language");
+
+  // At most one is open.
+  controller.setOpenMenu("filter-officeKind");
+  assert.equal(open(), "filter-officeKind");
+
+  for (const [name, close] of [
+    ["a filter", () => controller.setBoardFilter("language", "Cantonese")],
+    ["Clear", () => controller.clearBoardFilters(["language"])],
+    ["a dialog", () => controller.openDialog("request-corrections")],
+    ["a case", () => controller.selectCase("case-a")],
+    ["a case tab", () => controller.setCaseTab("intake")],
+    ["a move", () => controller.navigate("staff")],
+    ["a sign-out", () => controller.signOut()],
+  ]) {
+    controller.setOpenMenu("filter-language");
+    // Never saved with the window: a reload starts with every menu closed.
+    assert.ok(!String(shared.raw("vitally:client:v1:p1") ?? "").includes("openMenu"));
+    await close();
+    assert.equal(open(), null, `${name} closes the menu`);
+  }
+  controller.stop();
+});
+
 test("clearing named board filters keeps the others", async () => {
   const { controller } = build({ store: fakeStore() });
   await controller.start();

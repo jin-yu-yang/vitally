@@ -5,6 +5,7 @@ import {
   closeUnsignedListKey,
   unsignedCases,
   followupQueue,
+  intakerKinds,
   logCallDrawerBody,
   officeFilters,
   resolveHelpDrawerBody,
@@ -99,6 +100,18 @@ const ALEX = { id: "p-alex", name: "Alex", capabilities: ["prepare"] };
 const casey = { id: "p-casey", name: "Casey", capabilities: ["assist"] };
 const page = (cases, help = [], person = sam, filters = {}) =>
   renderFollowups(cases, help, { person, filters, busy: false, now: NOW });
+// The same page with one of its filter menus open.
+const openPage = (menu, cases, help = [], person = sam, filters = {}) =>
+  renderFollowups(cases, help, { person, filters, openMenu: `filter-${menu}`, busy: false, now: NOW });
+// One choice of an open filter menu, its button element whole.
+const choice = (html, key, value) => {
+  const found = html.match(new RegExp(`<button[^>]*role="menuitemradio"[^>]*data-filter="${key}" data-value="${value}"[^]*?</button>`));
+  assert.ok(found, `no ${key} choice ${value}`);
+  return found[0];
+};
+const choices = (html, key) =>
+  [...html.matchAll(new RegExp(`role="menuitemradio"[^>]*data-filter="${key}" data-value="([^"]+)"`, "g"))].map((m) => m[1]);
+const countOf = (html, key, value) => Number(choice(html, key, value).match(/class="menu-count">(\d+)</)[1]);
 const rowOf = (html, id) => {
   const rows = html.split('<tr class="queue-row"').slice(1);
   const found = rows.find(
@@ -193,16 +206,21 @@ test("Follow-ups shows new applications, screening, signing and e-filing", () =>
   const forAlex = renderFollowups([rec("C", "review_approved"), rec("D", "ready_to_efile")], [], { ...ui, person: ALEX });
   assert.doesNotMatch(forAlex, /open-mark-/);
   assert.doesNotMatch(forAlex, /queue-row/);
-  // The new kinds have their own icon and pill class, filter chips and counts.
+  // The new kinds have their own icon and pill class, filter choices and counts.
+  const kindsOpen = renderFollowups(
+    [rec("A", "received"), rec("B", "screening"), rec("C", "review_approved"), rec("D", "ready_to_efile")],
+    [],
+    { ...ui, openMenu: "filter-officeKind" },
+  );
   for (const kind of ["screening", "signing", "efiling"]) {
     assert.match(html, new RegExp(`<span class="kind-pill ${kind}">`));
-    assert.match(html, new RegExp(`data-filter="officeKind" data-value="${kind}" aria-pressed="false"`));
+    assert.match(choice(kindsOpen, "officeKind", kind), /aria-checked="false"/);
   }
   assert.match(html, /<span class="kind-pill screening"><svg[^]*?<\/svg> Screening<\/span>/);
-  assert.match(html, /Screening <span class="tab-count">1<\/span>/);
-  assert.match(html, /Signing <span class="tab-count">1<\/span>/);
-  assert.match(html, /E-filing <span class="tab-count">1<\/span>/);
-  assert.match(html, /Intake checks <span class="tab-count">1<\/span>/);
+  for (const [kind, label] of [["screening", "Screening"], ["signing", "Signing"], ["efiling", "E-filing"], ["intake", "Intake checks"]]) {
+    assert.match(choice(kindsOpen, "officeKind", kind), new RegExp(`>${label}<`));
+    assert.equal(countOf(kindsOpen, "officeKind", kind), 1);
+  }
   // Choosing a new kind narrows to it.
   const signing = renderFollowups(
     [rec("A", "received"), rec("C", "review_approved")],
@@ -276,29 +294,30 @@ test("a help row offers the one action its status allows", () => {
   assert.doesNotMatch(row, /Waiting for a helper|Being helped/);
 });
 
-test("the task-type toggles narrow the rows and show counts", () => {
+test("the task-type menu narrows the rows and shows counts", () => {
   const cases = [kase({ id: "a" }), kase({ id: "e", stage: "preparing", openFollowups: 1 })];
-  const html = page(cases);
-  assert.match(html, /role="group" aria-label="Task type"/);
-  assert.equal(
-    [...html.matchAll(/data-action="set-board-filter" data-filter="officeKind"/g)].length,
-    13,
-  );
-  assert.match(html, /data-filter="officeKind" data-value="all" aria-pressed="true"/);
-  const calls = page(cases, [], sam, { officeKind: "call" });
-  assert.match(calls, /data-filter="officeKind" data-value="call" aria-pressed="true"/);
+  const html = openPage("officeKind", cases);
+  assert.match(html, /id="menu-filter-officeKind"[^>]*aria-expanded="true"[^>]*aria-label="Type of work: All work"/);
+  assert.equal(choices(html, "officeKind").length, 13);
+  assert.equal(choices(html, "officeKind")[0], "all");
+  assert.match(choice(html, "officeKind", "all"), /aria-checked="true"[^]*>All work</);
+  assert.doesNotMatch(html, /id="clear-filters"/);
+  const calls = openPage("officeKind", cases, [], sam, { officeKind: "call" });
+  assert.match(choice(calls, "officeKind", "call"), /aria-checked="true"/);
+  assert.match(calls, /id="menu-filter-officeKind" class="menu-button is-on"/);
+  assert.match(calls, /data-action="clear-filters"[^>]*data-keys="officeKind,language"/);
   assert.match(calls, /data-kind="call"/);
   assert.doesNotMatch(calls, /data-kind="intake"/);
-  assert.match(calls, /Call the client <span class="tab-count">1<\/span>/);
+  assert.equal(countOf(calls, "officeKind", "call"), 1);
 });
 
-test("the language chips keep the shared filter key and narrow the rows", () => {
+test("the language menu keeps the shared filter key and narrows the rows", () => {
   const cases = [
     kase({ id: "a", reference: "VT-CANT" }),
     kase({ id: "b", reference: "VT-MAND", answers: { language: "Mandarin" } }),
   ];
-  const html = page(cases, [], sam, { language: "Mandarin" });
-  assert.match(html, /data-filter="language" data-value="Mandarin" aria-pressed="true"/);
+  const html = openPage("language", cases, [], sam, { language: "Mandarin" });
+  assert.match(choice(html, "language", "Mandarin"), /aria-checked="true"/);
   assert.match(html, /VT-MAND/);
   assert.doesNotMatch(html, /VT-CANT/);
 });
@@ -308,28 +327,27 @@ test("language codes read and filter by their labels", () => {
     kase({ id: "a", reference: "VT-V2", answers: { language: "cantonese", service: "drop_off" } }),
     kase({ id: "c", reference: "VT-MAND", answers: { language: "mandarin" } }),
   ];
-  const all = page(cases, [], sam, {});
+  const all = openPage("language", cases);
   assert.doesNotMatch(all, /cantonese|mandarin/);
-  assert.equal([...all.matchAll(/data-filter="language" data-value="Cantonese"/g)].length, 1);
-  assert.match(all, /data-filter="language" data-value="Mandarin"/);
+  assert.deepEqual(choices(all, "language"), ["all", "Cantonese", "Mandarin"]);
   const html = page(cases, [], sam, { language: "Cantonese" });
   assert.match(html, /VT-V2/);
   assert.doesNotMatch(html, /VT-MAND/);
 });
 
-test("a case row lists every language the client speaks, and the chip for a second language keeps it", () => {
+test("a case row lists every language the client speaks, and the filter for a second language keeps it", () => {
   const cases = [
     kase({ id: "a", reference: "VT-BOTH", answers: { language: "cantonese", language_also: ["mandarin"] } }),
     kase({ id: "b", reference: "VT-ENG", answers: { language: "english" } }),
   ];
-  const all = page(cases, [], sam, {});
+  const all = openPage("language", cases);
   assert.match(all, /data-languages="Cantonese\|Mandarin"><span aria-hidden="true">C, M<\/span>/);
   assert.match(all, /title="Cantonese \(preferred\), Mandarin"/);
-  assert.match(all, /data-filter="language" data-value="Mandarin"/);
-  const html = page(cases, [], sam, { language: "Mandarin" });
+  assert.equal(countOf(all, "language", "Mandarin"), 1);
+  const html = openPage("language", cases, [], sam, { language: "Mandarin" });
   assert.match(html, /VT-BOTH/);
   assert.doesNotMatch(html, /VT-ENG/);
-  assert.match(html, /data-filter="language" data-value="Mandarin" aria-pressed="true"/);
+  assert.match(choice(html, "language", "Mandarin"), /aria-checked="true"/);
 });
 
 test("a help request with no case shows its own language, a label by its code and any other text as Other", () => {
@@ -337,11 +355,10 @@ test("a help request with no case shows its own language, a label by its code an
     { id: "h1", status: "open", title: "Forms", language: "Cantonese", createdAt: daysAgo(0) },
     { id: "h2", status: "open", title: "Taxes", language: "Polish", createdAt: daysAgo(1) },
   ];
-  const html = page([], help, sam, {});
+  const html = openPage("language", [], help);
   assert.match(html, /<span class="language-letters" title="Cantonese \(preferred\)" data-languages="Cantonese"><span aria-hidden="true">C<\/span>/);
   assert.match(html, /<span class="language-letters" title="Other: Polish \(preferred\)" data-languages="Other"><span aria-hidden="true">O<\/span>/);
-  assert.match(html, /data-filter="language" data-value="Other"/);
-  assert.doesNotMatch(html, /data-filter="language" data-value="Polish"/);
+  assert.deepEqual(choices(html, "language"), ["all", "Cantonese", "Other"]);
   const other = page([], help, sam, { language: "Other" });
   assert.match(other, /Taxes/);
   assert.doesNotMatch(other, /Forms/);
@@ -1122,9 +1139,8 @@ test("a Follow-ups row and the Log contact drawer name E-filed by the filing met
 });
 
 test("the Follow-ups filter lists the two new kinds before Call the client", () => {
-  const html = page([filed("e", "efiled", E)]);
-  const order = [...html.matchAll(/data-filter="officeKind" data-value="([a-z]+)"/g)].map((m) => m[1]);
-  assert.deepEqual(order, [
+  const html = openPage("officeKind", [filed("e", "efiled", E)]);
+  assert.deepEqual(choices(html, "officeKind"), [
     "all", "intake", "screening", "documents", "hold", "withdrawn", "signing", "efiling", "result", "rejected", "call", "help", "unclaimed",
   ]);
 });
@@ -1253,15 +1269,29 @@ test("unsignedCases picks Ready to exit and Hold from Ready to exit, oldest firs
   assert.deepEqual(picked.map((r) => r.id), ["old", "hold", "new"]);
 });
 
-test("Follow-ups shows Close unsigned cases for an admin only", () => {
+test("Close unsigned cases shows for an admin, with Signing chosen and a case waiting for a signature", () => {
+  const signing = { officeKind: "signing" };
   const some = [waitingCase("a", "review_approved", daysAgo(3))];
-  const html = page(some);
-  assert.match(html, /Close unsigned cases…/);
-  assert.doesNotMatch(html.match(/<button[^>]*open-close-unsigned[^>]*>/)[0], /disabled/);
-  const none = page([]);
-  assert.match(none.match(/<button[^>]*open-close-unsigned[^>]*>/)[0], /disabled/);
-  assert.match(none, /No case is waiting for a signature\./);
-  assert.doesNotMatch(page(some, [], ALEX), /open-close-unsigned|Close unsigned cases/);
+  assert.match(page(some, [], sam, signing), /data-action="open-close-unsigned"[^>]*>Close unsigned cases…</);
+  // A Hold that came from Ready to exit is waiting for a signature too.
+  const held = [waitingCase("h", "on_hold", daysAgo(3), { holdOrigin: "review_approved" })];
+  assert.match(page(held, [], sam, signing), /open-close-unsigned/);
+  assert.doesNotMatch(page(some, [], sam, { officeKind: "all" }), /open-close-unsigned/);
+  assert.doesNotMatch(page([], [], sam, signing), /open-close-unsigned|No case is waiting for a signature/);
+  assert.doesNotMatch(page(some, [], ALEX, signing), /open-close-unsigned|Close unsigned cases/);
+});
+
+test("each filter menu counts its choices under the other filter", () => {
+  const cases = [
+    kase({ id: "a" }),
+    kase({ id: "b", answers: { language: "Mandarin" } }),
+    kase({ id: "c", stage: "screening", answers: { language: "Mandarin" } }),
+  ];
+  const kinds = openPage("officeKind", cases, [], sam, { language: "Mandarin", officeKind: "screening" });
+  assert.deepEqual(["all", "intake", "screening", "hold"].map((kind) => countOf(kinds, "officeKind", kind)), [2, 1, 1, 0]);
+  const languages = openPage("language", cases, [], sam, { officeKind: "screening" });
+  assert.deepEqual(["all", "Cantonese", "Mandarin"].map((value) => countOf(languages, "language", value)), [1, 0, 1]);
+  assert.match(choice(languages, "language", "Cantonese"), /class="menu-item is-zero"/);
 });
 
 test("closeUnsignedDialogBody lists each case ticked, with the heading and the box", () => {
@@ -1474,15 +1504,15 @@ test("an Intaker without assist sees no help rows, and without receive_documents
   assert.deepEqual(rowIds(helpOnly), ["h1"]);
 });
 
-test("an Intaker's kind chips are help and documents only", () => {
-  const html = page([], [], INTAKER);
-  const kinds = [...html.matchAll(/data-filter="officeKind" data-value="([^"]+)"/g)].map((m) => m[1]);
-  assert.deepEqual(kinds, ["all", "documents", "help"]);
-  const docsOnly = page([], [], { ...INTAKER, capabilities: ["receive_documents"] });
-  assert.deepEqual(
-    [...docsOnly.matchAll(/data-filter="officeKind" data-value="([^"]+)"/g)].map((m) => m[1]),
-    ["all", "documents"],
-  );
+test("an Intaker's task-type menu is help and documents only", () => {
+  const html = openPage("officeKind", [], [], INTAKER);
+  assert.deepEqual(choices(html, "officeKind"), ["all", ...intakerKinds(INTAKER)]);
+  assert.deepEqual(intakerKinds(INTAKER), ["documents", "help"]);
+  // With one type there is nothing to choose between, unless it is on.
+  const docsOnly = { ...INTAKER, capabilities: ["receive_documents"] };
+  assert.doesNotMatch(openPage("officeKind", [], [], docsOnly), /menu-filter-officeKind/);
+  const on = openPage("officeKind", [], [], docsOnly, { officeKind: "documents" });
+  assert.deepEqual(choices(on, "officeKind"), ["all", "documents"]);
 });
 
 test("a stale officeKind reads as all", () => {
@@ -1511,7 +1541,7 @@ test("the admin queue is unchanged", () => {
   const html = page(cases, [helpItem("h3", "open")], sam);
   assert.deepEqual(rowIds(html).sort(), ["a", "g", "h3", "w2"]);
   assert.match(page([], [helpItem("h4", "assigned", "p2")], sam), /Help request/);
-  assert.match(html, /Close unsigned cases/);
+  assert.match(page(cases, [], sam, { officeKind: "signing" }), /Close unsigned cases/);
   assert.match(html, /Nothing is waiting on the office right now|data-kind="intake"/);
 });
 
@@ -1532,23 +1562,17 @@ test("issue 147: a queue row names its cells, so a phone can show it as a card",
   assert.match(row, /<td class="queue-contact" data-label="Contact preference">/);
 });
 
-test("issue 147: on a phone Follow-ups' filters fold behind one line naming the choice, with Filters", () => {
-  const cases = [
-    { id: "P", reference: "VT-P", stage: "screening", ownerUserId: "u", updatedAt: "2026-10-18T10:00:00Z" },
-    { id: "Q", reference: "VT-Q", stage: "screening", ownerUserId: "u", updatedAt: "2026-10-18T10:00:00Z" },
-  ];
-  const shut = renderFollowups(cases, [], { person: sam, now: NOW });
-  assert.match(shut, /<div class="queue-filters-wrap"><div class="queue-filters-phone"><span class="queue-filters-now">All tasks <span class="tab-count">2<\/span> · Any language<\/span>/);
-  assert.match(shut, /data-action="toggle-queue-filters" aria-expanded="false" aria-controls="queue-filters">Filters<\/button>/);
-  // The chips are all still there, inside the folded part.
-  assert.match(shut, /<div class="queue-filters" id="queue-filters"><div class="board-filters"><div class="filter-group" role="group" aria-label="Task type">/);
-  assert.match(shut, /aria-label="Language"/);
+test("issue 147: Follow-ups' filters are two closed menus above the rows, on a phone too", () => {
+  const cases = [kase({ id: "p" }), kase({ id: "q", answers: { language: "English" } })];
+  const shut = page(cases);
+  assert.match(shut, /id="menu-filter-officeKind"[^>]*aria-expanded="false"[^>]*aria-label="Type of work: All work"/);
+  assert.match(shut, /id="menu-filter-language"[^>]*aria-expanded="false"[^>]*aria-label="Language: Any language"/);
+  assert.doesNotMatch(shut, /role="menu"|toggle-queue-filters|queue-filters/);
 
-  const open = renderFollowups(cases, [], { person: sam, filtersOpen: true, filters: { officeKind: "intake", language: "English" }, now: NOW });
-  assert.match(open, /<div class="queue-filters-wrap is-open">/);
-  assert.match(open, /aria-expanded="true"/);
-  assert.match(open, /<span class="queue-filters-now">[^<]+ <span class="tab-count">\d+<\/span> · English<\/span>/);
-  assert.doesNotMatch(open, /<span class="queue-filters-now">All tasks/);
+  const chosen = page(cases, [], sam, { officeKind: "intake", language: "English" });
+  assert.match(chosen, /aria-label="Type of work: Intake checks"/);
+  assert.match(chosen, /aria-label="Language: English"/);
+  assert.match(chosen, /id="clear-filters"/);
 });
 
 // A choice the tax year doesn't offer counts as unanswered (add-13614c-rev-10-2026,

@@ -3438,20 +3438,10 @@ textarea::placeholder {
 .case-pool .board-note {
   color: var(--vt-muted);
 }
-.office-queue .board-filters {
-  border-bottom-color: var(--vt-line);
-}
-.office-queue .board-filters:has(+ .board-filters) {
-  border-bottom: 0;
-  padding-bottom: 0;
-  margin-bottom: 10px;
-}
-.office-queue .filter-group,
 .case-pool .filter-group {
   flex-wrap: wrap;
 }
 /* A count inside a selected (dark) chip keeps its own light pill. */
-.office-queue .btn.chip .tab-count,
 .case-pool .btn.chip .count {
   margin-left: 2px;
   padding: 1px 7px;
@@ -3540,30 +3530,143 @@ textarea::placeholder {
 .office-queue .queue-table .badge {
   white-space: normal;
 }
-/* Follow-ups' filters on a phone (issue 147): one line naming the current
-   task type, its count and the language, with Filters to open the chips (up
-   to 13 task types took about 400 px above the first row). */
-.queue-filters-phone {
-  display: none;
+/* ---- Filter menus (menu.mjs) ----
+   A text button with an arrow, and its list below. The row starts 12 px to the
+   left, so the first button's words line up with the heading. */
+.filter-menus {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px;
+  margin: 0 0 10px -12px;
 }
-@media (max-width: 800px) {
-  .queue-filters-phone {
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    gap: 12px;
-    margin: 4px 0 14px;
-  }
-  .queue-filters-now {
-    min-width: 0;
-    font-weight: 600;
-  }
-  .queue-filters-phone .btn {
-    flex-shrink: 0;
-  }
-  .queue-filters-wrap:not(.is-open) .queue-filters {
-    display: none;
-  }
+.menu {
+  position: relative;
+  max-width: 100%;
+}
+.menu-button {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: var(--vt-tap);
+  padding: 8px 12px;
+  border: 0;
+  border-radius: 10px;
+  background: none;
+  color: var(--vt-ink);
+  font: inherit;
+  font-size: 15px;
+  font-weight: 600;
+  text-align: left;
+  cursor: pointer;
+}
+.menu-button .icon {
+  width: 16px;
+  height: 16px;
+  stroke-width: 2.4;
+}
+.menu-button:hover,
+.menu-button[aria-expanded="true"] {
+  background: var(--vt-background);
+}
+.menu-button.is-on {
+  background: var(--vt-primary-soft);
+}
+/* app.mjs moves a list that would leave the window on the right (placeMenu). */
+.menu-list {
+  position: absolute;
+  z-index: 5;
+  top: calc(100% + 6px);
+  left: 0;
+  width: 270px;
+  max-width: calc(100vw - 16px);
+  max-height: 420px;
+  overflow: auto;
+  padding: 6px;
+  border: 1px solid var(--vt-line);
+  border-radius: var(--vt-radius);
+  background: var(--vt-surface);
+  box-shadow: 0 12px 32px rgb(42 39 69 / 0.15);
+}
+.menu-item {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  min-height: var(--vt-tap);
+  padding: 6px 10px;
+  border: 0;
+  border-radius: var(--vt-radius-sm);
+  background: none;
+  color: var(--vt-ink);
+  font: inherit;
+  font-size: 15px;
+  text-align: left;
+  cursor: pointer;
+}
+.menu-item:hover,
+.menu-item:focus {
+  background: var(--vt-primary-soft);
+}
+.menu-item:focus-visible {
+  outline-offset: -3px;
+}
+.menu-item.is-indented {
+  padding-left: 30px;
+}
+.menu-item[aria-checked="true"] {
+  font-weight: 600;
+}
+.menu-item.is-zero,
+.menu-item[aria-disabled="true"] {
+  color: var(--vt-muted);
+}
+.menu-item[aria-disabled="true"] {
+  cursor: default;
+}
+.menu-tick {
+  display: flex;
+  flex: none;
+  width: 16px;
+}
+.menu-tick .icon {
+  width: 16px;
+  height: 16px;
+  stroke-width: 2.4;
+}
+.menu-label {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.menu-label small {
+  display: block;
+}
+.menu-count {
+  flex: none;
+  min-width: 26px;
+  margin-left: auto;
+  padding: 1px 8px;
+  border-radius: 999px;
+  background: var(--vt-primary-soft);
+  font-size: 13px;
+  font-weight: 600;
+  text-align: center;
+}
+.menu-item:is(:hover, :focus) .menu-count {
+  background: none;
+}
+.menu-item.is-zero .menu-count {
+  background: none;
+  font-weight: 400;
+}
+.filter-menus .btn.text {
+  padding: 8px 12px;
+  color: var(--vt-ink);
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+.filter-menus [data-action="open-close-unsigned"] {
+  margin: 0 -12px 0 auto;
 }
 
 /* ---- Follow-ups and the work board as cards (issue 147) ----

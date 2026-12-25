@@ -74,6 +74,7 @@ import { staffPausedScreen, clientPausedScreen } from "./paused-views.mjs";
 import { POOL_FILTER_KEYS } from "./pool-views.mjs";
 import { createSidebarPeek, peekZone, toggleLabel } from "./sidebar-peek.mjs";
 import { createRedrawHold } from "./redraw-hold.mjs";
+import { nextItem } from "./menu.mjs";
 import { createGesture, dragIgnores, dragResult, gestureLive } from "./schedule-drag.mjs";
 import { STORAGE_KEY, createLanguageRequests, isLang, loadHantWithin, viewLang } from "./language.mjs";
 import { createHantLoader, hantReady } from "./hant.mjs";
@@ -341,6 +342,7 @@ if (!config) {
     // because this runs before the page is replaced.
     const active = document.activeElement;
     const keyboard = active?.closest?.("#app") ? describeFocus(active) : null;
+    const menuBefore = describeOpenMenu(active);
     const scrollX = window.scrollX;
     const scrollY = window.scrollY;
     root.innerHTML = views.page(state, screenFor(state));
@@ -348,6 +350,7 @@ if (!config) {
     const lang = viewLang(state);
     document.documentElement.lang = lang;
     document.title = t("frame.title", { taxYear: screenTaxYear(state) }, lang);
+    placeMenu(menuBefore);
     // The page behind an open dialog is inert; the dialog and the live
     // regions are not (screen-states). Every render, because a realtime
     // redraw replaces everything it applied to.
@@ -409,7 +412,7 @@ if (!config) {
     } else if (focus) {
       root.querySelector("#main")?.focus();
       window.scrollTo(0, 0);
-    } else if (keyboard) restoreField(keyboard);
+    } else if (keyboard && !restoreMenuItem(menuBefore)) restoreField(keyboard);
     // A held upload read that has just appeared takes the keyboard, to its
     // heading (Task 3 draws it); a redraw of the same read leaves it be.
     const review = state.shadedReview ?? null;
@@ -427,6 +430,87 @@ if (!config) {
       notify("info", t("toast.back_online", {}, lang));
     drawnConnection = state.connection;
     preloadFonts(state);
+  }
+
+  // ---- the open menu (menu.mjs) --------------------------------------------
+  // The controller owns which menu is open; the keyboard, the press outside
+  // and the list's place in the window are here.
+
+  const openList = () => root.querySelector('.menu-list[role="menu"]');
+  const menuItems = (list) => [...list.querySelectorAll('[role^="menuitem"]')];
+  // What an item does. A live update can add or drop a choice, so an item is
+  // found again by this and not by its place in the list.
+  const itemKey = (item) => JSON.stringify({ ...item.dataset });
+
+  // Before a redraw: the open list, how far it is scrolled, and the item that
+  // has the keyboard, if one has.
+  function describeOpenMenu(active) {
+    const list = openList();
+    if (!list) return null;
+    const item = list.contains(active) ? active : null;
+    return { id: list.id, scrollTop: list.scrollTop, item: item && { id: item.id, key: itemKey(item) } };
+  }
+
+  // The list starts under its button. One that would leave the window on the
+  // right is moved left, and never past the left edge.
+  function placeMenu(before = null) {
+    const list = openList();
+    if (!list) return;
+    list.style.left = "";
+    const box = list.getBoundingClientRect();
+    const over = box.right - (document.documentElement.clientWidth - 8);
+    if (over > 0) list.style.left = `${-Math.min(over, box.left - 8)}px`;
+    if (before?.id === list.id) list.scrollTop = before.scrollTop;
+  }
+
+  // Answers whether the keyboard is back in the menu it was in. When its choice
+  // has gone, it goes to the ticked one or the first.
+  function restoreMenuItem(before) {
+    const list = openList();
+    if (!before?.item || list?.id !== before.id) return false;
+    const items = menuItems(list);
+    const same =
+      before.item.key === "{}"
+        ? items.find((item) => item.id === before.item.id)
+        : items.find((item) => itemKey(item) === before.item.key);
+    if (same) same.focus();
+    else focusMenuItem();
+    return true;
+  }
+
+  function focusMenuItem() {
+    const list = openList();
+    if (list) (list.querySelector('[aria-checked="true"]') ?? menuItems(list)[0])?.focus();
+  }
+
+  const menuButton = (id) => root.querySelector(`#menu-${CSS.escape(id ?? "")}`);
+
+  function closeMenu() {
+    const id = controller.getState().openMenu;
+    controller.setOpenMenu(null);
+    menuButton(id)?.focus();
+  }
+
+  // Closed without a redraw, because the key or press that closed it is still
+  // at work: a redraw now would replace what was pressed.
+  function closeMenuInPlace() {
+    const list = openList();
+    if (!list) return;
+    menuButton(controller.getState().openMenu)?.setAttribute("aria-expanded", "false");
+    list.remove();
+    quiet = true;
+    try {
+      controller.setOpenMenu(null);
+    } finally {
+      quiet = false;
+    }
+  }
+
+  // After a filter is chosen or cleared: the first of these menus that is
+  // still drawn (a filter with nothing left to choose is not), else the page.
+  function focusFilterButton(keys) {
+    const found = keys.map((key) => menuButton(`filter-${key}`)).find(Boolean);
+    (found ?? root.querySelector(".filter-menus .menu-button") ?? root.querySelector("#main"))?.focus();
   }
 
   // After every render, so cheap: each case's Intake answers tab and each Exit
@@ -1209,7 +1293,7 @@ if (!config) {
         ? "#main"
         : dialog === "notifications"
           ? '[data-action="open-notifications"]'
-          : views.DRAWERS.includes(dialog)
+          : views.DRAWERS.includes(dialog) || dialog === "close-unsigned"
             ? "#office-queue-title"
             : null);
     // The volunteer drawer's typed text goes with it (forgetVolunteerDrafts).
@@ -2912,9 +2996,12 @@ if (!config) {
         controller.toggleLifecycle();
         root.querySelector('[data-action="toggle-lifecycle"]')?.focus();
         break;
-      case "toggle-queue-filters":
-        controller.toggleQueueFilters();
-        root.querySelector('[data-action="toggle-queue-filters"]')?.focus();
+      case "toggle-menu":
+        if (controller.getState().openMenu === target.dataset.menu) closeMenu();
+        else {
+          controller.setOpenMenu(target.dataset.menu);
+          focusMenuItem();
+        }
         break;
       case "close-label-menu":
         closeLabelMenu();
@@ -2947,9 +3034,13 @@ if (!config) {
         // give the box the keyboard back, the way a search submit does.
         if (target.dataset.filter === "search")
           root.querySelector("#field-board-search")?.focus();
+        // A choice in a filter menu gives the keyboard back to its button.
+        else if (target.closest('[role="menu"]')) focusFilterButton([target.dataset.filter]);
         // An empty state's "Show every task" or "Show all languages" goes with
         // the empty state. If the keyboard fell out with it, it lands on the
-        // chip that now shows that choice ("All", "Any language").
+        // menu or the chip that now shows that choice.
+        else if (!root.contains(document.activeElement) && root.querySelector(".filter-menus"))
+          focusFilterButton([target.dataset.filter]);
         else if (!root.contains(document.activeElement))
           root
             .querySelector(
@@ -2959,6 +3050,12 @@ if (!config) {
             )
             ?.focus();
         break;
+      case "clear-filters": {
+        const keys = target.dataset.keys.split(",");
+        controller.clearBoardFilters(keys);
+        focusFilterButton(keys);
+        break;
+      }
       case "clear-board-filters":
         controller.clearBoardFilters();
         break;
@@ -3702,10 +3799,56 @@ if (!config) {
     root.querySelector(`#${CSS.escape(target.id)}`)?.focus();
   });
 
+  // The menus follow the ARIA menu button pattern. Enter and Space on the
+  // button are its own click.
+  root.addEventListener("keydown", (event) => {
+    if (event.altKey || event.ctrlKey || event.metaKey) return;
+    const wrap = event.target.closest?.(".menu");
+    if (!wrap) return;
+    if (event.key === "Tab") {
+      if (!openList()) return;
+      // From the button, so the browser's own Tab goes on from there.
+      wrap.querySelector(".menu-button").focus();
+      closeMenuInPlace();
+      return;
+    }
+    if (event.shiftKey) return;
+    const list = event.target.closest('[role="menu"]');
+    if (!list) {
+      if (event.key !== "ArrowDown" && event.key !== "ArrowUp") return;
+      event.preventDefault();
+      controller.setOpenMenu(event.target.closest(".menu-button").dataset.menu);
+      focusMenuItem();
+      return;
+    }
+    const items = menuItems(list);
+    const next = nextItem(event.key, items.indexOf(event.target.closest('[role^="menuitem"]')), items.length);
+    if (next === null) return;
+    event.preventDefault();
+    items[next].focus();
+  });
+  // A press outside closes the menu and still does what it does. `click` too:
+  // a press from the keyboard or a screen reader has no pointer.
+  for (const type of ["pointerdown", "click"])
+    document.addEventListener(
+      type,
+      (event) => {
+        if (!openList()?.parentElement.contains(event.target)) closeMenuInPlace();
+      },
+      true,
+    );
+  window.addEventListener("resize", () => placeMenu());
+
   // Dialogs keep the keyboard inside them, and Escape always closes.
   document.addEventListener("keydown", (event) => {
     // The shaded-section editor keeps its own keyboard (shaded-editor.mjs).
     if (shadedEditor) return;
+    if (event.key === "Escape" && openList()) {
+      if (event.isComposing) return; // never block an IME's own cancel
+      event.preventDefault();
+      closeMenu();
+      return;
+    }
     // The label menu: Escape closes it and the keyboard goes back to its button.
     if (event.key === "Escape" && controller.getState().labelMenu && !controller.getState().dialog) {
       if (event.isComposing) return; // never block an IME's own cancel
