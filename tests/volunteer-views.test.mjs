@@ -81,14 +81,13 @@ test("a non-admin left on the Roster gets the work board", () => {
     baseState({ principal: { userId: "u2", workspaceId: "w1", access: "staff", personId: "p-alex", clearance: cleared() } }),
   );
   assert.match(html, /Work board<\/h2>/);
-  assert.doesNotMatch(html, /OFFICE · VOLUNTEERS|Mira Patel|open-add-volunteer/);
+  assert.doesNotMatch(html, /<h1>Volunteers|Mira Patel|open-add-volunteer/);
 });
 
-test("the Roster page says volunteers work on cases once cleared, and shows no season", () => {
+test("the Roster page has its title, Add a volunteer and no intro, and shows no season", () => {
   const html = staffScreen(baseState());
-  assert.match(html, />OFFICE · VOLUNTEERS</);
   assert.match(html, /<h1>Volunteers<\/h1>/);
-  assert.match(html, /Volunteers work on cases only once they are cleared\./);
+  assert.doesNotMatch(html, /OFFICE · VOLUNTEERS|Volunteers work on cases only once they are cleared/);
   assert.doesNotMatch(html, /recorded here|change what anyone can do/);
   assert.match(html, /class="btn primary" data-action="open-add-volunteer"[^>]*>(?:<svg[\s\S]*?<\/svg>)? Add a volunteer<\/button>/);
   // The page itself; the sidebar's Season settings link (change
@@ -609,7 +608,7 @@ test("a workspace admin gets Post an update after Volunteers, and Notifications"
 test("a non-admin left on Post an update gets the work board", () => {
   const html = staffScreen(preparerState({ screen: "office-updates" }));
   assert.match(html, /Work board<\/h2>/);
-  assert.doesNotMatch(html, /OFFICE · ADMIN|update-form/);
+  assert.doesNotMatch(html, /<h1>Post an update|update-form/);
 });
 
 test("the setup screen still has Notifications; an uncleared workspace admin also gets Post an update", () => {

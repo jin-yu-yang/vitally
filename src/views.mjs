@@ -56,7 +56,7 @@ import {
   updateGoneBody,
 } from "./update-views.mjs";
 import { renderSeasonSettings, changeSidnDialogBody, startSeasonDialogBody, exportSeasonDialogBody, pauseServiceDialogBody } from "./season-settings-views.mjs";
-import { timeLabel } from "./volunteer-check-in.mjs";
+import { pageHeader, checkInControl } from "./page-header.mjs";
 import {
   scheduleScreen,
   shiftDrawer,
@@ -166,26 +166,10 @@ export function footer(lang = "en", taxYear = defaultTaxYear) {
 // the toggle pinned to the top-left corner so it is always reachable. Nothing
 // passes a sidebar yet (Phase 0), and without one the body comes back exactly
 // as it went in, so no screen changes until it opts in.
-// `strip` is the check-in strip (design D6): the first thing in the main area,
-// so collapsing the sidebar never hides it.
-export function appShell({ sidebar = "", body = "", open = true, strip = "" } = {}) {
+export function appShell({ sidebar = "", body = "", open = true } = {}) {
   if (!sidebar) return body;
   const label = open ? "Hide the sidebar" : "Show the sidebar";
-  return `<div class="app-shell${open ? "" : " sidebar-closed"}"><button type="button" class="sidebar-toggle" data-action="toggle-sidebar" aria-controls="app-sidebar" aria-expanded="${open}" aria-label="${label}" title="${label}">${icon("sidebar")}</button><aside id="app-sidebar" class="app-sidebar" aria-label="Workspace"${open ? "" : " hidden"}>${sidebar}</aside><div class="app-main">${strip}${body}</div></div>`;
-}
-
-// The check-in strip (change add-volunteer-check-in, design D6): a cleared
-// staff window's, when the last `vitally_my_check_in` read said canCheckIn.
-// Never on the setup screen (an uncleared window) or for a client.
-export function checkInStrip(state) {
-  if (!isStaffWindow(state?.principal) || awaitingClearance(state)) return "";
-  const checkIn = state.checkIn;
-  if (checkIn?.canCheckIn !== true) return "";
-  const busy = checkIn.busy === true ? 'disabled aria-busy="true"' : "";
-  const open = checkIn.open;
-  return open
-    ? `<div class="check-in-strip"><span class="check-in-since">Checked in since ${esc(timeLabel(open.checkedInAt))}</span>${button("Check out", "check-out", "secondary", busy)}</div>`
-    : `<div class="check-in-strip">${button("Check in", "check-in", "primary", busy)}</div>`;
+  return `<div class="app-shell${open ? "" : " sidebar-closed"}"><button type="button" class="sidebar-toggle" data-action="toggle-sidebar" aria-controls="app-sidebar" aria-expanded="${open}" aria-label="${label}" title="${label}">${icon("sidebar")}</button><aside id="app-sidebar" class="app-sidebar" aria-label="Workspace"${open ? "" : " hidden"}>${sidebar}</aside><div class="app-main">${body}</div></div>`;
 }
 
 export function page(state, body) {
@@ -403,13 +387,11 @@ const combineLists = (...states) => {
   return all.includes("failed") ? "failed" : all.includes("loading") ? "loading" : "ready";
 };
 
-// A staff page: its overline, title and intro, an optional way back to the
-// board, the page's actions and its body.
-const frame = (overline, title, intro, backLabel, body, actions = "") =>
-  `<main id="main" class="narrow" tabindex="-1"><div class="page-intro"><span class="overline">${esc(overline)}</span><h1>${esc(title)}</h1>${when(intro, `<p>${esc(intro)}</p>`)}${when(
-    backLabel,
-    button(`${icon("back")} ${backLabel}`, "open-board", "text"),
-  )}${when(actions, `<div class="page-actions">${actions}</div>`)}</div>${body}</main>`;
+// A staff page: its header (page-header.mjs), with the check-in control, and
+// its body.
+const frame = (state, header, body) =>
+  `<main id="main" class="narrow" tabindex="-1">${pageHeader({ ...header, checkIn: checkInControl(state) })}${body}</main>`;
+const backToBoard = (label) => ({ label, action: "open-board" });
 
 // The Workload's table, from the volunteers, the people and the case list
 // this window already holds (change add-volunteer-workload, design D3).
@@ -447,33 +429,18 @@ const rosterPage = (state, { workload = false } = {}) => {
           filters: state.volunteerFilters ?? {},
           exportable: true,
         });
-  return frame(
-    "OFFICE · VOLUNTEERS",
-    "Volunteers",
-    "Volunteers work on cases only once they are cleared.",
-    "",
-    `${when(workload, volunteerTabs(tab, { workload }))}${panel}`,
-    tab === "roster" ? button(`${icon("plus")} Add a volunteer`, "open-add-volunteer", "primary") : "",
-  );
+  const actions = tab === "roster" ? button(`${icon("plus")} Add a volunteer`, "open-add-volunteer", "primary") : "";
+  return frame(state, { title: "Volunteers", actions }, `${when(workload, volunteerTabs(tab, { workload }))}${panel}`);
 };
 
 // Post an update (change add-posted-updates): for a workspace admin, cleared or not.
-const postUpdatePage = (state) =>
-  frame(
-    "OFFICE · ADMIN",
-    "Post an update",
-    "Post IRS policy updates and office notices to volunteers. Replies are turned off.",
-    "",
-    renderPostUpdatePage(state),
-  );
+const postUpdatePage = (state) => frame(state, { title: "Post an update" }, renderPostUpdatePage(state));
 // Season settings (change add-season-settings): for a workspace admin, cleared
 // or not; only a site coordinator (the read's own `canEdit`) gets controls.
 const seasonSettingsPage = (state) =>
   frame(
-    "OFFICE · ADMIN",
-    "Season settings",
-    "",
-    "",
+    state,
+    { title: "Season settings" },
     renderSeasonSettings(state.seasonSettings ?? null, {
       canEdit: state.seasonSettings?.canEdit === true,
       cleared: !awaitingClearance(state),
@@ -584,29 +551,42 @@ export function staffScreen(state) {
       };
       return office
         ? frame(
-            "OFFICE WORKSPACE",
-            "One case",
-            "What the office knows about this case, and the office work you may do on it.",
-            "Back to Follow-ups",
+            state,
+            {
+              line: "OFFICE WORKSPACE",
+              capitals: true,
+              title: "One case",
+              intro: "What the office knows about this case, and the office work you may do on it.",
+              back: backToBoard("Back to Follow-ups"),
+            },
             renderAdminCase(record, ui),
           )
         : frame(
-            "VOLUNTEER WORKSPACE",
-            "One case",
-            // A staff account acts as no one but itself.
-            state.principal?.access === "staff"
-              ? "Everything this case holds, and the work you may do on it."
-              : "Everything this case holds, and the work you may do on it as the volunteer you are acting as.",
-            "Back to the work board",
+            state,
+            {
+              line: "VOLUNTEER WORKSPACE",
+              capitals: true,
+              title: "One case",
+              // A staff account acts as no one but itself.
+              intro:
+                state.principal?.access === "staff"
+                  ? "Everything this case holds, and the work you may do on it."
+                  : "Everything this case holds, and the work you may do on it as the volunteer you are acting as.",
+              back: backToBoard("Back to the work board"),
+            },
             renderStaffCase(record, person, ui),
           );
     }
     if (screen === "office-add-case")
       return frame(
-        office ? "OFFICE · ADD A CASE" : "ADD A CASE",
-        "Add a case",
-        "Enter a walk-in client's answers yourself. The case has no client account: the office owns it.",
-        office ? "Back to Follow-ups" : "Back to the work board",
+        state,
+        {
+          line: office ? "OFFICE · ADD A CASE" : "ADD A CASE",
+          capitals: true,
+          title: "Add a case",
+          intro: "Enter a walk-in client's answers yourself. The case has no client account: the office owns it.",
+          back: backToBoard(office ? "Back to Follow-ups" : "Back to the work board"),
+        },
         addCasePage(state, person, people),
       );
     // Past the setup screen above, so cleared: the Workload follows the effective admin.
@@ -620,10 +600,8 @@ export function staffScreen(state) {
     );
     if (screen === "office-cases")
       return frame(
-        "OFFICE · ALL CASES",
-        "Case pool",
-        "Every case in this workspace, in every stage.",
-        "",
+        state,
+        { title: "All cases", actions: addCaseAction },
         renderCasePool(cases, people, {
           list: state.lists?.cases ?? "ready",
           person,
@@ -631,14 +609,11 @@ export function staffScreen(state) {
           labels: state.labels ?? [],
           now: Date.now(),
         }),
-        addCaseAction,
       );
     return office
       ? frame(
-          "OFFICE",
-          "Follow-ups",
-          "Everything waiting on the office, most urgent first.",
-          "",
+          state,
+          { line: "Office workspace", title: "Follow-ups", actions: addCaseAction },
           renderFollowups(
             cases,
             (state.assistance ?? []).map((item) => decorateAssistance(item, people)),
@@ -655,13 +630,10 @@ export function staffScreen(state) {
               inviteNotice: state.inviteNotice ?? null,
             },
           ),
-          addCaseAction,
         )
       : frame(
-          "VOLUNTEER WORKSPACE",
-          "Work board",
-          "Every case in this workspace, what it is waiting for, and the work you can take on.",
-          "",
+          state,
+          { line: "Volunteer workspace", title: "Work board" },
           renderStaffBoard(cases, people, {
             person,
             list: state.lists?.cases ?? "ready",
@@ -676,7 +648,6 @@ export function staffScreen(state) {
     sidebar: staffSidebar({ ...state, screen }, person, office, { volunteers, schedule: viewer, side, canSwitch }),
     body: main,
     open,
-    strip: checkInStrip(state),
   });
 }
 

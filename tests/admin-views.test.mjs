@@ -897,7 +897,7 @@ test("the staff member's own person decides which workspace they are in", () => 
     retryable: false,
   };
   const office = staffScreen(state);
-  assert.match(office, />OFFICE</);
+  assert.match(office, />Office workspace</);
   assert.match(office, /Office queue<\/h2>/);
   assert.match(office, /data-kind="help"/);
   // The helper is named, not shown as an id.
@@ -906,7 +906,7 @@ test("the staff member's own person decides which workspace they are in", () => 
 
   // Anyone else keeps the preparation and review board.
   const preparer = staffScreen({ ...state, principal: { ...state.principal, personId: "alex" } });
-  assert.match(preparer, /VOLUNTEER WORKSPACE/);
+  assert.match(preparer, />Volunteer workspace</);
   assert.match(preparer, /Work board<\/h2>/);
   assert.doesNotMatch(preparer, /Office queue/);
 
@@ -967,7 +967,7 @@ test("the office pool and the add-a-case page route by the staff member's person
     html.match(new RegExp(`<button[^>]*>[^<]*(?:<svg.*?</svg>)?\\s*${label}</button>`))?.[0] ?? "";
 
   const pool = staffScreen(state);
-  assert.match(pool, /Case pool/);
+  assert.match(pool, /<h1>All cases<\/h1>/);
   assert.match(pool, /<h2 id="pool-title">All cases<\/h2>/);
   assert.match(navItem(pool, "All cases"), /aria-current="page"/);
   assert.doesNotMatch(navItem(pool, "Follow-ups"), /aria-current/);
@@ -976,7 +976,7 @@ test("the office pool and the add-a-case page route by the staff member's person
   // A volunteer whose window was left on the pool gets the work board.
   const volunteer = staffScreen({ ...state, principal: { ...state.principal, personId: "alex" } });
   assert.match(volunteer, /Work board<\/h2>/);
-  assert.doesNotMatch(volunteer, /Case pool/);
+  assert.doesNotMatch(volunteer, /<h1>All cases/);
   assert.match(navItem(volunteer, "Work board"), /aria-current="page"/);
   assert.doesNotMatch(volunteer, /All cases/);
 

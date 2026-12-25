@@ -454,6 +454,7 @@ function build(options = {}) {
     languages: options.languages,
     demoTools: options.demoTools,
     reload: options.reload,
+    narrow: options.narrow,
   });
   return { controller, events, documents, sessionStorage, renders };
 }
@@ -2085,6 +2086,71 @@ test("the sidebar starts open, toggles, survives a reload and reopens after sign
   await again.controller.signOut();
   assert.equal(again.controller.getState().sidebarOpen, true);
   again.controller.stop();
+});
+
+// The side menu lies over a narrow page (change streamline-work-lists-and-case-page).
+const narrowWindow = async (isNarrow = true) => {
+  const size = { narrow: isNarrow };
+  const sessionStorage = fakeSession();
+  const store = fakeStore({
+    principal: { userId: "p1", workspaceId: "w1", access: "staff", personId: "alex", clearance: { ...PREPARER_CLEARED, scheduleViewer: true } },
+    people: [{ id: "alex", name: "Alex", capabilities: ["prepare"] }],
+    cases: [],
+  });
+  const built = build({ store, sessionStorage, narrow: () => size.narrow });
+  await built.controller.start();
+  const reload = async () => {
+    const again = build({ store, sessionStorage, narrow: () => size.narrow });
+    await again.controller.start();
+    const { sidebarOpen } = again.controller.getState();
+    again.controller.stop();
+    return sidebarOpen;
+  };
+  return { ...built, size, reload, isOpen: () => built.controller.getState().sidebarOpen };
+};
+
+test("the sidebar starts closed in a narrow window, and choosing a page closes it in the same draw", async () => {
+  const { controller, renders, isOpen } = await narrowWindow();
+  assert.equal(isOpen(), false);
+  controller.toggleSidebar({ remember: false });
+  assert.equal(isOpen(), true);
+  const drawn = renders.count;
+  controller.navigate("schedule");
+  assert.equal(isOpen(), false);
+  assert.equal(renders.count, drawn + 1);
+  assert.equal(renders.focus.at(-1), true, "the page takes the keyboard");
+  // The page already on screen closes it too.
+  controller.toggleSidebar({ remember: false });
+  controller.navigate("schedule");
+  assert.equal(isOpen(), false);
+  controller.stop();
+});
+
+test("a narrow window's closes never replace the choice made in a wide one", async () => {
+  const { controller, size, reload, isOpen } = await narrowWindow(false);
+  assert.equal(isOpen(), true);
+  controller.navigate("schedule");
+  assert.equal(isOpen(), true, "a wide window keeps it open");
+  // Narrow: closed, opened by its button, closed by a page. All of it is saved with the window's place.
+  size.narrow = true;
+  controller.setSidebar(false, { remember: false });
+  assert.equal(isOpen(), false);
+  controller.toggleSidebar({ remember: false });
+  controller.navigate("staff");
+  assert.equal(isOpen(), false);
+  size.narrow = false;
+  assert.equal(await reload(), true, "a wide reload has it open");
+  controller.restoreSidebar();
+  assert.equal(isOpen(), true, "and so does the window made wide again");
+  // Closed by hand when wide: it stays closed.
+  controller.setSidebar(false);
+  size.narrow = true;
+  controller.toggleSidebar({ remember: false });
+  size.narrow = false;
+  controller.restoreSidebar();
+  assert.equal(isOpen(), false);
+  assert.equal(await reload(), false);
+  controller.stop();
 });
 
 test("the case tab is this window's, and resets for another case and sign-out", async () => {
@@ -8632,7 +8698,7 @@ test("a ceiling admin whose only role is Intaker gets Volunteers and Follow-ups,
   assert.doesNotMatch(board, /Work board/);
   assert.doesNotMatch(board, /data-action="open-add-case"/);
   controller.navigate("office-cases");
-  assert.doesNotMatch(staffScreen(controller.getState()), /Case pool/);
+  assert.doesNotMatch(staffScreen(controller.getState()), /<h1>All cases/);
   await controller.selectCase("case-a");
   const onCase = staffScreen(controller.getState());
   assert.match(onCase, /OFFICE WORKSPACE/);
@@ -12930,7 +12996,7 @@ test("an Edit of a current volunteer to an earlier volunteer's email does not ge
   controller.stop();
 });
 
-// ---- The check-in strip (change add-volunteer-check-in, Task 5, design D6) ----
+// ---- The check-in control (change add-volunteer-check-in, Task 5, design D6) ----
 
 // 9:52 am in New York on Saturday, February 6, 2027.
 const CHECKED_IN_AT = "2027-02-06T14:52:00Z";
@@ -12992,7 +13058,7 @@ test("strip: sign-in reads it, and a cleared preparer sees Check in", async () =
   const { store, controller } = await onStrip();
   assert.equal(checkInReads(store), 1);
   const state = controller.getState();
-  assert.deepEqual(state.checkIn, { loaded: true, canCheckIn: true, open: null, busy: false });
+  assert.deepEqual(state.checkIn, { loaded: true, canCheckIn: true, open: null, busy: false, today: "2027-02-06", shifts: [] });
   assert.match(staffScreen(state), /data-action="check-in"[^>]*>Check in<\/button>/);
   controller.stop();
 });
@@ -13130,7 +13196,7 @@ test("strip: NOT_CLEARED on check in shows the setup screen with no inline error
   assert.equal(state.principal.clearance.cleared, false);
   const html = staffScreen(state);
   assert.match(html, /Finish your setup for this season/);
-  assert.doesNotMatch(html, /check-in-strip/);
+  assert.doesNotMatch(html, /check-in-control/);
   assert.doesNotMatch(html, /Something went wrong/);
   controller.stop();
 });
@@ -13159,7 +13225,7 @@ test("strip: a clearance change re-reads", async () => {
   const { store, controller } = await onStrip({ clearance: { ...UNCLEARED_VOLUNTEER } });
   // Uncleared: no strip read and no strip.
   assert.equal(checkInReads(store), 0);
-  assert.doesNotMatch(staffScreen(controller.getState()), /check-in-strip/);
+  assert.doesNotMatch(staffScreen(controller.getState()), /check-in-control/);
   store.nextClearance = { ...PREPARER_CLEARED };
   await controller.checkClearance();
   assert.equal(checkInReads(store), 1);
@@ -13168,7 +13234,7 @@ test("strip: a clearance change re-reads", async () => {
   store.nextClearance = { ...UNCLEARED_VOLUNTEER };
   await controller.checkClearance();
   assert.equal(controller.getState().checkIn.canCheckIn, false);
-  assert.doesNotMatch(staffScreen(controller.getState()), /check-in-strip/);
+  assert.doesNotMatch(staffScreen(controller.getState()), /check-in-control/);
   controller.stop();
 });
 
@@ -13193,7 +13259,134 @@ test("strip: canCheckIn false draws no strip, and a failed read keeps what it sh
   assert.equal(controller.getState().error, null);
   store.myCheckIn = async () => ({ today: "2027-02-06", canCheckIn: false, open: null });
   await controller.readMyCheckIn();
-  assert.doesNotMatch(staffScreen(controller.getState()), /check-in-strip/);
+  assert.doesNotMatch(staffScreen(controller.getState()), /check-in-control/);
+  controller.stop();
+});
+
+// ---- The control's "Your shift" (change streamline-work-lists-and-case-page) ----
+
+// A check-in store that also answers `vitally_my_shifts`: `store.week` is the
+// answer, `failShifts` makes every read reject, `holdShifts` keeps reads
+// waiting (each one's `release` is pushed to `store.heldShifts`).
+const TODAY_SHIFT = Object.freeze({ shiftId: "s-1", date: "2027-02-06", startHour: 13, endHour: 17, role: "preparer" });
+const withMyShifts = (store) => {
+  store.week = { weekStart: "2027-02-01", weekEnd: "2027-02-07", shifts: [{ ...TODAY_SHIFT }] };
+  store.failShifts = false;
+  store.holdShifts = false;
+  store.heldShifts = [];
+  store.myShifts = async () => {
+    store.calls.push("myShifts");
+    const answer = structuredClone(store.week);
+    if (store.holdShifts) await new Promise((resolve) => store.heldShifts.push(resolve));
+    if (store.failShifts) throw domainError("OFFLINE");
+    return answer;
+  };
+  return store;
+};
+async function onShiftControl(setup = () => {}) {
+  const store = withMyShifts(checkInStore());
+  setup(store);
+  const built = build({ store, clock: SCHEDULE_NOW });
+  await built.controller.start();
+  await settled();
+  return { store, ...built };
+}
+
+test("shift today: it shows beside Check in; one on another day of the week does not", async () => {
+  const { store, controller, events } = await onShiftControl();
+  assert.match(staffScreen(controller.getState()), /Your shift: 1–5 pm/);
+  store.week.shifts = [{ ...TODAY_SHIFT, date: "2027-02-05" }];
+  await events.emit("focus");
+  await settled();
+  assert.doesNotMatch(staffScreen(controller.getState()), /Your shift:/);
+  controller.stop();
+});
+
+test("shift today: a read that fails shows no shift and no error, and the check-in is right", async () => {
+  const { controller } = await onShiftControl((store) => {
+    store.failShifts = true;
+    store.checkInState = { ...store.checkInState, open: { checkInId: "ci-1", checkedInAt: CHECKED_IN_AT } };
+  });
+  const state = controller.getState();
+  assert.equal(state.checkIn.canCheckIn, true);
+  assert.deepEqual(state.checkIn.open, { checkInId: "ci-1", checkedInAt: CHECKED_IN_AT });
+  assert.deepEqual(state.checkIn.shifts, []);
+  assert.equal(state.error, null);
+  controller.stop();
+});
+
+test("shift today: a read that has not answered holds nothing up, and draws when it does", async () => {
+  const { store, controller, renders } = await onShiftControl((store) => {
+    store.holdShifts = true;
+  });
+  assert.match(staffScreen(controller.getState()), /data-action="check-in"/);
+  assert.doesNotMatch(staffScreen(controller.getState()), /Your shift/);
+  const drawn = renders.count;
+  store.heldShifts.shift()();
+  await settled();
+  assert.equal(renders.count, drawn + 1);
+  assert.match(staffScreen(controller.getState()), /Your shift: 1–5 pm/);
+  controller.stop();
+});
+
+test("shift today: an older read that answers late does not replace a newer one", async () => {
+  const { store, controller } = await onShiftControl((store) => {
+    store.holdShifts = true;
+  });
+  store.week.shifts = [{ ...TODAY_SHIFT, startHour: 10, endHour: 12 }];
+  await controller.readMyCheckIn();
+  const [older, newer] = store.heldShifts;
+  newer();
+  await settled();
+  older();
+  await settled();
+  assert.match(staffScreen(controller.getState()), /Your shift: 10 am–12 pm/);
+  controller.stop();
+});
+
+test("shift today: an edit to one of the caller's shifts re-reads it, and another person's reads nothing", async () => {
+  const { store, controller, renders } = await onShiftControl();
+  const reads = shiftsReads(store);
+  const checks = checkInReads(store);
+  const drawn = renders.count;
+  await store.handlers.onChange({ table: "shifts", eventType: "UPDATE", id: "s-9", personId: "person-sam" });
+  await settled();
+  assert.equal(shiftsReads(store), reads);
+  assert.equal(renders.count, drawn);
+  store.week.shifts = [{ ...TODAY_SHIFT, endHour: 18 }];
+  await store.handlers.onChange({ table: "shifts", eventType: "UPDATE", id: "s-1", personId: "person-riley" });
+  await settled();
+  assert.equal(shiftsReads(store), reads + 1);
+  assert.equal(checkInReads(store), checks);
+  assert.match(staffScreen(controller.getState()), /Your shift: 1–6 pm/);
+  controller.stop();
+});
+
+test("shift today: on My profile one read serves its list and the control", async () => {
+  const { store, controller } = await onShiftControl((store) => {
+    store.getMyProfile = async () => ({ revision: 1, name: "Riley Park" });
+  });
+  await controller.navigate("my-profile");
+  await settled();
+  const reads = shiftsReads(store);
+  store.week.shifts = [{ ...TODAY_SHIFT, endHour: 18 }];
+  await store.handlers.onChange({ table: "shifts", eventType: "UPDATE", id: "s-1", personId: "person-riley" });
+  await settled();
+  assert.equal(shiftsReads(store), reads + 1);
+  const html = staffScreen(controller.getState());
+  assert.match(html, /Your shift: 1–6 pm/);
+  assert.match(html, /Sat, Feb 6 · 1 pm – 6 pm · Preparer/);
+  controller.stop();
+});
+
+test("shift today: a window that may not check in reads no shift on an edit", async () => {
+  const { store, controller } = await onShiftControl((store) => {
+    store.checkInState = { ...store.checkInState, canCheckIn: false };
+  });
+  const reads = shiftsReads(store);
+  await store.handlers.onChange({ table: "shifts", eventType: "UPDATE", id: "s-1", personId: "person-riley" });
+  await settled();
+  assert.equal(shiftsReads(store), reads);
   controller.stop();
 });
 

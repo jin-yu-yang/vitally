@@ -48,7 +48,7 @@ import { emptyUpdateForm, toUpdateRequest, validateUpdate } from "./posted-updat
 import { nowInput } from "./contact-log.mjs";
 import { seasonRefusalLines } from "./season-settings-views.mjs";
 import { seasonExportZip } from "./season-export.mjs";
-import { CHECK_IN_REFUSALS, hhmm } from "./volunteer-check-in.mjs";
+import { CHECK_IN_REFUSALS, hhmm, shiftLine } from "./volunteer-check-in.mjs";
 
 // The one place browser state lives. It owns what is loaded, what is being
 // edited, and which action envelope is in flight; it renders nothing and knows
@@ -117,11 +117,12 @@ const CLEARED_ONLY_SCREENS = Object.freeze(["my-profile"]);
 // final and its expected revision is already stale.
 const UNKNOWN_OUTCOME = Object.freeze(["OFFLINE", "SERVER_ERROR"]);
 
-// The check-in strip's state (change add-volunteer-check-in, design D6):
-// `vitally_my_check_in`'s canCheckIn and open as last read, and whether a
-// Check in or Check out is out. Window-local, never persisted.
-const freshCheckIn = () => ({ loaded: false, canCheckIn: false, open: null, busy: false });
-// Another device already did it: the strip re-reads and says nothing.
+// The check-in control's state (change add-volunteer-check-in, design D6):
+// `vitally_my_check_in`'s canCheckIn, open and today as last read, whether a
+// Check in or Check out is out, and the caller's own shifts this week, out of
+// which the control shows today's. Window-local, never persisted.
+const freshCheckIn = () => ({ loaded: false, canCheckIn: false, open: null, busy: false, today: null, shifts: [] });
+// Another device already did it: the control re-reads and says nothing.
 const QUIET_CHECK_IN_REASONS = Object.freeze(["ALREADY_CHECKED_IN", "NOT_CHECKED_IN"]);
 
 // Assistance is its own workflow: its own RPC, its own revision and its own
@@ -381,6 +382,9 @@ export function createController({
   // Loads the page afresh: a resumed workspace's windows start over, since
   // nothing changed during a pause is replayed (change add-pause-service).
   reload = () => globalThis.location?.reload?.(),
+  // Whether the window is as narrow as the side menu that lies over the page
+  // (800 px or less), asked each time.
+  narrow = () => false,
 }) {
   const state = {
     demoTools: demoTools === true,
@@ -514,7 +518,7 @@ export function createController({
     // design D8): the `vitally_my_shifts` answer `{weekStart, weekEnd,
     // shifts}` as last read, or null until then. Not persisted.
     myShifts: null,
-    // The check-in strip (change add-volunteer-check-in, design D6).
+    // The check-in control (change add-volunteer-check-in, design D6).
     checkIn: freshCheckIn(),
     // The caller's own workspace row, read only for a staff window: the
     // office's defaults.
@@ -577,8 +581,8 @@ export function createController({
     // only — never written to `windowState`.
     boardSearchDraft: undefined,
     // Whether this window shows the staff sidebar. Open unless the person
-    // closed it.
-    sidebarOpen: true,
+    // closed it, and closed at first in a narrow window (sidebarChoice).
+    sidebarOpen: !narrow(),
     // The side of the staff window on screen (add-workspace-switch D3):
     // "office" or "cases". Set at sign-in from this browser's remembered
     // choice; only a person with both sides can change it.
@@ -717,9 +721,20 @@ export function createController({
   // before every render and after every write of savedCase or workspace, so
   // a draw and an action between draws both read the catalogue for it.
   const syncTaxYear = () => useTaxYear(screenTaxYear(state));
+  // What the person chose for the sidebar in a wide window, which is what is
+  // saved. A narrow window opens and closes it without changing this.
+  let sidebarChoice = true;
+
   const show = (focus = false) => {
     syncTaxYear();
     return render?.(focus);
+  };
+
+  // Another page: it takes the keyboard, and in a narrow window the side menu
+  // it was chosen in closes, because it lies over the page.
+  const showPage = () => {
+    if (narrow()) state.sidebarOpen = false;
+    show(true);
   };
 
   // ---- window-local state ------------------------------------------------
@@ -763,7 +778,7 @@ export function createController({
       openPanels: state.openPanels,
       pendingCreateActionId: state.pendingCreateActionId,
       boardFilters: state.boardFilters,
-      sidebarOpen: state.sidebarOpen,
+      sidebarOpen: sidebarChoice,
       caseTab: state.caseTab,
       formSubstep: state.formSubstep,
       revealedAnswers: state.selectedCaseId
@@ -785,7 +800,10 @@ export function createController({
     if (saved.pendingCreateActionId)
       state.pendingCreateActionId = saved.pendingCreateActionId;
     if (saved.boardFilters) state.boardFilters = saved.boardFilters;
-    if (typeof saved.sidebarOpen === "boolean") state.sidebarOpen = saved.sidebarOpen;
+    if (typeof saved.sidebarOpen === "boolean") {
+      sidebarChoice = saved.sidebarOpen;
+      state.sidebarOpen = sidebarChoice && !narrow();
+    }
     if (typeof saved.caseTab === "string") state.caseTab = saved.caseTab;
     if (saved.formSubstep) state.formSubstep = saved.formSubstep;
     // Revealed ids belong to one case: another case's record means nothing.
@@ -1318,7 +1336,7 @@ export function createController({
         }
       // Its shifts this week too (design D8); that read never throws.
       if (state.screen === "my-profile") await readMyShifts();
-      // The check-in strip, on every screen (never throws).
+      // The check-in control, on every screen (never throws).
       await readMyCheckIn();
       // A wake, focus or reconnect re-reads the week too (it may have turned).
       try {
@@ -1526,10 +1544,20 @@ export function createController({
         change.table === "shifts" ||
         change.table === "schedule_settings");
     // The caller's own check-in moved (another device, or an admin's
-    // correction): the strip re-reads. Another person's never does (D9).
+    // correction): the control re-reads. Another person's never does (D9).
     const touchesCheckIn =
       touchesWorkspace ||
       (change.table === "check_ins" && Boolean(change.personId) && change.personId === state.principal?.personId);
+    // One of the caller's own shifts moved: only the week is read again, and
+    // the page is drawn only if today's changed. On My profile the read below
+    // serves the control too.
+    if (
+      change.table === "shifts" &&
+      state.checkIn.canCheckIn &&
+      !touchesProfile &&
+      (!change.personId || change.personId === state.principal.personId)
+    )
+      void readCheckInShifts();
     if (
       !touchesCheckIn &&
       !touchesList &&
@@ -1615,7 +1643,7 @@ export function createController({
         await readMyProfile();
         await readMyShifts();
       }
-      // The check-in strip: sign-in, restore, and a window that just became
+      // The check-in control: sign-in, restore, and a window that just became
       // cleared all come through here (never throws).
       await readMyCheckIn();
     } else {
@@ -2486,22 +2514,25 @@ export function createController({
     try {
       state.myShifts = await store.myShifts();
       state.lists = { ...state.lists, myShifts: "ready" };
+      shiftsTurn += 1; // an older read of the control's is out of date
+      state.checkIn = { ...state.checkIn, shifts: state.myShifts?.shifts ?? [] };
       noteConnected();
     } catch {
       if (state.lists.myShifts !== "ready") state.lists = { ...state.lists, myShifts: "failed" };
     }
   }
 
-  // ---- The check-in strip (change add-volunteer-check-in, design D6) ------
+  // ---- The check-in control (change add-volunteer-check-in, design D6) ----
   //
   // `vitally_my_check_in`, read on sign-in and restore (loadData), on focus
   // (refresh), on the caller's own `check_ins` change (handleChange), and when
   // the window becomes cleared (loadWork). A cleared window's only. A failed
-  // read keeps what the strip showed; it never throws and raises no banner.
+  // read keeps what the control showed; it never throws and raises no banner.
   // A store without the call (an older double) reads nothing.
   async function readMyCheckIn() {
     if (!staffWindow() || awaitingClearance(state) || typeof store.myCheckIn !== "function") return;
     const asked = state.principal.userId;
+    void readCheckInShifts();
     let answer;
     try {
       answer = await store.myCheckIn();
@@ -2515,8 +2546,28 @@ export function createController({
       loaded: true,
       canCheckIn: answer?.canCheckIn === true,
       open: answer?.open ?? null,
+      today: answer?.today ?? null,
     };
     noteConnected();
+  }
+
+  // The control's "Your shift", from the week My profile reads. Nothing waits
+  // for it: the check-in shows at once, and the page is drawn again only if
+  // the text changes. A read that fails shows no shift and says nothing.
+  let shiftsTurn = 0;
+  async function readCheckInShifts() {
+    const asked = state.principal.userId;
+    const turn = (shiftsTurn += 1);
+    let shifts = [];
+    try {
+      shifts = (await store.myShifts?.())?.shifts ?? [];
+    } catch {
+      // No shift text.
+    }
+    if (turn !== shiftsTurn || !staffWindow() || state.principal.userId !== asked || awaitingClearance(state)) return;
+    const before = shiftLine(state.checkIn.shifts, state.checkIn.today);
+    state.checkIn = { ...state.checkIn, shifts };
+    if (shiftLine(shifts, state.checkIn.today) !== before) show();
   }
 
   // A Check in or Check out whose answer never arrived: the next press of the
@@ -2527,8 +2578,8 @@ export function createController({
   // Check in (`kind` "in") or Check out ("out"): sent at once, with no
   // question asked. One action id per press; the button is busy until the
   // answer, and a press while busy sends nothing. ALREADY_CHECKED_IN and
-  // NOT_CHECKED_IN mean another device did it: the strip re-reads, with no
-  // error. Any other refusal is said, and the strip re-reads too.
+  // NOT_CHECKED_IN mean another device did it: the control re-reads, with no
+  // error. Any other refusal is said, and the control re-reads too.
   // Resolves to the answer, or null.
   async function checkInWrite(kind) {
     if (state.checkIn.busy || !staffWindow() || awaitingClearance(state) || state.checkIn.canCheckIn !== true) return null;
@@ -3431,7 +3482,7 @@ export function createController({
     state.dialogContext = null;
     // The Workload is case data: back to the Roster.
     state.volunteerTab = "roster";
-    // No strip in an uncleared window: the next clearance reads it afresh.
+    // No control in an uncleared window: the next clearance reads it afresh.
     state.checkIn = freshCheckIn();
     pendingCheckInWrite = null;
     endNotifications();
@@ -3828,7 +3879,8 @@ export function createController({
     state.openMenu = null;
     state.caseTab = "overview";
     state.boardSearchDraft = undefined;
-    state.sidebarOpen = true;
+    sidebarChoice = true;
+    state.sidebarOpen = !narrow();
     state.shadedStatus = null;
     state.shadedReview = null;
     state.error = null;
@@ -3932,7 +3984,7 @@ export function createController({
     // An uncleared window opens or releases the Schedule's channel.
     syncScheduleChannel();
     persistSession();
-    show(true);
+    showPage();
     // My profile is read each time it opens. The promise is returned for
     // callers that wait on the read; it never rejects.
     if (screen === "my-profile") return loadMyProfile();
@@ -4084,15 +4136,21 @@ export function createController({
     persistSession();
     // An office-only screen lands on the Work board through navigate's cleanup.
     if (state.screen === "office-cases" || state.screen === "office-add-case") navigate("staff");
-    else show(true);
+    else showPage();
     await startScreeningIfDue();
   }
 
-  function toggleSidebar() {
-    state.sidebarOpen = !state.sidebarOpen;
+  // `remember` false: this opens or closes it now, and the saved choice stays.
+  function setSidebar(open, { remember = true } = {}) {
+    if (remember) sidebarChoice = open;
+    state.sidebarOpen = open;
     persistSession();
-    show();
+    // Nobody else has a sidebar: a client's form is not redrawn for a resize.
+    if (staffWindow()) show();
   }
+  const toggleSidebar = (options) => setSidebar(!state.sidebarOpen, options);
+  // The window is wide again: the sidebar is as the person left it.
+  const restoreSidebar = () => setSidebar(sidebarChoice);
 
   // ---- the language (spec 2026-10-05 §2) -------------------------------
 
@@ -6501,7 +6559,7 @@ export function createController({
     openShiftDrawer,
     editShiftDraft,
     saveShift,
-    // The check-in strip (change add-volunteer-check-in).
+    // The check-in control (change add-volunteer-check-in).
     readMyCheckIn: async () => {
       await readMyCheckIn();
       show();
@@ -6533,7 +6591,9 @@ export function createController({
     setBoardFilter,
     clearBoardFilters,
     setBoardSearchDraft,
+    setSidebar,
     toggleSidebar,
+    restoreSidebar,
     setWorkspaceSide,
     setLanguage,
     adoptLanguage,

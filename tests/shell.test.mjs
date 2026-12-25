@@ -4,7 +4,7 @@ import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { runInNewContext } from "node:vm";
 import { createDraftOffer, draftLink } from "../src/draft-pdf.mjs";
-import { appShell, checkInStrip, staffSidebar, staffScreen, noAccessScreen, showsNoAccess, page, clientHeader, languageSwitch, dialog, DRAWERS } from "../src/views.mjs";
+import { appShell, staffSidebar, staffScreen, noAccessScreen, showsNoAccess, page, clientHeader, languageSwitch, dialog, DRAWERS } from "../src/views.mjs";
 import { icon, ICON_NAMES, describeFocus, focusSelectors } from "../src/ui.mjs";
 import { TEXT, SENTENCES, t } from "../src/client-text.mjs";
 import { defaultTaxYear } from "../src/tax-year.mjs";
@@ -850,7 +850,7 @@ test("app.mjs applies the sidebar peek in place after every render and feeds it 
   // Only keyboard focus holds a peek.
   assert.match(app, /:focus-visible/);
   // The toggle tells the peek whether the click pinned or collapsed.
-  assert.match(app, /case "toggle-sidebar":[\s\S]{0,300}controller\.toggleSidebar\(\);[\s\S]{0,100}peek\.collapsed\(\)/);
+  assert.match(app, /case "toggle-sidebar":[\s\S]{0,400}controller\.toggleSidebar\(\{ remember: !narrow\.matches \}\);[\s\S]{0,100}peek\.collapsed\(\)/);
   // A render re-syncs the peek's keyboard focus with where focus really is.
   assert.match(app, /peek\.focus\(peekZone\(document\.activeElement\) === "sidebar" && keyboardFocus\(document\.activeElement\)\);\s*lastPlace = place;/);
   // No shell on the screen ends any peek; Escape spares an IME composition.
@@ -1658,103 +1658,116 @@ test("app.mjs: Enter in the Mark reviewed note is Send back, never the drawer's 
   );
 });
 
-// ---- The check-in strip (change add-volunteer-check-in, design D6) ----
+// ---- The page header and its check-in control (change streamline-work-lists-and-case-page) ----
 
-// 9:52 am in New York on Saturday, February 6, 2027.
-const NINE_FIFTY_TWO = "2027-02-06T14:52:00Z";
-const stripState = (overrides = {}) => ({
+const controlState = (overrides = {}) => ({
   principal: {
     access: "staff",
     personId: "person-riley",
-    clearance: cleared({ capabilities: ["prepare"] }),
+    clearance: cleared({ isAdmin: true, capabilities: ["admin", "prepare"] }),
   },
-  people: [{ id: "person-riley", name: "Riley Park", capabilities: ["prepare"] }],
+  people: [{ id: "person-riley", name: "Riley Park", capabilities: ["admin", "prepare"] }],
   screen: "staff",
+  workspaceSide: "office",
   cases: [],
   lists: { cases: "ready", assistance: "ready" },
-  checkIn: { loaded: true, canCheckIn: true, open: null, busy: false },
+  checkIn: { loaded: true, canCheckIn: true, open: null, busy: false, today: "2027-02-06", shifts: [] },
   ...overrides,
 });
+const headerCase = { id: "case-1", reference: "VT-AB2C-DE3F", stage: "preparation_ready", answers: {} };
+// Every staff page past the setup screen: its title, and the state that shows it.
+const STAFF_PAGES = [
+  ["Follow-ups", {}],
+  ["Work board", { workspaceSide: "cases" }],
+  ["All cases", { screen: "office-cases" }],
+  ["Add a case", { screen: "office-add-case", workspace: { defaultIntakeVersion: 2 }, officeDraft: true, draftAnswers: {} }],
+  ["One case", { screen: "staff-case", savedCase: headerCase }],
+  ["One case", { screen: "staff-case", savedCase: headerCase, workspaceSide: "cases" }],
+  ["Volunteers", { screen: "office-volunteers" }],
+  ["Post an update", { screen: "office-updates" }],
+  ["Season settings", { screen: "office-settings" }],
+  ["Schedule", { screen: "schedule" }],
+  ["My profile", { screen: "my-profile" }],
+];
+const scheduleViewerOf = (state) => ({ ...state, principal: { ...state.principal, clearance: { ...state.principal.clearance, scheduleViewer: true } } });
+const headerOf = (html) => html.slice(html.indexOf('<div class="page-intro page-header">'));
 
-test("strip: cleared preparer sees Check in", () => {
-  const html = checkInStrip(stripState());
-  assert.match(html, /^<div class="check-in-strip">/);
-  assert.match(html, /data-action="check-in"[^>]*>Check in<\/button>/);
-  assert.doesNotMatch(html, /Checked in since|data-action="check-out"/);
+test("page header: every staff page has one title and one check-in control, whether or not the sidebar shows", () => {
+  for (const [title, over] of STAFF_PAGES)
+    for (const sidebarOpen of [true, false]) {
+      const html = staffScreen(scheduleViewerOf(controlState({ ...over, sidebarOpen })));
+      assert.equal((html.match(/<h1/g) ?? []).length, 1, title);
+      assert.match(html, new RegExp(`<h1>${title}</h1>`), title);
+      assert.equal((html.match(/class="check-in-control"/g) ?? []).length, 1, title);
+      // The header is the first thing in the page, and holds the control.
+      assert.match(html, /<div class="app-main"><main id="main" class="narrow" tabindex="-1"><div class="page-intro page-header">/, title);
+      assert.ok(headerOf(html).includes('class="check-in-control"'), title);
+      assert.doesNotMatch(html.match(/<aside[\s\S]*?<\/aside>/)[0], /check-in-control/);
+    }
 });
 
-test("strip: open shows since and Check out", () => {
-  const html = checkInStrip(
-    stripState({ checkIn: { loaded: true, canCheckIn: true, open: { checkInId: "ci-1", checkedInAt: NINE_FIFTY_TWO }, busy: false } }),
-  );
-  assert.match(html, /Checked in since 9:52 am/);
-  assert.match(html, /data-action="check-out"[^>]*>Check out<\/button>/);
-  assert.doesNotMatch(html, /data-action="check-in"/);
-});
-
-test("strip: a busy button is disabled and says it is busy", () => {
-  const html = checkInStrip(stripState({ checkIn: { loaded: true, canCheckIn: true, open: null, busy: true } }));
-  assert.match(html, /data-action="check-in"[^>]*disabled/);
-  assert.match(html, /data-action="check-in"[^>]*aria-busy="true"/);
-});
-
-test("strip: absent when not cleared, on setup, for clients, and when canCheckIn is false", () => {
-  const uncleared = stripState({
-    principal: { access: "staff", personId: "person-riley", clearance: { cleared: false, missing: [{ kind: "form13615" }], capabilities: [] } },
-  });
-  assert.equal(checkInStrip(uncleared), "");
-  // The setup screen draws no strip, even with an answer that says canCheckIn.
-  assert.doesNotMatch(staffScreen(uncleared), /check-in-strip/);
-  assert.equal(checkInStrip(stripState({ principal: { access: "applicant", personId: "person-riley" } })), "");
-  assert.equal(checkInStrip(stripState({ checkIn: { loaded: true, canCheckIn: false, open: null, busy: false } })), "");
-  // Never read yet: nothing.
-  assert.equal(checkInStrip(stripState({ checkIn: undefined })), "");
-  assert.equal(checkInStrip(null), "");
-});
-
-test("strip: is inside .app-main and outside the sidebar, and stays when the sidebar is collapsed", () => {
-  for (const sidebarOpen of [true, false]) {
-    const html = staffScreen(stripState({ sidebarOpen }));
-    const main = html.indexOf('<div class="app-main">');
-    const strip = html.indexOf('<div class="check-in-strip">');
-    assert.ok(main >= 0 && strip > main, `strip inside app-main (sidebarOpen ${sidebarOpen})`);
-    // First child of the main area.
-    assert.equal(strip, main + '<div class="app-main">'.length);
-    const aside = html.match(/<aside[\s\S]*?<\/aside>/)[0];
-    assert.doesNotMatch(aside, /check-in-strip/);
+test("page header: these pages have no capitals line and no intro sentence", () => {
+  for (const [title, over] of STAFF_PAGES) {
+    if (["Follow-ups", "Work board", "Add a case", "One case"].includes(title)) continue;
+    const html = staffScreen(scheduleViewerOf(controlState(over)));
+    assert.doesNotMatch(html, /class="overline"/, title);
+    assert.doesNotMatch(headerOf(html).split("</h1>")[0], /<p|<span/, title);
+    assert.match(headerOf(html), /<\/h1><\/div><div class="check-in-control">/, title);
   }
 });
 
-test("strip: shows on both sides for a person with Office and Cases", () => {
-  const both = ["admin", "review"];
-  for (const workspaceSide of ["office", "cases"]) {
-    const html = staffScreen(
-      stripState({
-        principal: { access: "staff", personId: "person-riley", clearance: cleared({ capabilities: both }) },
-        people: [{ id: "person-riley", name: "Riley Park", capabilities: both }],
-        workspaceSide,
-      }),
-    );
-    assert.match(html, /role="group" aria-label="Workspace"/, `switch shows (${workspaceSide})`);
-    assert.match(html, new RegExp(workspaceSide === "office" ? "Follow-ups</h1>" : "Work board</h1>"));
-    assert.match(html, /<div class="app-main"><div class="check-in-strip">/, `strip shows (${workspaceSide})`);
+test("page header: the work board and Follow-ups name their workspace in a plain line, with no intro", () => {
+  const board = staffScreen(controlState({ workspaceSide: "cases" }));
+  assert.match(board, /<p class="page-line">Volunteer workspace<\/p><h1>Work board<\/h1><\/div>/);
+  const queue = staffScreen(controlState());
+  assert.match(queue, /<p class="page-line">Office workspace<\/p><h1>Follow-ups<\/h1><\/div>/);
+  for (const html of [board, queue]) assert.doesNotMatch(html, /class="overline"/);
+});
+
+test("page header: Add a case keeps its capitals line, intro and way back; it is offered on Follow-ups and All cases", () => {
+  const add = staffScreen(controlState(STAFF_PAGES[3][1]));
+  assert.match(add, /<span class="overline">OFFICE · ADD A CASE<\/span><h1>Add a case<\/h1><p>Enter a walk-in client&#39;s answers yourself\./);
+  assert.match(add, /data-action="open-board"[^>]*>[^]*?Back to Follow-ups<\/button>/);
+  for (const over of [{}, { screen: "office-cases" }])
+    assert.match(staffScreen(controlState(over)), /<div class="page-actions"><button[^>]*data-action="open-add-case"/);
+  assert.doesNotMatch(staffScreen(controlState({ workspaceSide: "cases" })), /open-add-case/);
+});
+
+test("page header: the setup screen has no control; an uncleared workspace admin's page has the header without one", () => {
+  const uncleared = (screen) =>
+    controlState({
+      screen,
+      principal: {
+        access: "staff",
+        personId: "person-riley",
+        clearance: { cleared: false, missing: [{ kind: "form13615" }], capabilities: [], isAdmin: true, scheduleViewer: true },
+      },
+    });
+  // Even with an answer that says canCheckIn.
+  const setup = staffScreen(uncleared("staff"));
+  assert.match(setup, /Finish your setup for this season/);
+  assert.doesNotMatch(setup, /check-in-control|page-header/);
+  for (const screen of ["office-volunteers", "office-updates", "office-settings", "schedule"]) {
+    const html = staffScreen(uncleared(screen));
+    assert.match(html, /class="page-intro page-header"/, screen);
+    assert.doesNotMatch(html, /check-in-control/, screen);
   }
 });
 
-test("strip: appShell renders the strip first in .app-main and nothing without one", () => {
-  const html = appShell({ sidebar: "<nav></nav>", body: "<main></main>", strip: "<div class=\"check-in-strip\"></div>" });
-  assert.match(html, /<div class="app-main"><div class="check-in-strip"><\/div><main><\/main><\/div>/);
+test("page header: appShell draws the page straight in .app-main", () => {
   assert.match(appShell({ sidebar: "<nav></nav>", body: "<main></main>" }), /<div class="app-main"><main><\/main><\/div>/);
 });
 
-test("strip: the stylesheet wraps it and gives its button 44 px", () => {
+test("page header: the stylesheet gives the control a 40 px button, and a 44 px one on its own line when narrow", () => {
   const css = readFileSync(fileURLToPath(new URL("../src/styles.css", import.meta.url)), "utf8");
-  const rule = css.match(/\.check-in-strip\s*\{[^}]*\}/)?.[0] ?? "";
-  assert.match(rule, /display:\s*flex/);
-  assert.match(rule, /flex-wrap:\s*wrap/);
-  assert.match(rule, /gap:/);
-  assert.match(rule, /max-width:\s*100%/);
-  assert.match(css, /\.check-in-strip \.btn\s*\{[^}]*min-height:\s*44px/);
+  const block = css.slice(css.indexOf("/* The staff page header"), css.indexOf("/* end staff page header */"));
+  assert.ok(block.length > 0, "the block is there");
+  assert.match(block, /\.check-in-control \.btn,[^{]*\{[^}]*min-height:\s*40px/);
+  assert.match(block, /\.checked-in \.check-in-since::before\s*\{[^}]*background:\s*var\(--vt-progress\)/);
+  const narrow = block.slice(block.indexOf("@media (max-width: 800px)"));
+  assert.match(narrow, /\.check-in-control\s*\{[^}]*width:\s*100%/);
+  assert.match(narrow, /\.check-in-control \.btn,[^{]*\{[^}]*min-height:\s*var\(--vt-tap\)/);
+  assert.doesNotMatch(css, /check-in-strip/);
 });
 
 // A tab this window opened: enough of a document for writeTab.
@@ -2286,13 +2299,13 @@ test("Keep editing finds Switch to Cases by its id, not the sidebar's Cases", ()
   assert.equal(focusSelectors(describeFocus(hint))[0], '[id="switch-to-cases"]');
 });
 
-test("issue 147: on a phone a staff page's intro is compact and Back sits on the overline's row", () => {
+test("issue 147: on a phone a staff page's header is compact and Back sits on the overline's row", () => {
   const css = readFileSync(fileURLToPath(new URL("../src/styles.css", import.meta.url)), "utf8");
-  const start = css.indexOf("/* Issue 147, on a phone: a staff page's intro");
+  const start = css.indexOf("/* The staff page header");
   assert.ok(start > 0, "the block is there");
   const block = /@media \(max-width: 800px\)\s*\{([\s\S]*?)\n\}/.exec(css.slice(start))?.[1] ?? "";
-  assert.match(block, /\.app-main \.page-intro h1\s*\{[^}]*font-size:\s*24px/);
-  assert.match(block, /\.app-main \.page-intro > \[data-action="open-board"\]\s*\{[^}]*grid-row:\s*1/);
+  assert.match(block, /\.app-main \.page-header h1\s*\{[^}]*font-size:\s*28px/);
+  assert.match(block, /\.page-heading > \[data-action="open-board"\]\s*\{[^}]*grid-row:\s*1/);
 });
 // Issue 147 follow-ups from PR 288's list.
 test("issue 147: on a staff screen the connection notice starts after the fixed sidebar toggle", () => {
@@ -2451,4 +2464,13 @@ test("signing out or opening another case before the browser is idle loads nothi
     assert.deepEqual(staff.made.loaded, []);
     assert.equal(staff.made.pdfLib, 0);
   }
+});
+
+// app.mjs has no DOM harness: the narrow side menu's wiring is pinned at the
+// source, and the controller's half is tested in controller.test.mjs.
+test("app.mjs closes the side menu when the window becomes narrow, and gives it back when it is wide again", () => {
+  const app = readFileSync(fileURLToPath(new URL("../src/app.mjs", import.meta.url)), "utf8");
+  assert.match(app, /const narrow = window\.matchMedia\("\(max-width: 800px\)"\);/);
+  assert.match(app, /narrow: \(\) => narrow\.matches,/);
+  assert.match(app, /narrow\.addEventListener\("change",[\s\S]{0,500}controller\.setSidebar\(false, \{ remember: false \}\)[\s\S]{0,300}controller\.restoreSidebar\(\)/);
 });

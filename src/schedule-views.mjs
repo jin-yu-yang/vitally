@@ -18,6 +18,7 @@ import {
   scheduleRows,
   nyToday,
 } from "./volunteer-schedule.mjs";
+import { pageHeader, checkInControl } from "./page-header.mjs";
 import { barLabel, barPlacement, checkInTags, timeOptions, missedNote } from "./volunteer-check-in.mjs";
 
 // Why a shift doesn't count, in the order the database gives them.
@@ -186,7 +187,7 @@ function dayBody(day, admin) {
 }
 
 /**
- * The Schedule page: its intro, the day picker and the day. Whether it edits
+ * The Schedule page: its header, the day picker and the day. Whether it edits
  * is the read's own `canEdit`, never the sidebar's view of the person.
  */
 export function scheduleScreen(state) {
@@ -199,7 +200,6 @@ export function scheduleScreen(state) {
   const addShift = admin && day?.hours ? button("+ Add shift", "open-add-shift", "primary", disabled(state?.busy)) : "";
   const addCheckIn =
     admin && date && date <= nyToday(Date.now()) ? button("+ Add check-in", "add-check-in", "secondary", disabled(state?.busy)) : "";
-  const add = addShift || addCheckIn ? `<div class="page-actions">${addShift}${addCheckIn}</div>` : "";
   const picker = `<div class="schedule-daybar">${button("‹ Prev", "schedule-prev", "secondary", 'aria-label="Previous day"')}<h2 id="schedule-day">${esc(
     date ? dayLabel(date) : "",
   )}</h2>${button("Next ›", "schedule-next", "secondary", 'aria-label="Next day"')}${button("Today", "schedule-today", "text")}</div>`;
@@ -208,7 +208,11 @@ export function scheduleScreen(state) {
     : list === "failed"
       ? unloadedLine("The schedule couldn't load.")
       : loadingLine("Loading the schedule…");
-  return `<main id="main" class="narrow" tabindex="-1"><div class="page-intro"><span class="overline">VOLUNTEERS</span><h1>Schedule</h1>${add}</div><section class="panel schedule-panel" aria-labelledby="schedule-day">${picker}${body}</section></main>`;
+  return `<main id="main" class="narrow" tabindex="-1">${pageHeader({
+    title: "Schedule",
+    checkIn: checkInControl(state),
+    actions: `${addShift}${addCheckIn}`,
+  })}<section class="panel schedule-panel" aria-labelledby="schedule-day">${picker}${body}</section></main>`;
 }
 
 // ---- the shift drawer ----------------------------------------------------

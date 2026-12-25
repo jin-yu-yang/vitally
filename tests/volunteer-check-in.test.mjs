@@ -9,6 +9,7 @@ import {
   missedNote,
   formatHours,
   checkInTags,
+  shiftLine,
   CHECK_IN_REFUSALS,
 } from "../src/volunteer-check-in.mjs";
 
@@ -100,4 +101,17 @@ test("CHECK_IN_REFUSALS has the reasons the check-in RPCs raise that are said", 
   assert.deepEqual(Object.keys(CHECK_IN_REFUSALS).sort(), [
     "DEACTIVATED", "IN_FUTURE", "NOT_ON_ROSTER", "OUT_BEFORE_IN", "OVERLAP",
   ]);
+});
+
+test("shiftLine says the caller's shifts today, and nothing for another day", () => {
+  const today = "2027-02-06";
+  const shift = (startHour, endHour, date = today) => ({ date, startHour, endHour });
+  assert.equal(shiftLine([shift(13, 17)], today), "Your shift: 1–5 pm");
+  assert.equal(shiftLine([shift(9, 13)], today), "Your shift: 9 am–1 pm");
+  assert.equal(shiftLine([shift(10, 12)], today), "Your shift: 10 am–12 pm");
+  assert.equal(shiftLine([shift(20, 24)], today), "Your shift: 8 pm–12 am");
+  assert.equal(shiftLine([shift(10, 11), shift(13, 17)], today), "Your shift: 10–11 am, 1–5 pm");
+  assert.equal(shiftLine([shift(13, 17, "2027-02-05")], today), "");
+  assert.equal(shiftLine([], today), "");
+  assert.equal(shiftLine(undefined, null), "");
 });

@@ -2636,32 +2636,6 @@ textarea::placeholder {
   }
 }
 
-/* The check-in strip (change add-volunteer-check-in, design D6): a slim bar
-   at the top of the main area, above the page title. It wraps rather than
-   scrolling sideways at 390 px, and its button is a 44 px touch target. */
-.check-in-strip {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  justify-content: flex-end;
-  gap: 8px 12px;
-  max-width: 100%;
-  box-sizing: border-box;
-  margin: 0 0 12px;
-  padding: 8px 12px;
-  border: 1px solid var(--vt-line);
-  border-radius: 10px;
-  background: var(--vt-primary-soft);
-}
-.check-in-since {
-  min-width: 0;
-  overflow-wrap: anywhere;
-  font-weight: 600;
-}
-.check-in-strip .btn {
-  min-height: 44px;
-}
-
 /* Sidebar peek (spec 2026-10-04 §8): a collapsed sidebar shown over the page
    while the mouse rests on its toggle or in it. It never pushes the page;
    app.mjs adds .sidebar-peek in place. */
@@ -3336,38 +3310,8 @@ textarea::placeholder {
    the drawer, Add a case, the case pool) or to the shared modal notes, and
    reads the --vt-* tokens only. */
 
-/* ---- The page header's actions (Add a case) ---- */
-.page-intro:has(> .page-actions) {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) auto;
-  column-gap: 24px;
-}
-.page-intro:has(> .page-actions) > * {
-  grid-column: 1;
-}
-.page-intro:has(> .page-actions) > .page-actions {
-  grid-column: 2;
-  grid-row: 2;
-  align-self: center;
-}
-.page-intro .page-actions {
-  display: flex;
-  flex-wrap: wrap;
-  justify-content: flex-end;
-  gap: 10px;
-}
-@media (max-width: 800px) {
-  .page-intro:has(> .page-actions) > .page-actions {
-    grid-column: 1;
-    grid-row: auto;
-    justify-content: flex-start;
-    margin-top: 16px;
-  }
-}
-/* Issue 147, on a phone: a staff page's intro (overline, title, its line,
-   Back) took about 205 px above the case header. The title and its line are
-   a size smaller, the gaps tighter, and Back sits on the overline's row, so
-   the work starts higher. Nothing is left out. */
+/* Issue 147, on a phone: a staff page's title (the setup screen's too) and
+   intro are a size smaller and the gaps tighter, so the work starts higher. */
 @media (max-width: 800px) {
   .app-main .page-intro {
     margin-bottom: 16px;
@@ -3381,25 +3325,102 @@ textarea::placeholder {
     font-size: 14px;
     line-height: 1.5;
   }
-  .app-main .page-intro:has(> [data-action="open-board"]) {
+}
+/* The staff page header (page-header.mjs): the title on the left, then the
+   check-in control and the page's actions on the right. */
+.page-header {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px 24px;
+  margin-bottom: 20px;
+}
+.page-heading {
+  flex: 1 1 320px;
+  min-width: 0;
+}
+.page-header h1 {
+  margin: 0;
+  line-height: 1.1;
+}
+.page-header .page-line {
+  color: var(--vt-muted);
+  line-height: 1.5;
+}
+.page-heading h1 + p {
+  margin-top: 10px;
+}
+.page-header .page-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+}
+/* Check in, or since when and Check out: beside the title. */
+.check-in-control {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  max-width: 100%;
+  font-size: 15px;
+  color: var(--vt-muted);
+}
+.check-in-control .btn,
+.page-header .page-actions .btn {
+  min-height: 40px;
+  padding: 6px 16px;
+}
+.checked-in .check-in-since::before {
+  content: "";
+  display: inline-block;
+  width: 8px;
+  height: 8px;
+  margin-right: 8px;
+  border-radius: 50%;
+  background: var(--vt-progress);
+}
+/* Narrow: a smaller title, then the control on its own line, then the
+   actions. Back sits on the overline's row, so the work starts higher
+   (issue 147). */
+@media (max-width: 800px) {
+  .page-header {
+    gap: 12px;
+  }
+  .page-heading {
+    flex-basis: 100%;
+  }
+  .app-main .page-header h1 {
+    margin: 0;
+    font-size: 28px;
+  }
+  .check-in-control {
+    width: 100%;
+    justify-content: space-between;
+  }
+  .check-in-control .btn,
+  .page-header .page-actions .btn {
+    min-height: var(--vt-tap);
+  }
+  .page-heading:has(> [data-action="open-board"]) {
     display: grid;
     grid-template-columns: minmax(0, 1fr) auto;
     align-items: center;
     column-gap: 12px;
   }
-  .app-main .page-intro:has(> [data-action="open-board"]) > * {
+  .page-heading:has(> [data-action="open-board"]) > * {
     grid-column: 1 / -1;
   }
-  .app-main .page-intro:has(> [data-action="open-board"]) > .overline {
+  .page-heading:has(> [data-action="open-board"]) > .overline {
     grid-column: 1;
     grid-row: 1;
+    margin-bottom: 0;
   }
-  .app-main .page-intro > [data-action="open-board"] {
+  .page-heading > [data-action="open-board"] {
     grid-column: 2;
     grid-row: 1;
     justify-self: end;
   }
 }
+/* end staff page header */
 
 /* ---- Follow-ups: the office queue ---- */
 /* The Invite a client panel sits under the queue as a card of the same shape. */

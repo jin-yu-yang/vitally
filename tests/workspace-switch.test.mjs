@@ -114,8 +114,8 @@ test("Workload follows admin on either side", () => {
 test("a stored office screen on Cases falls back to the board", () => {
   const html = draw(["admin", "reviewer"], { screen: "office-cases", workspaceSide: "cases" });
   assert.match(html, /Work board/);
-  assert.doesNotMatch(html, /Case pool/);
-  assert.match(draw(["admin", "reviewer"], { screen: "office-cases" }), /Case pool/);
+  assert.doesNotMatch(html, /<h1>All cases/);
+  assert.match(draw(["admin", "reviewer"], { screen: "office-cases" }), /<h1>All cases<\/h1>/);
 });
 
 test("one record draws both case pages", () => {

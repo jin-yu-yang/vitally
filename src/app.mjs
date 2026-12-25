@@ -153,6 +153,8 @@ if (!config) {
     cooldownSeconds: config.authResendCooldownSeconds,
   });
   const store = createStore(supabase);
+  // Where the side menu lies over the page (styles.css uses the same width).
+  const narrow = window.matchMedia("(max-width: 800px)");
   const controller = createController({
     store,
     auth,
@@ -165,6 +167,7 @@ if (!config) {
     languages: [...(navigator.languages ?? [navigator.language])],
     demoTools: demoToolsFromConfig(config),
     reload: () => location.reload(),
+    narrow: () => narrow.matches,
   });
   // The screen language now, for text this file writes itself.
   const screenLang = () => viewLang(controller.getState());
@@ -337,6 +340,8 @@ if (!config) {
         ? state.screen
         : `${state.screen}|${state.selectedCaseId}|${controller.currentSubstep()}`;
     const wasV2 = v2OnPage();
+    // A page chosen in a peek over a narrow window: the peek goes with it.
+    if (focus && narrow.matches) peek.collapsed();
     // A full rebuild replaces the fields, so remember where the keyboard was.
     // `describeFocus` decides what can be read; nothing it does may throw here,
     // because this runs before the page is replaced.
@@ -2533,13 +2538,14 @@ if (!config) {
       case "save-shift":
         await saveShiftFromDrawer(by);
         break;
-      // The check-in strip (change add-volunteer-check-in): sent at once,
+      // The check-in control (change add-volunteer-check-in): sent at once,
       // nothing asked. Focus, restore and realtime re-read it in the controller.
       case "check-in":
-        await controller.checkIn();
-        break;
       case "check-out":
-        await controller.checkOut();
+        await (action === "check-in" ? controller.checkIn() : controller.checkOut());
+        // The busy button could not hold the keyboard: it goes to the button
+        // now there, unless the person has moved on.
+        if (!root.contains(document.activeElement)) root.querySelector("#check-in-button")?.focus();
         break;
       case "remove-shift":
         // Asked over the drawer; the drawer's opener stays the one to go back to.
@@ -3063,8 +3069,9 @@ if (!config) {
         {
           // Pinning needs no peek call: the render's applyPeek → setPinned(true)
           // ends a peek. Collapsing marks the pointer as not to re-peek.
+          // A narrow window's menu always starts closed, so it is not saved.
           const wasOpen = controller.getState().sidebarOpen;
-          controller.toggleSidebar();
+          controller.toggleSidebar({ remember: !narrow.matches });
           if (wasOpen) peek.collapsed();
         }
         break;
@@ -3838,6 +3845,15 @@ if (!config) {
       true,
     );
   window.addEventListener("resize", () => placeMenu());
+  // A window made narrow closes the side menu, which would now lie over the
+  // page; made wide again, it is as the person left it.
+  narrow.addEventListener("change", () => {
+    if (narrow.matches) {
+      const inside = root.querySelector("#app-sidebar")?.contains(document.activeElement);
+      controller.setSidebar(false, { remember: false });
+      if (inside) root.querySelector(".sidebar-toggle")?.focus();
+    } else controller.restoreSidebar();
+  });
 
   // Dialogs keep the keyboard inside them, and Escape always closes.
   document.addEventListener("keydown", (event) => {

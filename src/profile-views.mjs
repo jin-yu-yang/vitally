@@ -8,6 +8,7 @@ import { reviewLine } from "./clearance.mjs";
 import { ROLES, CERTIFICATES, WORKS, LANGUAGES } from "./volunteer-roster.mjs";
 import { accountLabel } from "./volunteer-views.mjs";
 import { shiftLine } from "./volunteer-schedule.mjs";
+import { pageHeader, checkInControl } from "./page-header.mjs";
 
 const when = (condition, html) => (condition ? html : "");
 const labelOf = (list, value) => list.find((entry) => entry.value === value)?.label ?? value;
@@ -22,8 +23,8 @@ const DAYS = Object.freeze([
   ["sun", "Sunday"],
 ]);
 
-const frame = (body) =>
-  `<main id="main" class="narrow" tabindex="-1"><div class="page-intro"><span class="overline">MY PROFILE</span><h1>My profile</h1></div>${body}</main>`;
+const frame = (state, body) =>
+  `<main id="main" class="narrow" tabindex="-1">${pageHeader({ title: "My profile", checkIn: checkInControl(state) })}${body}</main>`;
 
 const field = (id, label, name, value, { type = "text", maxlength = 80, extra = "" } = {}) =>
   `<label class="field" for="${id}"><span>${label}</span><input id="${id}" name="${name}" type="${type}" value="${esc(
@@ -133,9 +134,9 @@ export function myProfilePage(state) {
   const list = state?.lists?.myProfile ?? "loading";
   // A failed read, or none yet: no Save form, which could only do nothing.
   if (!p || list === "failed") {
-    if (list === "failed") return frame(unloadedLine("My profile couldn't load."));
-    return frame(loadingLine("Loading My profile…"));
+    if (list === "failed") return frame(state, unloadedLine("My profile couldn't load."));
+    return frame(state, loadingLine("Loading My profile…"));
   }
   const busy = state?.busy === true;
-  return frame(`${detailsSection(p, busy)}${seasonSection(p)}${shiftsSection(state)}${sendSection(p, busy)}`);
+  return frame(state, `${detailsSection(p, busy)}${seasonSection(p)}${shiftsSection(state)}${sendSection(p, busy)}`);
 }

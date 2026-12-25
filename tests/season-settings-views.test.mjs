@@ -282,9 +282,9 @@ const staffState = (clearance, over = {}) => ({
   ...over,
 });
 
-test("the page has its overline and title, and its sidebar link is current", () => {
+test("the page has its title alone, and its sidebar link is current", () => {
   const html = staffScreen(staffState(cleared({ isAdmin: true, isSiteCoordinator: true, capabilities: ["admin"] })));
-  assert.match(html, />OFFICE · ADMIN</);
+  assert.doesNotMatch(html, /OFFICE · ADMIN/);
   assert.match(html, /<h1>Season settings<\/h1>/);
   assert.match(html, /data-action="open-season-settings" aria-current="page"/);
   assert.match(html, /2027 for TY 2026/);
