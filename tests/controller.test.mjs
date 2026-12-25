@@ -2262,6 +2262,57 @@ test("the case tab is this window's, and resets for another case and sign-out", 
   again.controller.stop();
 });
 
+// Change streamline-work-lists-and-case-page: the folded Intake answers.
+test("opened answer sections last through tabs, live updates and a reload, and end with the case", async () => {
+  const shared = fakeSession();
+  const store = fakeStore({
+    principal: { userId: "p1", workspaceId: "w1", access: "staff", personId: "alex" },
+    people: [{ id: "alex", name: "Alex", capabilities: ["prepare"] }],
+    cases: [
+      { id: "case-a", reference: "VT-AAAA-AAAA", stage: "preparing", revision: 1, answers: {} },
+      { id: "case-b", reference: "VT-BBBB-BBBB", stage: "preparing", revision: 1, answers: {} },
+    ],
+  });
+  const { controller, renders } = build({ store, sessionStorage: shared });
+  const panels = (from = controller) => from.getState().openPanels;
+  await controller.start();
+  await controller.selectCase("case-a");
+  controller.togglePanel("edit-contact");
+  let before = renders.count;
+  controller.toggleAnswers("income");
+  assert.equal(renders.count, before + 1);
+  controller.toggleAnswers("about");
+  assert.deepEqual(panels(), ["edit-contact", "answers:income", "answers:about"]);
+  controller.toggleAnswers("about");
+  assert.deepEqual(panels(), ["edit-contact", "answers:income"]);
+
+  controller.setCaseTab("documents");
+  controller.setCaseTab("intake");
+  await store.handlers.onChange({ table: "cases", eventType: "UPDATE", id: "case-a", caseId: "case-a" });
+  controller.navigate("staff");
+  await controller.selectCase("case-a");
+  assert.deepEqual(panels(), ["edit-contact", "answers:income"]);
+
+  // Open all and Close all replace the sections only, in one change each.
+  before = renders.count;
+  controller.setAnswersOpen(["about", "income"]);
+  assert.equal(renders.count, before + 1);
+  assert.deepEqual(panels(), ["edit-contact", "answers:about", "answers:income"]);
+  controller.setAnswersOpen([]);
+  assert.deepEqual(panels(), ["edit-contact"]);
+  controller.toggleAnswers("income");
+  controller.stop();
+
+  const again = build({ store, sessionStorage: shared }).controller;
+  await again.start();
+  assert.ok(panels(again).includes("answers:income"), "a reload keeps them");
+  await again.selectCase("case-b");
+  assert.deepEqual(panels(again), []);
+  await again.selectCase("case-a");
+  assert.deepEqual(panels(again), [], "the first case opens folded again");
+  again.stop();
+});
+
 // ---------------------------------------------------------------------------
 // The office drawers
 // ---------------------------------------------------------------------------

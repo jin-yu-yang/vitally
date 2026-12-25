@@ -4862,6 +4862,20 @@ export function createController({
     show();
   }
 
+  // The staff page's folded answers: a section is open while
+  // `answers:<step id>` is in `openPanels`, which ends with the case.
+  const toggleAnswers = (stepId) => togglePanel(`answers:${stepId}`);
+
+  // Open all and Close all, in one change: exactly these sections are open.
+  function setAnswersOpen(stepIds) {
+    state.openPanels = [
+      ...state.openPanels.filter((name) => !name.startsWith("answers:")),
+      ...stepIds.map((id) => `answers:${id}`),
+    ];
+    persistSession();
+    show();
+  }
+
   // The household card's Remove: the member leaves the draft, its revealed ids
   // go, and the ids of the members after it move down by one.
   function removeMember(index, group = "hh") {
@@ -6618,6 +6632,8 @@ export function createController({
     backToSummary,
     setRailExpanded,
     setSummaryShut,
+    toggleAnswers,
+    setAnswersOpen,
     removeMember,
     saveAnswers,
     reconcileAnswers,

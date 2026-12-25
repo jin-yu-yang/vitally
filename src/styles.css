@@ -6089,24 +6089,92 @@ textarea::placeholder {
   font-size: 13px;
   color: var(--vt-muted);
 }
+/* Each step is a card that folds. Its body is hidden while folded. */
+.staff-answers {
+  padding: 0;
+}
+.staff-answers .section-head {
+  flex-wrap: wrap;
+  gap: 4px 16px;
+  margin-bottom: 0;
+}
+.staff-answers .section-head h2 {
+  font-size: 21px;
+}
+.staff-answers .section-head .btn.text {
+  margin-right: -12px;
+  color: var(--vt-ink);
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
 .answers-step {
-  margin-top: 20px;
-  padding-top: 14px;
-  border-top: 1px solid var(--vt-line);
+  margin-bottom: 12px;
 }
 .answers-step > h3 {
-  margin: 0 0 6px;
-  font-size: 16px;
+  margin: 0;
+  font-size: 20px;
+}
+.answers-toggle {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  width: 100%;
+  min-height: 60px;
+  padding: 10px 24px;
+  border: 0;
+  border-radius: 13px;
+  background: none;
+  color: var(--vt-ink);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+.answers-toggle:hover {
+  background: var(--vt-background);
+}
+.answers-toggle .icon {
+  flex: none;
+  width: 20px;
+  height: 20px;
+  color: var(--vt-muted);
+  transition: transform 0.15s;
+}
+.answers-toggle[aria-expanded="true"] .icon {
+  transform: rotate(180deg);
+}
+.answers-title {
+  flex: 1;
+  min-width: 0;
+}
+.answers-unsure {
+  flex: none;
+  padding: 3px 10px;
+  border-radius: var(--vt-radius-sm);
+  background: var(--vt-stage-amend-bg);
+  color: var(--vt-stage-amend);
+  font-size: 15px;
+  font-weight: 600;
+}
+.answers-body {
+  padding: 0 24px 20px;
 }
 .answers-sub {
-  margin-top: 10px;
+  padding-top: 18px;
+}
+.answers-sub:first-child {
+  padding-top: 4px;
 }
 .answers-sub > h4 {
   margin: 0;
-  font-size: 12px;
-  letter-spacing: 0.02em;
-  text-transform: uppercase;
-  color: var(--vt-muted);
+  padding-bottom: 8px;
+  border-bottom: 2px solid var(--vt-primary-soft);
+  font-size: 17px;
+  color: var(--vt-primary);
+}
+@media (prefers-reduced-motion: reduce) {
+  .answers-toggle .icon {
+    transition: none;
+  }
 }
 .answers-v2 .detail-row {
   flex-wrap: wrap;
@@ -6229,6 +6297,54 @@ textarea::placeholder {
   flex-shrink: 0;
 }
 
+/* The staff answers: every question beside its answer, in the same two columns
+   for every row of every section. A shaded row grows outward, so its columns
+   stay in line with the others. */
+.answers-step .detail-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1.25fr) minmax(0, 1fr);
+  gap: 2px 32px;
+  padding: 11px 0;
+  font-size: 17px;
+  line-height: 1.45;
+}
+.answers-step .detail-row:last-child {
+  border-bottom: 0;
+}
+.answers-step .detail-row > span {
+  color: var(--vt-muted);
+}
+.answers-step .detail-row > strong {
+  font-weight: 600;
+  text-align: left;
+}
+.answers-step .detail-row:is(.is-not-sure, .is-missing) {
+  margin: 4px -12px;
+  padding-inline: 12px;
+  border-bottom: 0;
+}
+.answers-step .is-not-sure > strong {
+  color: var(--vt-stage-amend);
+}
+.staff-answers .not-sure-count {
+  margin-bottom: 14px;
+  padding: 12px 18px;
+  border: 0;
+  font-size: 17px;
+}
+@media (max-width: 800px) {
+  .answers-toggle {
+    padding: 10px 16px;
+    font-size: 18px;
+  }
+  .answers-body {
+    padding: 0 16px 14px;
+  }
+  .answers-step .detail-row {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
 /* The contact card and the materials card. */
 .contact-card .btn,
 .materials-card .btn {
@@ -6286,67 +6402,118 @@ textarea::placeholder {
   }
 }
 /* The staff document checklist (Documents tab). */
-.doc-checklist h3 {
-  margin: 20px 0 8px;
+.doc-checklist .section-head {
+  margin-bottom: 2px;
+}
+.doc-checklist .section-head h2 {
+  font-size: 21px;
+  line-height: 1.35;
+}
+.doc-checklist > .field-note {
+  margin: 0;
   font-size: 15px;
 }
-.doc-rows {
-  display: grid;
-  gap: 10px;
+.doc-checklist h3 {
+  margin: 20px 0 0;
+  padding-bottom: 8px;
+  border-bottom: 2px solid var(--vt-primary-soft);
+  font-size: 17px;
+  color: var(--vt-primary);
 }
 .doc-row {
-  padding: 14px 16px;
-  border: 1px solid var(--vt-line);
-  border-radius: var(--vt-radius);
-  background: var(--vt-surface);
+  display: flex;
+  align-items: center;
+  gap: 4px 14px;
+  min-height: 60px;
+  padding: 7px 0;
+  border-bottom: 1px solid var(--vt-line);
+}
+.doc-row:last-child {
+  border-bottom: 0;
 }
 .doc-row:focus-visible,
 .doc-row .doc-status:focus-visible {
   outline: 3px solid var(--vt-primary);
   outline-offset: 2px;
 }
-.doc-row-head {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  justify-content: space-between;
-  gap: 4px 12px;
+.doc-what {
+  flex: 1;
+  min-width: 0;
 }
 .doc-label {
-  min-width: 0;
+  display: block;
   overflow-wrap: anywhere;
   color: var(--vt-ink);
-}
-.doc-group {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  font-size: 13px;
+  font-size: 17px;
   font-weight: 600;
-  color: var(--vt-muted);
-}
-.doc-group .icon {
-  width: 14px;
-  height: 14px;
-}
-.doc-group.is-needed {
-  color: var(--vt-stage-prep);
+  line-height: 1.35;
 }
 .doc-row .doc-owner,
-.doc-row .doc-why {
-  margin: 4px 0 0;
-  font-size: 13px;
+.doc-row .doc-why,
+.doc-row .field-note {
+  margin: 0;
+  overflow-wrap: anywhere;
+  font-size: 15px;
   color: var(--vt-muted);
 }
+.doc-row .doc-why,
+.doc-row .field-note {
+  font-size: 14px;
+}
+.doc-mark {
+  color: var(--vt-stage-amend);
+  font-weight: 600;
+}
+.doc-row .btn.secondary {
+  flex: none;
+  padding: 8px 14px;
+}
 .doc-row .doc-status {
-  margin-top: 8px;
+  flex: none;
+  margin: 0;
 }
-.doc-row .doc-marks {
-  margin-top: 10px;
+/* The status and its menu. Its words say the status; the colour only helps. */
+.doc-menu {
+  flex: none;
 }
-@media (max-width: 480px) {
-  .doc-row .doc-marks .btn {
-    flex: 1 1 100%;
+.doc-menu .menu-button {
+  justify-content: space-between;
+  width: 202px;
+  font-size: 16px;
+}
+.doc-menu .menu-list {
+  right: 0;
+  left: auto;
+  width: 220px;
+}
+.doc-menu:is(.is-not_done, .is-later, .is-none) .menu-button {
+  color: var(--vt-muted);
+}
+.doc-menu.is-sent .menu-button {
+  color: var(--vt-stage-amend);
+}
+.doc-menu.is-received .menu-button {
+  color: var(--vt-primary);
+}
+.doc-menu.is-verified .menu-button {
+  color: var(--vt-stage-filing);
+}
+@media (max-width: 800px) {
+  .doc-row {
+    flex-wrap: wrap;
+  }
+  .doc-what {
+    flex-basis: 100%;
+  }
+  /* Narrow enough to stay beside Mark received on a phone. */
+  .doc-menu .menu-button {
+    width: auto;
+    padding-inline: 0 4px;
+    font-size: 15px;
+  }
+  .doc-menu .menu-list {
+    right: auto;
+    left: 0;
   }
 }
 /* The version-2 Add a case: step headings, one accordion per part, the

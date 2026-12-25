@@ -546,6 +546,7 @@ export function staffScreen(state) {
         draftAnswers: state.draftAnswers,
         dirty: state.dirty,
         openPanels: state.openPanels,
+        openMenu: state.openMenu ?? null,
         caseTab: state.caseTab,
         // The Log contact form's time field starts at now (New York).
         now: Date.now(),

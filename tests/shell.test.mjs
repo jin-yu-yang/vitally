@@ -505,7 +505,50 @@ test("app.mjs handles the staff checklist's actions", () => {
   }
   const move = app.slice(app.indexOf('case "move-card":'), app.indexOf('case "print-summary":'));
   assert.match(move, /controller\.setDocumentGroup\(target\.dataset\.slot, target\.dataset\.group\)/);
-  assert.match(move, /doc-\$\{dashed\(slot\)\}-status/);
+  assert.match(move, /focusCard\(slot\)/);
+  const mark = app.slice(app.indexOf('case "mark-card":'), app.indexOf('case "move-card":'));
+  assert.match(mark, /focusCard\(slot\)/);
+  // The status menu first (staff), then the status line (clients, and staff
+  // who may not mark), then the row.
+  const focusCard = app.slice(app.indexOf("function focusCard("), app.indexOf("async function runNavigation("));
+  const order = ["`menu-doc-${id}`", "`doc-${id}-status`", "`doc-${id}`"].map((id) => focusCard.indexOf(id));
+  assert.ok(order[0] > 0 && order[0] < order[1] && order[1] < order[2], order.join());
+});
+
+// Change streamline-work-lists-and-case-page.
+test("app.mjs folds the answers, and an action chosen in a menu closes it first", () => {
+  const app = appSource();
+  assert.match(app, /case "toggle-answers":[\s\S]{0,120}controller\.toggleAnswers\(target\.dataset\.step\)/);
+  assert.match(app, /case "open-all-answers":\s*case "close-all-answers":[\s\S]{0,500}controller\.setAnswersOpen\(/);
+  const click = app.slice(app.indexOf("if (busyControl(target)) pressed = describeFocus(target);"), app.indexOf("else await runNavigation(target.dataset.action, target, by);"));
+  assert.match(click, /getAttribute\("role"\) === "menuitem"[\s\S]*closeMenuInPlace\(\)/);
+});
+
+test("a document's button is found again by its card and status, never another card's", () => {
+  const focus = describeFocus({ tagName: "BUTTON", id: "", name: "", dataset: { action: "mark-card", slot: "w2.tp", status: "received" } });
+  assert.deepEqual(focusSelectors(focus), ['[data-action="mark-card"][data-slot="w2.tp"][data-status="received"]']);
+});
+
+test("an open status menu and opened answers reach both case pages", () => {
+  const answers = { service: "drop_off", inc_wages: "yes" };
+  const savedCase = { id: "c1", reference: "VT-TEST-0001", stage: "received", revision: 1, answers, participants: [], reviews: [], documentCards: [] };
+  const office = {
+    principal: { access: "staff", personId: "p-sam", personName: "Sam", clearance: cleared({ isAdmin: true }) },
+    connection: "online", people: [{ id: "p-sam", name: "Sam", capabilities: ["admin"] }], cases: [], assistance: [],
+    screen: "staff-case", savedCase, openPanels: ["answers:income"], openMenu: "doc-photo_id-tp",
+  };
+  const volunteer = {
+    ...office,
+    principal: { access: "staff", personId: "p-lee", personName: "Lee", clearance: cleared() },
+    people: [{ id: "p-lee", name: "Lee", capabilities: ["prepare"] }],
+    savedCase: { ...savedCase, stage: "preparing", preparerId: "p-lee", participants: ["p-lee"] },
+  };
+  for (const state of [office, volunteer]) {
+    const html = staffScreen(state);
+    assert.match(html, /<div id="answers-income" class="answers-body">/);
+    assert.match(html, /<div id="answers-about" class="answers-body" hidden>/);
+    assert.match(html, /id="menu-doc-photo_id-tp-list" role="menu"/);
+  }
 });
 
 // PR 4 (the office screens) styles its new containers in one marked block of

@@ -15,6 +15,7 @@ import {
 import { decorateStaffCase, renderStaffCase } from "../src/staff-views.mjs";
 import { makeSampleAnswers } from "../src/sample-data.mjs";
 import { CONTACT_FIELDS } from "../src/intake-catalogue.mjs";
+import { cardsFor } from "../src/document-cards.mjs";
 import { staffScreen, dialog } from "../src/views.mjs";
 import { DIALOG_CAPABILITY } from "../src/role-gates.mjs";
 import { payloadFor } from "../src/case-actions.mjs";
@@ -1087,7 +1088,8 @@ test("the office page's Documents tab starts with the checklist for a submitted 
     materials: [],
     documentCards: [],
   });
-  const html = renderAdminCase(record, { person: SAM });
+  const slot = cardsFor({ ...sample, ...answers }, [])[0].slotId.replace(/\./g, "-");
+  const html = renderAdminCase(record, { person: SAM, openMenu: `doc-${slot}` });
   const tab = html.match(
     /id="case-panel-documents"[^>]*>([\s\S]*?)<div role="tabpanel" id="case-panel-followup"/,
   )[1];
@@ -1096,7 +1098,18 @@ test("the office page's Documents tab starts with the checklist for a submitted 
   assert.match(tab, /data-action="mark-card"/, "Sam works every case: the marks show");
   // Alex does not prepare this one: the office page offers him no marks.
   const forAlex = renderAdminCase({ ...record, preparerId: "someone-else" }, { person: ALEX });
-  assert.doesNotMatch(forAlex, /data-action="mark-card"/);
+  assert.doesNotMatch(forAlex, /data-action="(?:mark-card|toggle-menu)"/);
+});
+
+test("the office page folds the answers by section, and opens the ones the window opened", () => {
+  const { tp_phone, ...answers } = makeSampleAnswers({ seed: 2 });
+  const record = officeCase({ stage: "received", intakeVersion: 2, answers, contact: { phone: tp_phone }, materials: [], documentCards: [] });
+  const bodies = (openPanels) =>
+    [...intakeTab(renderAdminCase(record, { person: SAM, openPanels })).matchAll(/<div id="answers-([a-z]+)" class="answers-body"( hidden)?>/g)]
+      .filter(([, , hidden]) => !hidden)
+      .map(([, step]) => step);
+  assert.deepEqual(bodies([]), []);
+  assert.deepEqual(bodies(["answers:about"]), ["about"]);
 });
 
 // ---------------------------------------------------------------------------

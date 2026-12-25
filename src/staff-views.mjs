@@ -21,7 +21,7 @@ import {
 import { defaultTaxYear } from "./tax-year.mjs";
 import { canLabelCase, canManageLabels, labelNameTaken, LABEL_COLORS } from "./case-labels.mjs";
 import { formatAnswer, sendable } from "./intake-form.mjs";
-import { clearFilters, filterMenu } from "./menu.mjs";
+import { clearFilters, filterMenu, menu } from "./menu.mjs";
 import { caseLink } from "./case-names.mjs";
 import { exitFormSource, exitFormNote } from "./exit-form-source.mjs";
 import { cardsFor, CARD_SUBSTEPS } from "./document-cards.mjs";
@@ -1101,8 +1101,8 @@ export function filingPanel(record) {
 }
 
 // The answers, read by step and sub-step.
-export function answersPanel(record, { person } = {}) {
-  return answersPanelV2(record, { showContact: canSeeContact(record, person) });
+export function answersPanel(record, { person, openPanels = [] } = {}) {
+  return answersPanelV2(record, { showContact: canSeeContact(record, person), openPanels });
 }
 
 const CONTACT_QUESTION_IDS = new Set(Object.keys(CONTACT_FIELDS));
@@ -1151,21 +1151,33 @@ function answerRows(question, value, options) {
     : { rows: [answerRow(wording(question, options), text)], notSure: 0 };
 }
 
+// One step of the answers: its body is hidden, so nothing in it takes the
+// keyboard, until `answers:<step id>` is in openPanels.
+function answersSection({ id: stepId, title, notSure, body, open }) {
+  const id = esc(stepId);
+  return `<section class="panel answers-step"><h3><button type="button" class="answers-toggle" id="answers-toggle-${id}" data-action="toggle-answers" data-step="${id}" aria-expanded="${open}" aria-controls="answers-${id}"><span class="answers-title">${esc(title)}</span> ${when(
+    notSure,
+    `<span class="answers-unsure">${notSure} not sure</span>`,
+  )}${icon("expand")}</button></h3><div id="answers-${id}" class="answers-body"${open ? "" : " hidden"}>${body}</div></section>`;
+}
+
 /**
- * A version-2 case's answers, read by step and sub-step (spec 2026-10-04 §10).
- * The contact questions show only when `showContact` (D5). Nothing here is
- * editable. "Not sure" is flagged with the words and an icon, and counted.
+ * A version-2 case's answers, read by step and sub-step (spec 2026-10-04 §10),
+ * each step a section that folds. The contact questions show only when
+ * `showContact` (D5). Nothing here is editable. "Not sure" is flagged with the
+ * words and an icon, and counted, in all and on its section's title.
  */
-export function answersPanelV2(record, { showContact = false } = {}) {
+export function answersPanelV2(record, { showContact = false, openPanels = [] } = {}) {
   // A choice the tax year doesn't offer reads as unanswered (offeredAnswers).
   const answers = offeredAnswers(serverAnswersV2(record));
   const variant = variantOf(answers);
   const options = { variant, lang: "en", answers };
   const substeps = substepsFor(2).filter((substep) => substep.kind === "questions");
-  let notSure = 0;
   const steps = stepsFor(2)
     .map((step) => {
-      const subs = substeps
+      const stepTitle = step.title?.en ?? "";
+      let notSure = 0;
+      const body = substeps
         .filter((substep) => substep.step.id === step.id)
         .map((substep) => {
           const rows = substepQuestions(substep.id)
@@ -1182,18 +1194,22 @@ export function answersPanelV2(record, { showContact = false } = {}) {
                 return question.required ? [answerRow(wording(question, options), "Not answered", "is-missing")] : [];
               return read.rows;
             });
-          return rows.length
-            ? `<div class="answers-sub"><h4>${esc(substepTitleOf(substep, { answers }))}</h4>${rows.join("")}</div>`
-            : "";
+          if (!rows.length) return "";
+          const title = substepTitleOf(substep, { answers });
+          return `<div class="answers-sub">${when(title !== stepTitle, `<h4>${esc(title)}</h4>`)}${rows.join("")}</div>`;
         })
         .join("");
-      return subs ? `<section class="answers-step"><h3>${esc(step.title?.en ?? "")}</h3>${subs}</section>` : "";
+      return { id: step.id, title: stepTitle, notSure, body, open: openPanels.includes(`answers:${step.id}`) };
     })
-    .join("");
+    .filter((step) => step.body);
+  const notSure = steps.reduce((sum, step) => sum + step.notSure, 0);
+  const allOpen = steps.length > 0 && steps.every((step) => step.open);
   const count = notSure
     ? `<p class="not-sure-count">${icon("help")} ${notSure} ${notSure === 1 ? "answer is" : "answers are"} "Not sure". Ask about them at the interview.</p>`
     : "";
-  return `<section class="panel answers-v2" aria-labelledby="answers-title"><div class="section-head"><h2 id="answers-title">What the client told us</h2></div><p class="wording-used">Wording used: ${variant === "senior" ? "Senior" : "Standard"}</p>${count}${steps}</section>`;
+  // One button with one id, so a redraw keeps the keyboard on it.
+  const fold = button(allOpen ? "Close all" : "Open all", allOpen ? "close-all-answers" : "open-all-answers", "text", 'id="answers-fold"');
+  return `<section class="answers-v2 staff-answers" aria-labelledby="answers-title"><div class="section-head"><h2 id="answers-title">What the client told us</h2>${fold}</div><p class="wording-used">Wording used: ${variant === "senior" ? "Senior" : "Standard"}</p>${count}${steps.map(answersSection).join("")}</section>`;
 }
 
 // ---------------------------------------------------------------------------
@@ -1385,7 +1401,7 @@ export function shadedPanel(record, rights, ui = {}) {
 // What the Intake answers tab holds, shared with the office page. The draft
 // prints the client's phones, so its buttons follow the contact rule.
 export function intakeAnswersTab(record, rights, ui = {}, person = null) {
-  return `${answersPanel(record, { person })}${when(canSeeContact(record, person), draftTools())}${shadedPanel(record, rights, ui)}${contactCard(record, rights, ui)}${materialsCard(record, rights, ui)}`;
+  return `${answersPanel(record, { person, openPanels: ui.openPanels })}${when(canSeeContact(record, person), draftTools())}${shadedPanel(record, rights, ui)}${contactCard(record, rights, ui)}${materialsCard(record, rights, ui)}`;
 }
 
 // ---------------------------------------------------------------------------
@@ -1402,47 +1418,83 @@ const CARD_STATUS = Object.freeze({
   verified: { word: "Verified by PCDC", icon: "check" },
 });
 
+// What the list says of a card's group. Most are needed, so that says nothing.
 function groupMark(card) {
-  if (card.group === "optional") return { word: "Optional", icon: "file", className: "is-optional" };
-  if (card.group === "needed")
-    return {
-      word: card.baseGroup === "maybe" ? "Needed (moved up by the office)" : "Needed",
-      icon: "pin",
-      className: "is-needed",
-    };
-  return { word: "Maybe needed", icon: "help", className: "is-maybe" };
+  if (card.group === "optional") return "Optional";
+  if (card.group !== "needed") return "Maybe needed";
+  return card.baseGroup === "maybe" ? "Moved up by the office" : "";
 }
 
-function checklistRow(card, { variant, markable, movable, off, answers }) {
+// The next step stays a button in the row; every other mark, both undo steps
+// and Move are in the status menu. The mark a card already has is left out.
+const NEXT_MARK = Object.freeze({ sent: ["received", "Mark received"], received: ["verified", "Mark verified"] });
+function otherMarks(card) {
+  const status = card.status;
+  const optional = card.group === "optional";
+  const confirmed = status === "received" || status === "verified";
+  if (optional && status !== "sent" && !confirmed) return [];
+  return [
+    status === "sent" && ["verified", "Mark verified"],
+    status === "received" && ["sent", "Undo received"],
+    status === "verified" && ["received", "Undo verified"],
+    !optional && status !== "later" && ["later", "Later"],
+    !optional && status !== "none" && ["none", "Don't have"],
+    status !== "not_done" && !confirmed && ["not_done", "Mark as not done"],
+  ].filter(Boolean);
+}
+
+// `rights` says who may mark and move. One of the two refused keeps its actions
+// in the menu, as text with the reason; both refused leaves the status as text.
+function checklistRow(card, { variant, rights, answers, ui }) {
   const id = `doc-${esc(dashedSlot(card.slotId))}`;
   const slot = esc(card.slotId);
-  const group = groupMark(card);
-  const optional = card.group === "optional";
+  const label = card.label?.en;
+  const owner = card.ownerLine?.office ?? card.ownerLine?.en;
+  const mark = groupMark(card);
   const asked = card.ask ? wording(findQuestion(2, card.ask), { variant, answers }) : "";
-  const why = asked ? `<p class="doc-why">Asked by: ${esc(asked)}</p>` : "";
   const status = CARD_STATUS[card.status] ?? CARD_STATUS.not_done;
-  const statusLine = optional && card.status === "not_done"
-    ? ""
-    : `<p class="doc-status is-${esc(card.status)}" id="${id}-status" tabindex="-1">${icon(status.icon)}<span class="sr-only">Status: </span>${esc(status.word)}</p>`;
-  const mark = (value, text) =>
-    button(esc(text), "mark-card", "secondary", `data-slot="${slot}" data-status="${value}"${off}`);
-  const marks =
-    markable && (!optional || ["sent", "received", "verified"].includes(card.status))
-      ? `${optional ? "" : mark("later", "Later")}${optional ? "" : mark("none", "Don't have")}${when(card.status === "sent", `${mark("received", "Mark received")}${mark("verified", "Mark verified")}`)}${when(card.status === "received", `${mark("verified", "Mark verified")}${mark("sent", "Undo received")}`)}${when(card.status === "verified", mark("received", "Undo verified"))}${when(!["not_done", "received", "verified"].includes(card.status), mark("not_done", "Mark as not done"))}`
-      : "";
+  const marking = rights?.markDocumentCard;
+  const moving = rights?.moveDocumentCard;
+  const next = NEXT_MARK[card.status];
+  const item = (decision, action, key, [value, text]) => ({
+    label: text,
+    action,
+    attrs: `data-slot="${slot}" data-${key}="${value}"`,
+    disabled: !decision?.allowed || Boolean(ui.busy),
+    reason: decision?.allowed ? "" : (decision?.reason ?? ""),
+  });
+  const marks = [...(next && !marking?.allowed ? [next] : []), ...otherMarks(card)].map((one) =>
+    item(marking, "mark-card", "status", one),
+  );
   const move =
-    movable && card.baseGroup === "maybe"
-      ? card.group === "maybe"
-        ? button("Move to Needed", "move-card", "secondary", `data-slot="${slot}" data-group="needed"${off}`)
-        : button("Move to Maybe needed", "move-card", "secondary", `data-slot="${slot}" data-group="maybe"${off}`)
-      : "";
-  return `<article class="doc-row" id="${id}" data-slot="${slot}" tabindex="-1"><div class="doc-row-head"><strong class="doc-label">${esc(card.label?.en)}</strong><span class="doc-group ${group.className}">${icon(group.icon)} ${esc(group.word)}</span></div><p class="doc-owner">${esc(card.ownerLine?.office ?? card.ownerLine?.en)}</p>${why}${statusLine}${when(["sent", "received", "verified"].includes(card.status) && card.reportedAt, `<p class="field-note">Client reported it ${esc(formatTime(card.reportedAt))}</p>`)}${when(marks || move, `<div class="doc-marks">${marks}${move}</div>`)}</article>`;
+    card.baseGroup !== "maybe"
+      ? []
+      : [item(moving, "move-card", "group", card.group === "maybe" ? ["needed", "Move to Needed"] : ["maybe", "Move to Maybe needed"])];
+  const items = marking?.allowed || moving?.allowed ? [...(marking ? marks : []), ...(moving ? move : [])] : [];
+  const statusHtml = items.length
+    ? menu({
+        id: `doc-${dashedSlot(card.slotId)}`,
+        label: status.word,
+        name: `Status of ${label}, ${owner}`,
+        open: ui.openMenu === `doc-${dashedSlot(card.slotId)}`,
+        className: `doc-menu is-${card.status}`,
+        items,
+      })
+    : when(
+        card.group !== "optional" || card.status !== "not_done",
+        `<p class="doc-status is-${esc(card.status)}" id="${id}-status" tabindex="-1">${icon(status.icon)}<span class="sr-only">Status: </span>${esc(status.word)}</p>`,
+      );
+  return `<article class="doc-row" id="${id}" data-slot="${slot}" tabindex="-1"><div class="doc-what"><strong class="doc-label">${esc(label)}</strong><p class="doc-owner">${esc(owner)}${when(mark, ` · <span class="doc-mark">${esc(mark)}</span>`)}</p>${when(asked, `<p class="doc-why">Asked by: ${esc(asked)}</p>`)}${when(["sent", "received", "verified"].includes(card.status) && card.reportedAt, `<p class="field-note">Client reported it ${esc(formatTime(card.reportedAt))}</p>`)}</div>${when(
+    next && marking?.allowed,
+    button(esc(next?.[1]), "mark-card", "secondary", `data-slot="${slot}" data-status="${next?.[0]}"${ui.busy ? " disabled" : ""}`),
+  )}${statusHtml}</article>`;
 }
 
 /**
  * The client's document cards, as the office reads them: every card in full,
  * whatever the service, grouped by sub-step. `rights` is
- * `staffEligibility(record, person)`; a refusal is said once at the top.
+ * `staffEligibility(record, person)`; a refusal is said once at the top. `ui` is
+ * `{ busy, openMenu }`.
  */
 export function documentChecklist(record, rights, ui = {}) {
   const answers = serverAnswersV2(record);
@@ -1451,9 +1503,6 @@ export function documentChecklist(record, rights, ui = {}) {
     reportedAt: (record.documentCards ?? []).find((item) => item.slotId === card.slotId)?.reportedAt ?? null,
   }));
   const variant = variantOf(answers);
-  const markable = Boolean(rights?.markDocumentCard?.allowed);
-  const movable = Boolean(rights?.moveDocumentCard?.allowed);
-  const off = ui?.busy ? " disabled" : "";
   const reasons = [
     ...new Set(
       [rights?.markDocumentCard, rights?.moveDocumentCard]
@@ -1465,7 +1514,7 @@ export function documentChecklist(record, rights, ui = {}) {
     const mine = cards.filter((card) => card.substep === name);
     if (!mine.length) return "";
     const title = findSubstep(`documents.${name}`)?.title?.general?.en ?? name;
-    return `<h3>${esc(title)}</h3><div class="doc-rows">${mine.map((card) => checklistRow(card, { variant, markable, movable, off, answers })).join("")}</div>`;
+    return `<h3>${esc(title)}</h3><div class="doc-rows">${mine.map((card) => checklistRow(card, { variant, rights, answers, ui: ui ?? {} })).join("")}</div>`;
   }).join("");
   return `<section class="panel doc-checklist" aria-labelledby="doc-checklist-title"><div class="section-head"><h2 id="doc-checklist-title">Document checklist</h2></div><p class="field-note">From the client's answers. Same-day clients bring these to the visit.</p>${reasons
     .map((reason) => explain({ reason }))
@@ -2473,7 +2522,7 @@ export function renderStaffCase(caseRecord, person, ui = {}) {
       "Intake answers",
       // An applicant's record or a board row carries no materials and offers
       // no action: it keeps the answers alone.
-      staffShaped ? intakeAnswersTab(record, rights, view, person) : answersPanel(record, { person }),
+      staffShaped ? intakeAnswersTab(record, rights, view, person) : answersPanel(record, { person, openPanels: view.openPanels }),
     ],
     [
       "documents",

@@ -2486,6 +2486,20 @@ if (!config) {
     root.querySelector('[data-action="open-label-menu"]')?.focus();
   }
 
+  // After a mark or a move: the card's status, as a menu for staff who may
+  // change it and as a line for everyone else, and never a button that changes
+  // with the status or is disabled. A card with neither gets the row itself;
+  // on the progress page a card marked "Don't have" leaves the list.
+  function focusCard(slot) {
+    const id = dashed(slot);
+    (
+      document.getElementById(`menu-doc-${id}`) ??
+      document.getElementById(`doc-${id}-status`) ??
+      document.getElementById(`doc-${id}`) ??
+      root.querySelector("#main")
+    )?.focus();
+  }
+
   async function runNavigation(action, target, by) {
     const state = controller.getState();
     switch (action) {
@@ -3153,29 +3167,31 @@ if (!config) {
         document.getElementById(target.id)?.focus();
         break;
       }
+      case "toggle-answers": {
+        controller.toggleAnswers(target.dataset.step);
+        document.getElementById(target.id)?.focus();
+        break;
+      }
+      case "open-all-answers":
+      case "close-all-answers":
+        controller.setAnswersOpen(
+          action === "open-all-answers"
+            ? [...root.querySelectorAll('[data-action="toggle-answers"]')].map((toggle) => toggle.dataset.step)
+            : [],
+        );
+        document.getElementById(target.id)?.focus();
+        break;
       case "mark-card": {
         const slot = target.dataset.slot ?? "";
         sweepV2Form();
         await controller.setDocumentCard(slot, target.dataset.status);
-        // The card's status line, never a button: the upload buttons are
-        // disabled and the mark buttons change with the status. On the
-        // progress page a card marked "Don't have" leaves the list.
-        (
-          document.getElementById(`doc-${dashed(slot)}-status`) ??
-          document.getElementById(`doc-${dashed(slot)}`) ??
-          root.querySelector("#main")
-        )?.focus();
+        focusCard(slot);
         break;
       }
       case "move-card": {
         const slot = target.dataset.slot ?? "";
         await controller.setDocumentGroup(target.dataset.slot, target.dataset.group);
-        // The same ids `mark-card` focuses: the status line, then the row.
-        (
-          document.getElementById(`doc-${dashed(slot)}-status`) ??
-          document.getElementById(`doc-${dashed(slot)}`) ??
-          root.querySelector("#main")
-        )?.focus();
+        focusCard(slot);
         break;
       }
       case "print-summary":
@@ -3489,6 +3505,12 @@ if (!config) {
     if (!target) return;
     pressed = null;
     if (busyControl(target)) pressed = describeFocus(target);
+    // An action in a menu closes it, and its button has the keyboard while the
+    // action runs. A filter's choice does both itself.
+    if (target.getAttribute("role") === "menuitem") {
+      target.closest(".menu").querySelector(".menu-button").focus();
+      closeMenuInPlace();
+    }
     try {
       if (caseTarget) await runCaseAction(caseTarget, null, by);
       else if (assistTarget) await runAssistanceAction(assistTarget, null, by);
