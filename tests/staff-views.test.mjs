@@ -2728,12 +2728,19 @@ const tabOf = (html, key) => {
   const from = html.indexOf(`id="case-panel-${key}"`);
   return html.slice(from, html.indexOf('role="tabpanel"', from + 1));
 };
-const fieldsetOf = (html, legend) =>
-  html.match(new RegExp(`<fieldset[^>]*><legend>${legend}</legend>[\\s\\S]*?</fieldset>`))?.[0] ?? "";
-const radios = (fieldset) =>
-  [...fieldset.matchAll(/<input type="radio"[^>]*value="([a-z_]+)"[^>]*><span>([^<]+)<\/span>/g)].map((m) => [m[1], m[2]]);
-const checkedIn = (html) =>
-  [...html.matchAll(/name="([a-zA-Z]+)" value="([a-z_]+)"[^>]*checked/g)].map((m) => `${m[1]}=${m[2]}`);
+// The Log contact form's dropdowns: one select, its choices, and what each
+// select on the form is drawn with ("" is Choose).
+const selectOf = (html, name) =>
+  html.match(new RegExp(`<select [^>]*name="${name}"[^>]*>[^]*?</select>`))?.[0] ?? "";
+const CHOOSE = ["", "Choose"];
+const optionsOf = (html, name) =>
+  [...selectOf(html, name).matchAll(/<option value="([a-z_]*)"[^>]*>([^<]+)<\/option>/g)].map((m) => [m[1], m[2]]);
+const chosenIn = (html) =>
+  [...html.matchAll(/<select [^>]*name="([a-zA-Z]+)"[^]*?<\/select>/g)].map(
+    (m) => `${m[1]}=${m[0].match(/<option value="([a-z_]*)"[^>]* selected>/)?.[1]}`,
+  );
+const outcomeSet = (html, group) =>
+  html.match(new RegExp(`<fieldset data-outcome-group="${group}"[^>]*>[^]*?</fieldset>`))?.[0] ?? "";
 
 test("the case tabs include Contacts before History", () => {
   const html = renderStaffCase(staffCase(), ALEX);
@@ -2844,39 +2851,45 @@ test("an empty log", () => {
   assert.match(nobody, /This account isn(?:'|&#39;)t linked to a volunteer yet\. Ask your site coordinator\./);
 });
 
-test("the form's button groups and defaults", () => {
+test("the form's dropdowns and defaults", () => {
   const html = logContactForm(staffCase(), ALEX, { now: NOW_1745 });
   assert.match(html, /^<form class="staff-form contact-form" data-case-id="case-a">/);
   assert.match(html, /<h3>Log contact<\/h3>/);
-  assert.deepEqual(radios(fieldsetOf(html, "Direction")), [["outgoing", "We contacted"], ["incoming", "The client contacted us"]]);
-  assert.deepEqual(radios(fieldsetOf(html, "Method")), [
+  // The same keys and words as the button groups these replaced.
+  assert.deepEqual(optionsOf(html, "direction"), [["outgoing", "We contacted"], ["incoming", "The client contacted us"]]);
+  assert.deepEqual(optionsOf(html, "method"), [
     ["phone", "Phone"], ["text", "Text"], ["email", "Email"], ["in_person", "In person"], ["video", "Video"],
   ]);
-  assert.deepEqual(radios(fieldsetOf(html, "Purpose")), [
-    ["go_over_return", "Go over tax return"], ["ask_question", "Ask a question"], ["request_documents", "Request documents"],
+  assert.deepEqual(optionsOf(html, "purpose"), [
+    CHOOSE, ["go_over_return", "Go over tax return"], ["ask_question", "Ask a question"], ["request_documents", "Request documents"],
     ["schedule_appointment", "Schedule an appointment"], ["other", "Other"],
   ]);
-  assert.deepEqual(radios(fieldsetOf(html, "With")), [["client", "Client"], ["spouse", "Spouse"], ["other", "Other"]]);
-  const voice = html.match(/<fieldset[^>]*data-outcome-group="voice"[^>]*>[\s\S]*?<\/fieldset>/)?.[0] ?? "";
-  const written = html.match(/<fieldset[^>]*data-outcome-group="written"[^>]*>[\s\S]*?<\/fieldset>/)?.[0] ?? "";
-  assert.match(voice, /<legend>Outcome<\/legend>/);
-  assert.match(written, /<legend>Outcome<\/legend>/);
-  assert.deepEqual(radios(voice), [["reached", "Reached"], ["no_answer", "No answer"], ["left_voicemail", "Left voicemail"], ["wrong_number", "Wrong or invalid number"]]);
-  assert.deepEqual(radios(written), [["sent", "Sent"], ["replied", "Client replied"], ["failed", "Failed to deliver"]]);
-  assert.match(voice, /^<fieldset class="seg-group" data-outcome-group="voice">/, "phone shows the voice outcomes");
-  assert.match(written, /^<fieldset class="seg-group" data-outcome-group="written" hidden disabled>/);
-  // Real radios with real labels, required, ids scoped to this form.
-  assert.match(html, /<label class="seg" for="field-contact-new-direction-outgoing"><input type="radio" id="field-contact-new-direction-outgoing" name="direction" value="outgoing" required checked><span>We contacted<\/span><\/label>/);
-  for (const name of ["direction", "method", "purpose", "outcomeVoice", "outcomeWritten", "withWhom"])
-    assert.match(html, new RegExp(`name="${name}" value="[a-z_]+" required`), name);
-  // Only "We contacted" and "Phone" are chosen.
-  assert.deepEqual(checkedIn(html), ["direction=outgoing", "method=phone"]);
+  assert.deepEqual(optionsOf(html, "withWhom"), [CHOOSE, ["client", "Client"], ["spouse", "Spouse"], ["other", "Other"]]);
+  assert.deepEqual(optionsOf(html, "outcomeVoice"), [CHOOSE, ["reached", "Reached"], ["no_answer", "No answer"], ["left_voicemail", "Left voicemail"], ["wrong_number", "Wrong or invalid number"]]);
+  assert.deepEqual(optionsOf(html, "outcomeWritten"), [CHOOSE, ["sent", "Sent"], ["replied", "Client replied"], ["failed", "Failed to deliver"]]);
+  // Phone shows the voice outcomes; the other set is hidden and disabled.
+  assert.match(outcomeSet(html, "voice"), /^<fieldset data-outcome-group="voice"><label [^>]*><span>Outcome<\/span><select [^>]*name="outcomeVoice"/);
+  assert.match(outcomeSet(html, "written"), /^<fieldset data-outcome-group="written" hidden disabled><label [^>]*><span>Outcome<\/span><select [^>]*name="outcomeWritten"/);
+  // Each has a visible label and an id scoped to this form, and is required.
+  for (const [name, label] of [
+    ["direction", "Direction"], ["method", "Method"], ["withWhom", "With"], ["purpose", "Purpose"],
+    ["outcomeVoice", "Outcome"], ["outcomeWritten", "Outcome"],
+  ])
+    assert.ok(
+      html.includes(`<label class="field" for="field-contact-new-${name}"><span>${label}</span><select id="field-contact-new-${name}" name="${name}" required>`),
+      name,
+    );
+  // Only "We contacted" and "Phone" are chosen; the rest wait on a Choose
+  // that cannot be picked, so nothing is recorded that nobody chose.
+  assert.deepEqual(chosenIn(html), ["direction=outgoing", "method=phone", "withWhom=", "purpose=", "outcomeVoice=", "outcomeWritten="]);
+  assert.equal(html.match(/<option value="" disabled selected>Choose<\/option>/g).length, 4);
+  assert.doesNotMatch(html, /type="radio"|class="seg/);
   assert.match(html, /<input id="field-contact-new-contactedAt" name="contactedAt" type="datetime-local" value="2026-10-17T17:45" required>/);
   assert.equal(nowInput(NOW_1745), "2026-10-17T17:45");
   assert.match(html, /<span>Contact time<\/span>/);
   assert.match(html, /<label class="field" for="field-contact-new-otherName" data-other-name hidden><span>Name<\/span><input id="field-contact-new-otherName" name="otherName" type="text" value="" maxlength="80"><\/label>/);
   assert.match(html, /<span>Note<\/span><textarea id="field-contact-new-note" name="note" maxlength="1000"/);
-  assert.match(html, /<button type="submit" class="btn primary" id="field-contact-new-submit">Log contact<\/button><\/form>$/);
+  assert.match(html, /<button type="submit" class="btn primary" id="field-contact-new-submit">Log contact<\/button><\/div><\/form>$/);
   assert.doesNotMatch(html, /data-case-action/, "the log is not a case action");
 
   // Linked to a task: the task's own scope and id.
@@ -2891,7 +2904,7 @@ test("the form's button groups and defaults", () => {
   }).contacts[0];
   const edit = logContactForm(staffCase(), ALEX, { now: NOW_1745 }, { contact: entry });
   assert.match(edit, /^<form class="staff-form contact-form" data-case-id="case-a" data-contact-id="c1" aria-label="Edit this contact">/);
-  assert.deepEqual(checkedIn(edit), ["direction=outgoing", "method=text", "purpose=ask_question", "outcomeWritten=sent", "withWhom=other"]);
+  assert.deepEqual(chosenIn(edit), ["direction=outgoing", "method=text", "withWhom=other", "purpose=ask_question", "outcomeVoice=", "outcomeWritten=sent"]);
   assert.match(edit, /data-outcome-group="voice" hidden disabled/);
   assert.match(edit, /data-outcome-group="written">/);
   assert.match(edit, /value="2026-10-17T15:45" required/);
@@ -2908,6 +2921,20 @@ test("the form's button groups and defaults", () => {
   }
   // Busy: the button waits.
   assert.match(logContactForm(staffCase(), ALEX, { busy: true }), /<button type="submit" class="btn primary" id="field-contact-new-submit" disabled>Log contact/);
+});
+
+test("the form has the same fields for a new contact, a task's and an edit", () => {
+  const shape = (html, scope) =>
+    (html.match(/<(select|input|textarea) [^>]*>/g) ?? []).map((tag) =>
+      tag.replaceAll(`field-${scope}-`, "field-").replace(/ value="[^"]*"/, ""),
+    );
+  const fresh = shape(logContactForm(staffCase(), ALEX, { now: NOW_1745 }), "contact-new");
+  assert.equal(fresh.length, 9);
+  assert.deepEqual(shape(logContactForm(staffCase(), SAM, {}, { followupId: "task-1" }), "contact-task-task-1"), fresh);
+  assert.deepEqual(shape(logContactForm(staffCase(), ALEX, {}, { contact: contactEntry() }), "contact-edit-c1"), fresh);
+  // A task's purpose is chosen already.
+  const task = logContactForm(staffCase(), SAM, {}, { followupId: "task-1", purpose: "go_over_return" });
+  assert.ok(chosenIn(task).includes("purpose=go_over_return"));
 });
 
 test("a note is text, not markup", () => {
@@ -2982,7 +3009,8 @@ test("switching method after picking an outcome sends only the shown group", () 
   // the written group, shown and required, is the one that counts.
   const text = logContactForm(staffCase(), ALEX, {}, { contact: { ...contactEntry({ method: "text", outcome: "sent" }) } });
   assert.match(text, /data-outcome-group="voice" hidden disabled/);
-  assert.match(text, /<fieldset class="seg-group" data-outcome-group="written"><legend>Outcome<\/legend>[^]*?name="outcomeWritten" value="sent" required/);
+  assert.match(text, /<fieldset data-outcome-group="written"><label [^>]*><span>Outcome<\/span><select [^>]*name="outcomeWritten" required>/);
+  assert.match(outcomeSet(text, "written"), /<option value="sent" selected>Sent<\/option>/);
   const sent = contactEntryFromForm({
     direction: "outgoing", method: "text", purpose: "ask_question", withWhom: "client",
     outcomeVoice: "no_answer", outcomeWritten: "replied", contactedAt: "2026-10-17T15:45", note: "",
@@ -3398,11 +3426,11 @@ test("legacy pending approval still shows the conversation form", () => {
 });
 
 test("logContactForm: purpose preselects on a new entry, never overrides an edit", () => {
-  const checked = (html) => [...html.matchAll(/name="purpose" value="([a-z_]+)" required checked/g)].map((m) => m[1]);
-  assert.deepEqual(checked(logContactForm(staffCase(), SAM, {}, { followupId: "t", purpose: "go_over_return" })), ["go_over_return"]);
-  assert.deepEqual(checked(logContactForm(staffCase(), SAM, {})), []);
+  const chosen = (html) => chosenIn(html).filter((one) => one.startsWith("purpose="));
+  assert.deepEqual(chosen(logContactForm(staffCase(), SAM, {}, { followupId: "t", purpose: "go_over_return" })), ["purpose=go_over_return"]);
+  assert.deepEqual(chosen(logContactForm(staffCase(), SAM, {})), ["purpose="]);
   const entry = staffCase({ contacts: [contactEntry({ purpose: "ask_question" })] }).contacts[0];
-  assert.deepEqual(checked(logContactForm(staffCase(), SAM, {}, { contact: entry, purpose: "go_over_return" })), ["ask_question"]);
+  assert.deepEqual(chosen(logContactForm(staffCase(), SAM, {}, { contact: entry, purpose: "go_over_return" })), ["purpose=ask_question"]);
 });
 
 test("old VERIFY_INTAKE event renders", () => {

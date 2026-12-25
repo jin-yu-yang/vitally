@@ -304,7 +304,8 @@ test("each open task has the shared form and Resolve", () => {
   assert.match(html, /No answer on the number we have\./);
   assert.match(html, /<span>Assigned to<\/span><strong>Sam<\/strong>/);
   // "Resolve this task" is as it was: two outcomes, per-task ids.
-  const resolveForm = html.slice(html.indexOf('id="field-resolve-task-1-outcome"'));
+  const resolveAt = html.indexOf('id="field-resolve-task-1-outcome"');
+  const resolveForm = html.slice(resolveAt, html.indexOf("</select>", resolveAt));
   const resolveOptions = [...resolveForm.matchAll(/<option value="([a-z_]+)"/g)].map(
     (match) => match[1],
   );
@@ -385,12 +386,12 @@ test("two open tasks get four forms that cannot be confused", () => {
   // page must never share one: a namesake would take the cursor, and the rest
   // of the sentence would be typed into, and sent for, the other task.
   for (const id of [
-    "field-contact-task-task-1-direction-outgoing",
+    "field-contact-task-task-1-direction",
     "field-contact-task-task-1-contactedAt",
     "field-contact-task-task-1-note",
     "field-resolve-task-1-outcome",
     "field-resolve-task-1-note",
-    "field-contact-task-task-2-direction-outgoing",
+    "field-contact-task-task-2-direction",
     "field-contact-task-task-2-contactedAt",
     "field-contact-task-task-2-note",
     "field-resolve-task-2-outcome",
@@ -401,7 +402,7 @@ test("two open tasks get four forms that cannot be confused", () => {
       1,
       id,
     );
-    assert.match(html, new RegExp(`<label class="(field|seg)" for="${id}">`));
+    assert.match(html, new RegExp(`<label class="field" for="${id}">`));
   }
   // Each form names its own task: the log form on itself, Resolve on its
   // button and in its hidden field.
@@ -1166,7 +1167,7 @@ test("follow-up with no request renders", () => {
   assert.doesNotMatch(followup, /Contact the client|awaiting preparer verification/);
   assert.match(followup, linkedForm("task-go"));
   assert.match(followup, /<h4>Resolve this task<\/h4>/);
-  assert.match(followup, /name="purpose" value="go_over_return" required checked/);
+  assert.match(followup, /name="purpose" required>[^]*?<option value="go_over_return" selected>/);
 });
 
 test("a task's Log contact form starts with its purpose; the Contacts tab chooses none", () => {
@@ -1176,9 +1177,9 @@ test("a task's Log contact form starts with its purpose; the Contacts tab choose
   });
   const html = renderAdminCase(record, { person: SAM });
   const followup = html.slice(html.indexOf('id="case-panel-followup"'), html.indexOf('id="case-panel-contacts"'));
-  assert.match(followup, /name="purpose" value="request_documents" required checked/);
+  assert.match(followup, /name="purpose" required>[^]*?<option value="request_documents" selected>/);
   const contacts = html.slice(html.indexOf('id="case-panel-contacts"'));
-  assert.doesNotMatch(contacts, /name="purpose"[^>]* checked/);
+  assert.match(contacts, /name="purpose" required><option value="" disabled selected>Choose</);
 });
 
 // ---------------------------------------------------------------------------

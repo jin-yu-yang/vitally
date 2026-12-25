@@ -1629,13 +1629,13 @@ if (!config) {
   });
   const copiedMany = (n) => (n === 1 ? CONTACT_TOASTS.copied : `Copied ${n} contacts.`);
 
-  // The one outcome group the method and direction call for is shown and
+  // The one outcome dropdown the method and direction call for is shown and
   // enabled; the other is hidden and disabled, so `reportValidity` skips it
   // and `FormData` leaves it out (Phone → No answer, then Text, cannot send
   // no_answer). The Name box shows only for Other.
   function syncContactForm(form) {
     if (!form) return;
-    const picked = (name) => form.querySelector(`input[name="${name}"]:checked`)?.value ?? "";
+    const picked = (name) => form.querySelector(`select[name="${name}"]`)?.value ?? "";
     const group = outcomeGroup(picked("method"), picked("direction"));
     for (const set of form.querySelectorAll("[data-outcome-group]")) {
       const on = set.dataset.outcomeGroup === group;
@@ -3287,10 +3287,7 @@ if (!config) {
         // Cancel: nothing typed into it is kept for next time.
         if (!opening) clearFormDrafts(formOf());
         controller.togglePanel(panel);
-        if (opening) {
-          const form = formOf();
-          (form?.querySelector("input:checked") ?? form?.querySelector("input"))?.focus();
-        }
+        if (opening) formOf()?.querySelector("select")?.focus();
         else root.querySelector(`[data-action="toggle-contact-edit"][data-contact-id="${CSS.escape(id)}"]`)?.focus();
         break;
       }

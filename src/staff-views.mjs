@@ -2171,7 +2171,7 @@ export const mayEditContact = (contact, person) =>
 
 // Which outcome group a method and direction show: "voice", "written", or
 // null (in person, and every incoming contact, is "reached" with no choice).
-// app.mjs asks the same question when a radio changes, so the first draw and
+// app.mjs asks the same question when a dropdown changes, so the first draw and
 // the page after a change agree.
 export function outcomeGroup(method, direction) {
   const outcomes = outcomesFor(method, direction);
@@ -2187,16 +2187,16 @@ const byContactTime = (a, b) =>
   Date.parse(a?.contactedAt) - Date.parse(b?.contactedAt) ||
   Date.parse(a?.loggedAt) - Date.parse(b?.loggedAt);
 
-// One button group: a fieldset of real radios, each label drawn as a segment.
-// The radios stay in the tab order and the accessibility tree; only the dot
-// is hidden (styles.css, .seg).
-function segGroup(legend, name, options, chosen, scope, attrs = "") {
-  return `<fieldset class="seg-group"${attrs}><legend>${esc(legend)}</legend><div class="seg-options">${options
-    .map(([key, label]) => {
-      const id = fieldId(`${name}-${key}`, scope);
-      return `<label class="seg" for="${id}"><input type="radio" id="${id}" name="${name}" value="${esc(key)}" required${chosen === key ? " checked" : ""}><span>${esc(label)}</span></label>`;
-    })
-    .join("")}</div></fieldset>`;
+// One dropdown. A choice nobody has made yet starts on a Choose that cannot be
+// picked: `required` refuses it, so nothing is recorded that nobody chose.
+function contactSelect(label, name, options, chosen, scope) {
+  const id = fieldId(name, scope);
+  return `<label class="field" for="${id}"><span>${esc(label)}</span><select id="${id}" name="${name}" required>${when(
+    !chosen,
+    '<option value="" disabled selected>Choose</option>',
+  )}${options
+    .map(([key, text]) => `<option value="${esc(key)}"${chosen === key ? " selected" : ""}>${esc(text)}</option>`)
+    .join("")}</select></label>`;
 }
 
 /**
@@ -2204,8 +2204,8 @@ function segGroup(legend, name, options, chosen, scope, attrs = "") {
  * task on the case page's Follow-up tab, and in the office drawer. Given
  * `contact`, the same form edits that entry, prefilled. Field ids are scoped
  * per form, so a draft survives a redraw and two forms never share an id.
- * Both outcome groups are drawn; the one the method does not use is hidden
- * and disabled, so it is neither required nor sent.
+ * Both outcome dropdowns are drawn, each in its own fieldset; the one the
+ * method does not use is hidden and disabled, so it is neither required nor sent.
  *
  * @param {object} record the decorated staff case
  * @param {object|null} person the persona
@@ -2231,14 +2231,13 @@ export function logContactForm(
   const withWhom = contact?.withWhom ?? null;
   const busy = view.busy ? " disabled" : "";
   const outcomes = (key, name, options) =>
-    segGroup(
+    `<fieldset data-outcome-group="${key}"${shown === key ? "" : " hidden disabled"}>${contactSelect(
       "Outcome",
       name,
       options,
       shown === key ? (contact?.outcome ?? null) : null,
       scope,
-      ` data-outcome-group="${key}"${shown === key ? "" : " hidden disabled"}`,
-    );
+    )}</fieldset>`;
   const attrs = `data-case-id="${esc(record?.id ?? "")}"${
     followupId ? ` data-followup-id="${esc(followupId)}"` : ""
   }${contact ? ` data-contact-id="${esc(contact.id)}" aria-label="Edit this contact"` : ""}`;
@@ -2257,13 +2256,19 @@ export function logContactForm(
     : view.locked
       ? rolesChangedLine()
       : `<button type="submit" class="btn primary" id="${submitId}"${busy}>Log contact</button>`;
-  return `<form class="staff-form contact-form" ${attrs}>${heading}${segGroup(
+  return `<form class="staff-form contact-form" ${attrs}>${heading}<div class="contact-grid">${contactSelect(
     "Direction",
     "direction",
     CONTACT_DIRECTIONS,
     direction,
     scope,
-  )}${segGroup("Method", "method", CONTACT_METHODS, method, scope)}${segGroup(
+  )}${contactSelect("Method", "method", CONTACT_METHODS, method, scope)}${contactSelect(
+    "With",
+    "withWhom",
+    CONTACT_WITH,
+    withWhom,
+    scope,
+  )}${contactSelect(
     "Purpose",
     "purpose",
     CONTACT_PURPOSES,
@@ -2273,18 +2278,18 @@ export function logContactForm(
     "written",
     "outcomeWritten",
     WRITTEN_OUTCOMES,
-  )}${segGroup("With", "withWhom", CONTACT_WITH, withWhom, scope)}<label class="field" for="${nameId}" data-other-name${
-    withWhom === "other" ? "" : " hidden"
-  }><span>Name</span><input id="${nameId}" name="otherName" type="text" value="${esc(
-    contact?.otherName ?? "",
-  )}" maxlength="80"></label>${input(
+  )}${input(
     "Contact time",
     "contactedAt",
     time,
     "datetime-local",
     "required",
     scope,
-  )}${textarea("Note", "note", contact?.note ?? "", 'maxlength="1000" rows="2"', scope)}${buttons}</form>`;
+  )}<label class="field" for="${nameId}" data-other-name${
+    withWhom === "other" ? "" : " hidden"
+  }><span>Name</span><input id="${nameId}" name="otherName" type="text" value="${esc(
+    contact?.otherName ?? "",
+  )}" maxlength="80"></label>${textarea("Note", "note", contact?.note ?? "", 'maxlength="1000" rows="1"', scope)}${buttons}</div></form>`;
 }
 
 // One entry in the Contacts tab: its line, Copy, Edit for the logger or an

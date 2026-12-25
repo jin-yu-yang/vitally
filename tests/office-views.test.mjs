@@ -16,6 +16,7 @@ import {
   waitingLabel,
 } from "../src/office-views.mjs";
 import { followupForms } from "../src/admin-views.mjs";
+import { logContactForm } from "../src/staff-views.mjs";
 import { makeSampleAnswers } from "../src/sample-data.mjs";
 import { findSubstep, withTaxYear } from "../src/intake-catalogue.mjs";
 import { visibleSubsteps } from "../src/intake-form.mjs";
@@ -470,6 +471,8 @@ test("the Log contact drawer holds Sam's own task, the shared form and Resolve",
   assert.match(html, /<h4>Contacts so far<\/h4><ul class="contact-task-list"><li>9\/26\/2026 10:00 AM — Sam → client, phone — Request documents — No answer\. Note: Rang twice<\/li>/);
   assert.match(html, /<form class="staff-form contact-form" data-case-id="c1" data-followup-id="f1">/);
   assert.match(html, /<h4>Log contact<\/h4>/);
+  // The very form the case page draws, dropdowns and all.
+  assert.ok(html.includes(logContactForm(called([task()]), sam, { now: NOW }, { followupId: "f1", purpose: task().purpose ?? null })));
   assert.doesNotMatch(html, /RECORD_CONTACT/);
   assert.match(html, /<h4>Resolve this task<\/h4>/);
   assert.match(html, /data-case-action="RESOLVE_FOLLOWUP"[^>]*data-followup-id="f1"/);
@@ -1035,15 +1038,15 @@ test("follow-up with no request renders", () => {
 
 test("a task's Log contact form starts with its purpose", () => {
   const drawer = logCallDrawerBody({ record: called([goOver()]), person: sam, ui: {}, caseId: "c1" });
-  assert.match(drawer, /name="purpose" value="go_over_return" required checked/);
-  assert.doesNotMatch(drawer, /name="purpose" value="request_documents" required checked/);
+  assert.match(drawer, /name="purpose" required>[^]*?<option value="go_over_return" selected>/);
+  assert.doesNotMatch(drawer, /<option value="request_documents" selected>/);
   const docs = logCallDrawerBody({
     record: called([task({ purpose: "request_documents" })]),
     person: sam,
     ui: {},
     caseId: "c1",
   });
-  assert.match(docs, /name="purpose" value="request_documents" required checked/);
+  assert.match(docs, /name="purpose" required>[^]*?<option value="request_documents" selected>/);
 });
 
 // ---------------------------------------------------------------------------

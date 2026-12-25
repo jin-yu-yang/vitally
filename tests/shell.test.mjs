@@ -1368,9 +1368,14 @@ test("app.mjs wires the Log contact form, Copy, Copy all and Edit", () => {
   assert.match(app, /contactEntryFromForm\(values\)/);
   assert.match(app, /controller\.logContact\(caseId, entry, followupId \|\| null\)/);
   assert.match(app, /controller\.editContact\(contactId, entry\)/);
-  // The outcome groups follow the radios after every restore and every change.
+  // The outcome dropdowns follow the method after every restore and every change.
+  assert.match(app, /form\.querySelector\(`select\[name="\$\{name\}"\]`\)\?\.value/);
   assert.match(app, /restoreFormDrafts\(\);\n\s*syncContactForms\(\);/);
   assert.match(app, /set\.hidden = !on;\n\s*set\.disabled = !on;/);
+  // Edit puts the keyboard on the form's first dropdown.
+  assert.match(app, /formOf\(\)\?\.querySelector\("select"\)\?\.focus\(\)/);
+  // The button groups are gone, their rules too.
+  assert.doesNotMatch(stylesheet(), /\.seg[\s,{:-]/);
   // Copy writes the same lines the page shows.
   assert.match(app, /navigator\.clipboard\.writeText\(one \? contactSummary\(one, options\) : contactSummaries\(contacts, options\)\)/);
   for (const toast of [

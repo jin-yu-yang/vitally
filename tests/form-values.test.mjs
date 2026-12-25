@@ -147,11 +147,39 @@ test("typed text still only fills a box the redraw left empty", () => {
 // whatever the redraw drew. A blank box keeps its text as a plain string.
 const note = (value, defaultValue) => ({ id: "field-contact-bestContactNote", type: "textarea", value, defaultValue, disabled: false });
 
+const choice = (value, drawn) => ({
+  id: "field-contact-x-outcomeVoice",
+  type: "select-one",
+  value,
+  options: ["", "reached", "no_answer"].map((key) => ({ value: key, defaultSelected: key === drawn })),
+});
+
 test("typed text in a blank box is kept as its string", () => {
   assert.equal(textDraft(note("Half a reason", "")), "Half a reason");
   assert.equal(textDraft(note("", "")), "");
-  // A select has no defaultValue: it is a blank box, as before.
-  assert.equal(textDraft({ id: "field-contact-x-outcome", type: "select-one", value: "reached" }), "reached");
+  // A select drawn on Choose is a blank box.
+  assert.equal(textDraft(choice("reached", "")), "reached");
+});
+
+// A select has no defaultValue: what it was drawn with is its selected option
+// (Log contact's Direction and Method, and every choice of an entry's edit).
+test("a select changed from the choice it was drawn with is unsaved input, and changed back it is not", () => {
+  assert.deepEqual(textDraft(choice("no_answer", "reached")), { value: "no_answer" });
+  assert.equal(holdsUnsavedInput(draftsAfter(choice("no_answer", "reached"))), true);
+  assert.equal(textDraft(choice("reached", "reached")), null);
+  assert.equal(holdsUnsavedInput(draftsAfter(choice("reached", "reached"))), false);
+  // With no option marked, the browser shows the first one.
+  const unmarked = { type: "select-one", value: "", options: [{ value: "" }, { value: "a" }] };
+  assert.equal(textDraft(unmarked), "");
+});
+
+test("a redraw puts a select's change back, over a drawn choice and over Choose", () => {
+  const drawn = choice("reached", "reached");
+  restoreDraft(drawn, { value: "no_answer" });
+  assert.equal(drawn.value, "no_answer");
+  const blank = choice("", "");
+  restoreDraft(blank, "no_answer");
+  assert.equal(blank.value, "no_answer");
 });
 
 test("an edit to a box drawn with a saved value is kept as { value }, a cleared box too", () => {

@@ -6826,77 +6826,89 @@ html:lang(zh-Hant) {
 .btn.is-busy { cursor: progress; }
 .btn.is-busy .icon.spin { width: 16px; height: 16px; margin-right: 6px; }
 
-/* ---- The contact log (change add-contact-log): the Log contact form's
-   button groups, the Contacts tab's entries, and the task's own list. The
-   groups are real radios inside a fieldset; only the dot is hidden, so the
-   keyboard and screen readers get native radio groups. ---- */
-.contact-form .seg-group {
-  border: 0;
-  margin: 0 0 12px;
-  padding: 0;
-  min-width: 0;
+/* ---- The contact log (change add-contact-log): the Log contact form, the
+   Contacts tab's entries, and the task's own list. The form is a grid of
+   dropdowns that follows its own width, since the office drawer is narrow in
+   any window: three columns, two in a narrow window or a narrow form, one
+   where two would cut a choice short. ---- */
+.contact-form {
+  container: contact-form / inline-size;
 }
-.contact-form .seg-group[hidden],
-.contact-form [data-other-name][hidden] {
+.contact-form + .field-note {
+  margin-top: 8px;
+}
+.contact-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 14px 18px;
+}
+.contact-grid > *,
+.contact-grid .field {
+  min-width: 0;
+  margin: 0;
+}
+.contact-grid fieldset {
+  border: 0;
+  padding: 0;
+}
+.contact-grid [hidden] {
   display: none;
 }
-.contact-form .seg-group legend {
-  padding: 0;
-  margin-bottom: 6px;
-  font-size: 13px;
-  font-weight: 600;
-  color: var(--vt-ink);
+.contact-grid .field > span {
+  margin-bottom: 4px;
 }
-.seg-options {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 6px;
-  max-width: 100%;
+.contact-grid select,
+.contact-grid input,
+.contact-grid textarea {
+  height: var(--vt-tap);
+  padding: 0 12px;
 }
-.seg {
-  position: relative;
-  display: inline-flex;
-  max-width: 100%;
+.contact-grid select {
+  padding-right: 6px;
 }
-.seg input {
-  position: absolute;
-  width: 1px;
-  height: 1px;
-  margin: 0;
-  opacity: 0;
-}
-.seg span {
-  display: inline-flex;
-  align-items: center;
+.contact-grid textarea {
+  display: block;
   min-height: var(--vt-tap);
-  padding: 0 14px;
-  border: 1px solid var(--vt-primary-line);
-  border-radius: var(--vt-radius-sm);
-  background: var(--vt-surface);
-  color: var(--vt-ink);
-  font-size: 14px;
-  font-weight: 600;
-  cursor: pointer;
+  padding: 9px 12px;
+  resize: vertical;
 }
-.seg:hover span {
-  background: var(--vt-primary-soft);
+.contact-grid .field:has(textarea),
+.contact-grid > .btn,
+.contact-form-actions {
+  grid-column: 1 / -1;
 }
-.seg input:checked + span {
-  border-color: var(--vt-primary);
-  background: var(--vt-primary);
-  color: #fff;
-}
-.seg input:focus-visible + span {
-  outline: 3px solid var(--vt-primary);
-  outline-offset: 2px;
-}
-.contact-form input[type="datetime-local"] {
-  max-width: 100%;
+.contact-grid .btn {
+  height: var(--vt-tap);
+  padding-block: 0;
 }
 .contact-form-actions {
   display: flex;
   flex-wrap: wrap;
   gap: 8px;
+}
+.contact-form-actions .btn.secondary {
+  margin-bottom: 0;
+}
+@container contact-form (max-width: 480px) {
+  .contact-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+@media (min-width: 801px) {
+  @container contact-form (min-width: 731px) {
+    .contact-grid {
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+    }
+    /* The note takes the room beside the button. */
+    .contact-grid .field:has(textarea) {
+      grid-column: span 2;
+    }
+    .contact-grid > .btn,
+    .contact-form-actions {
+      grid-column: auto;
+      align-self: end;
+    }
+  }
 }
 .contact-list,
 .contact-task-list {
@@ -6972,12 +6984,6 @@ html:lang(zh-Hant) {
 .office-drawer .contact-task-list,
 .office-drawer .contact-form {
   border-color: var(--vt-line);
-}
-@media (max-width: 420px) {
-  .seg span {
-    padding: 0 10px;
-    font-size: 13px;
-  }
 }
 
 /* The preparer and reviewer questionnaires, inline in "Your next step".
