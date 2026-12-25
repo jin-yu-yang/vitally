@@ -20,4 +20,4 @@
 
 - [x] 3.1 Update `database.md`, `backend.md`, `setup.md` and `demo-script.md`
 - [x] 3.2 Confirm that the migration number is still free and that `supabase/functions` is unchanged
-- [ ] 3.3 Run the local checks, push, and get a green full CI run on the final commit
+- [x] 3.3 Run the local checks, push, and get a green full CI run on the final commit
