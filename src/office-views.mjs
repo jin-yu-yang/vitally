@@ -28,7 +28,6 @@ import {
   stageBadge,
   textarea,
   clientNumberLabel,
-  clientNumberTag,
   formatTime,
   languageCell,
   loadingLine,
@@ -62,6 +61,7 @@ import {
 } from "./staff-views.mjs";
 import { dialogLocked, rolesChangedLine } from "./role-gates.mjs";
 import { clearFilters, filterMenu } from "./menu.mjs";
+import { caseLink } from "./case-names.mjs";
 
 // Sam's office screens that are not one case: the Follow-ups queue. Pure
 // functions of records and one persona, exactly like `admin-views.mjs` — no
@@ -387,7 +387,7 @@ function queueRow(row, person, ui) {
   // A help request can name a case this window's list doesn't hold; say so
   // rather than claiming there is no case.
   const client = record
-    ? `${clientNumberTag(record)}<button class="board-reference" data-action="open-case" data-case-id="${esc(record.id)}">${esc(record.reference ?? "This case")}</button>${stageBadge(record.stage, "en", { record })}`
+    ? `${caseLink(record)}${stageBadge(record.stage, "en", { record })}`
     : item?.caseId
       ? '<span class="muted">A case in this workspace</span>'
       : '<span class="muted">No case yet</span>';
@@ -445,8 +445,7 @@ export function renderFollowups(cases = [], assistance = [], ui = {}) {
 
   const kindOn = chosen.kind !== "all";
   const languageOn = chosen.language !== "all";
-  // Each button undoes one filter. `clear-board-filters` would also wipe the
-  // volunteer board's saved choices, so it is never used here.
+  // Each button undoes one filter; Clear, beside the menus, undoes both.
   const empty = emptyState({
     icon: "check",
     text: kindOn || languageOn
@@ -470,12 +469,12 @@ export function renderFollowups(cases = [], assistance = [], ui = {}) {
     isAdminPerson(person) && chosen.kind === "signing" && unsignedCases(cases).length
       ? button("Close unsigned cases…", "open-close-unsigned", "text")
       : "";
-  const bar = `${menus}${clearFilters(["officeKind", "language"], kindOn || languageOn)}${seasonEnd}`;
+  const filters = `${menus}${clearFilters(["officeKind", "language"], kindOn || languageOn)}`;
 
-  return `<section class="panel office-queue" aria-labelledby="office-queue-title"><div class="section-head"><div><h2 id="office-queue-title" tabindex="-1">Office queue</h2> <span class="muted small">most urgent first</span></div><span class="muted small">${esc(counts.all)} open · ${esc(over3)} over 3 days</span></div>${when(bar, `<div class="filter-menus" role="group" aria-label="Filters">${bar}</div>`)}${when(
+  return `<section class="panel office-queue" aria-labelledby="office-queue-title"><div class="section-head"><div><h2 id="office-queue-title" tabindex="-1">Office queue</h2> <span class="muted small">most urgent first</span></div><span class="muted small">${esc(counts.all)} open · ${esc(over3)} over 3 days</span></div>${when(filters, `<div class="filter-row"><div class="filter-menus" role="group" aria-label="Filters">${filters}</div>${seasonEnd}</div>`)}${when(
     !person,
     `<p class="staff-reason" role="note">${icon("user")} ${esc(NO_LINKED_VOLUNTEER)} Until then this queue is read-only.</p>`,
-  )}${shown.length ? table : empty}<p class="field-note board-note">Waiting turns amber at 3 days and red at 5. This queue shows workflow only: no taxpayer names, no addresses and no document contents.</p></section>${
+  )}${shown.length ? table : empty}<p class="field-note board-note">Waiting turns amber at 3 days and red at 5. Names are shown so you can recognize returning clients.</p></section>${
     isAdminPerson(person) && view.invitations !== undefined ? inviteClientPanel({ invitations: view.invitations, ui: view }) : ""
   }`;
 }

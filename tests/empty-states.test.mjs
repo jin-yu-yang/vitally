@@ -26,6 +26,9 @@ import { STATES, SENTENCES } from "./empty-states.states.mjs";
 // Both case headers' lifecycle gained its phone line and All steps (issue 147), on purpose.
 // Follow-ups' filter chips became filter menus, and Close unsigned cases… left the
 // states with nothing to close, on purpose (change streamline-work-lists-and-case-page).
+// The same change redrew the work board on purpose: no second title, a find box with
+// its magnifier inside, Unclaimed, filter menus, "Show all languages" where the empty
+// state repeated Clear filters, and a new note. The queue's note changed with it.
 //
 // The case pages print "Updated" with formatTime, in the machine's own time
 // zone, and the fixture was captured in New York. Node re-reads TZ when it is

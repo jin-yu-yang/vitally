@@ -26,7 +26,7 @@ test("the pool's tabs, in order: Needs attention and Done before Closed", () => 
   assert.deepEqual(POOL_TABS, [
     ["all", "All cases"],
     ["intake", "Intake"],
-    ["available", "Available"],
+    ["available", "Unclaimed"],
     ["preparation", "Waiting for preparation"],
     ["review", "Waiting for review"],
     ["signing", "Waiting on client"],

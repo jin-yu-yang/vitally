@@ -8,7 +8,7 @@ import { listPhone, rowLabels, when } from "./staff-views.mjs";
 export const POOL_TABS = Object.freeze([
   ["all", "All cases"],
   ["intake", "Intake"],
-  ["available", "Available"],
+  ["available", "Unclaimed"],
   ["preparation", "Waiting for preparation"],
   ["review", "Waiting for review"],
   ["signing", "Waiting on client"],

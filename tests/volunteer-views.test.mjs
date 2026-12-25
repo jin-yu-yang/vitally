@@ -80,7 +80,7 @@ test("a non-admin left on the Roster gets the work board", () => {
   const html = staffScreen(
     baseState({ principal: { userId: "u2", workspaceId: "w1", access: "staff", personId: "p-alex", clearance: cleared() } }),
   );
-  assert.match(html, /Work board<\/h2>/);
+  assert.match(html, /<h1>Work board<\/h1>/);
   assert.doesNotMatch(html, /<h1>Volunteers|Mira Patel|open-add-volunteer/);
 });
 
@@ -607,7 +607,7 @@ test("a workspace admin gets Post an update after Volunteers, and Notifications"
 
 test("a non-admin left on Post an update gets the work board", () => {
   const html = staffScreen(preparerState({ screen: "office-updates" }));
-  assert.match(html, /Work board<\/h2>/);
+  assert.match(html, /<h1>Work board<\/h1>/);
   assert.doesNotMatch(html, /<h1>Post an update|update-form/);
 });
 

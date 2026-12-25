@@ -49,12 +49,16 @@ export function menu({ id, label, items, open = false, on = false, name = "", cl
 }
 
 /**
- * One filter of a list. `options` is `[[value, label, count, indent?], …]`, "all"
- * first. Nothing to choose between draws nothing, unless the filter is on.
+ * One filter of a list. `options` is `[[value, label, count, indent?], …]`, the
+ * default first. Nothing to choose between draws nothing, unless the filter is
+ * on, or a live update left an open menu that way: it goes once it is closed.
+ *
+ * @param {string}  args.defaultValue the choice that narrows nothing
+ * @param {boolean} args.always       for a filter whose two choices are a real choice
  */
-export function filterMenu({ key, value, options, open = false, name = "" }) {
-  const on = value !== "all";
-  if (!on && options.length < 3) return "";
+export function filterMenu({ key, value, options, open = false, name = "", defaultValue = "all", always = false }) {
+  const on = value !== defaultValue;
+  if (!on && !open && !always && options.length < 3) return "";
   // A saved choice that no row has any more: still shown and ticked, at 0.
   const listed = options.some(([option]) => option === value) ? options : [...options, [value, value, 0]];
   return menu({

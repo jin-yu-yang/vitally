@@ -902,12 +902,12 @@ test("the staff member's own person decides which workspace they are in", () => 
   assert.match(office, /data-kind="help"/);
   // The helper is named, not shown as an id.
   assert.match(office, /Helper: Sam/);
-  assert.doesNotMatch(office, /Work board<\/h2>/);
+  assert.doesNotMatch(office, /<h1>Work board<\/h1>/);
 
   // Anyone else keeps the preparation and review board.
   const preparer = staffScreen({ ...state, principal: { ...state.principal, personId: "alex" } });
   assert.match(preparer, />Volunteer workspace</);
-  assert.match(preparer, /Work board<\/h2>/);
+  assert.match(preparer, /<h1>Work board<\/h1>/);
   assert.doesNotMatch(preparer, /Office queue/);
 
   // The same rule on one case.
@@ -923,7 +923,7 @@ test("the staff member's own person decides which workspace they are in", () => 
   );
   // And with no person on the account at all, the preparation board, read-only.
   const none = staffScreen({ ...state, principal: { ...state.principal, personId: null } });
-  assert.match(none, /Work board<\/h2>/);
+  assert.match(none, /<h1>Work board<\/h1>/);
   assert.deepEqual(caseActions(none), []);
 });
 
@@ -975,7 +975,7 @@ test("the office pool and the add-a-case page route by the staff member's person
 
   // A volunteer whose window was left on the pool gets the work board.
   const volunteer = staffScreen({ ...state, principal: { ...state.principal, personId: "alex" } });
-  assert.match(volunteer, /Work board<\/h2>/);
+  assert.match(volunteer, /<h1>Work board<\/h1>/);
   assert.doesNotMatch(volunteer, /<h1>All cases/);
   assert.match(navItem(volunteer, "Work board"), /aria-current="page"/);
   assert.doesNotMatch(volunteer, /All cases/);

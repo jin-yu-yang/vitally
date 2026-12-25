@@ -638,6 +638,7 @@ export function staffScreen(state) {
             person,
             list: state.lists?.cases ?? "ready",
             filters: state.boardFilters,
+            openMenu: state.openMenu ?? null,
             busy: state.busy,
             searchDraft: state.boardSearchDraft,
             currentSeason: state.workspace?.currentSeason ?? null,

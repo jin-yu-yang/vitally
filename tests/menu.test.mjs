@@ -42,6 +42,23 @@ test("a filter with one real choice is hidden unless it is on", () => {
   assert.notEqual(filterMenu({ key: "service", value: "In person", options }), "");
 });
 
+test("an open menu stays drawn when a live update leaves it one real choice", () => {
+  const options = [["all", "Any language", 1], ["English", "English", 1]];
+  const html = languages({ value: "all", options });
+  assert.match(html, /id="menu-filter-language-list" role="menu"/);
+  assert.match(html, /data-value="English"/);
+  assert.equal(languages({ value: "all", options, open: false }), "", "closed, there is nothing to choose between");
+});
+
+test("a filter can have its own default, and can always show", () => {
+  const scope = (over) =>
+    filterMenu({ key: "assignment", value: "anyone", defaultValue: "anyone", always: true, options: [["anyone", "Everyone", 4], ["mine", "Mine", 1]], ...over });
+  assert.match(scope({}), /class="menu-button"/, "the default is not tinted");
+  assert.match(scope({}), /<span>Everyone<\/span>/);
+  assert.match(scope({ value: "mine" }), /class="menu-button is-on"/);
+  assert.equal(scope({ always: false }), "");
+});
+
 test("a chosen value that no row has any more is still listed, ticked, at 0", () => {
   const html = languages({ value: "Other" });
   assert.match(html, /class="menu-item is-zero"[^>]*data-value="Other"[^>]*aria-checked="true"/);

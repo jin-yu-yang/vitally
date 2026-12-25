@@ -21,6 +21,8 @@ import {
 import { defaultTaxYear } from "./tax-year.mjs";
 import { canLabelCase, canManageLabels, labelNameTaken, LABEL_COLORS } from "./case-labels.mjs";
 import { formatAnswer, sendable } from "./intake-form.mjs";
+import { clearFilters, filterMenu } from "./menu.mjs";
+import { caseLink } from "./case-names.mjs";
 import { exitFormSource, exitFormNote } from "./exit-form-source.mjs";
 import { cardsFor, CARD_SUBSTEPS } from "./document-cards.mjs";
 import { serverAnswersV2, variantOf } from "./intake-views.mjs";
@@ -40,7 +42,6 @@ import {
   relativeDay,
   formatClientNumber,
   clientNumberLabel,
-  clientNumberTag,
   languageCell,
   loadingLine,
   unloadedLine,
@@ -565,25 +566,6 @@ export function boardCounts(cases = [], filters, person = null, currentSeason = 
   );
 }
 
-const FILTER_GROUP_LABELS = Object.freeze({
-  status: "Status",
-  assignment: "Whose cases",
-  language: "Language",
-  service: "Service",
-});
-
-const filterChips = (name, options, current) =>
-  `<div class="filter-group" role="group" aria-label="${esc(named(FILTER_GROUP_LABELS, name, "Filter"))}">${options
-    .map(([value, label]) =>
-      button(
-        esc(label),
-        "set-board-filter",
-        current === value ? "chip selected" : "chip",
-        `data-filter="${esc(name)}" data-value="${esc(value)}" aria-pressed="${current === value}"`,
-      ),
-    )
-    .join("")}</div>`;
-
 // Service comes from the records themselves, so a workspace with one service
 // does not show filters for services nobody asked for. Languages use
 // `languageOptions`.
@@ -604,6 +586,8 @@ const SCOPES = Object.freeze([
   ["anyone", "Everyone"],
   ["mine", "Mine"],
 ]);
+// What Clear on the board turns off: never the tab or the search.
+const BOARD_FILTER_KEYS = Object.freeze(["language", "service", "assignment"]);
 const EMPTY_TAB = Object.freeze({
   available: "Nothing to claim right now. New work appears here once the office has checked its intake.",
   preparation: "Nothing is waiting for preparation.",
@@ -626,12 +610,10 @@ function boardTabs(chosen, counts) {
   ).join("")}</div>`;
 }
 
+// Enter or the magnifier searches; the magnifier is the form's submit button.
 function searchForm(chosen, ui = {}) {
   const value = ui.searchDraft !== undefined ? ui.searchDraft : chosen.search;
-  return `<form id="board-search-form" class="board-search" role="search"><label class="sr-only" for="field-board-search">Find a client # or Application ID</label><input id="field-board-search" name="boardSearch" type="search" value="${esc(value)}" placeholder="Find a client # or Application ID" autocomplete="off"><button id="board-search-submit" class="btn secondary" type="submit">${icon("search")} Find</button>${when(
-    chosen.search,
-    button("Clear search", "set-board-filter", "text", 'data-filter="search" data-value=""'),
-  )}</form>`;
+  return `<form id="board-search-form" class="board-search" role="search"><label class="sr-only" for="field-board-search">Find a client # or Application ID</label><button id="board-search-submit" type="submit" aria-label="Find">${icon("search")}</button><input id="field-board-search" name="boardSearch" type="search" value="${esc(value)}" placeholder="Client # or Application ID" autocomplete="off"></form>`;
 }
 
 const who = (id, name, personId) =>
@@ -641,11 +623,14 @@ const who = (id, name, personId) =>
       ? `<strong class="you">You</strong>`
       : esc(name ?? UNKNOWN_PERSON);
 
-// Read-only label chips under a list row's reference; nothing for an unlabelled case.
+// Read-only label chips under a list row's client; nothing for an unlabelled case.
 export const rowLabels = (record) =>
   record?.labels?.length ? `<div class="board-labels">${record.labels.map((label) => labelChip(label)).join("")}</div>` : "";
 
-function boardRow(record, person, ui) {
+// Nobody has taken it, so nobody needs its phone yet.
+const isUnclaimed = (record) => phaseTab(record) === "available";
+
+function boardRow(record, person, ui, phones) {
   const rights = staffEligibility(record, person);
   const busy = ui.busy ? "disabled" : "";
   const id = esc(record.id);
@@ -657,10 +642,10 @@ function boardRow(record, person, ui) {
     actions.push(caseButton(`${icon("check")} Claim review`, "CLAIM_REVIEW", "primary", `data-case-id="${id}" ${busy}`));
   else if (record?.stage === "review_ready") actions.push(explain(rights.claimReview));
   if (!rights.claimPreparation.allowed && !rights.claimReview.allowed)
-    actions.push(button("Open", "open-case", "secondary", `data-case-id="${id}"`));
+    actions.push(button("Open", "open-case", "secondary", `data-case-id="${id}" id="board-open-${id}"`));
   const own = mine(record, person?.id);
   // The classes and data-labels let a phone show the row as a card (issue 147).
-  return `<tr class="board-row${own ? " own" : ""}"><th scope="row" class="board-client">${clientNumberTag(record)}<button class="board-reference" data-action="open-case" data-case-id="${id}">${esc(record.reference)}</button>${rowLabels(record)}</th><td class="board-stage">${stageBadge(record.stage, "en", { record })}</td><td class="board-phone-cell" data-label="Phone">${listPhone(record, person, "board-phone")}</td><td class="board-language" data-label="Language">${languageCell(languageSummary(clientLanguages(record?.answers)))}</td><td class="board-service" data-label="Service">${esc(serviceLabel(record?.answers?.service) || "—")}</td><td class="board-preparer" data-label="Preparer">${who(record.preparerId, record.preparerName, person?.id)}</td><td class="board-reviewer" data-label="Reviewer">${who(record.reviewerId, record.reviewerName, person?.id)}</td><td class="board-updated" data-label="Updated">${esc(record.updatedAt ? relativeDay(record.updatedAt, ui.now ?? Date.now()) : "No updates yet")}</td><td class="board-actions"><div class="board-row-actions">${actions.join("")}</div></td></tr>`;
+  return `<tr class="board-row${own ? " own" : ""}"><th scope="row" class="board-client">${caseLink(record)}${rowLabels(record)}</th><td class="board-stage">${stageBadge(record.stage, "en", { record })}</td>${when(phones, `<td class="board-phone-cell" data-label="Phone">${isUnclaimed(record) ? "—" : listPhone(record, person, "board-phone")}</td>`)}<td class="board-language" data-label="Language">${languageCell(languageSummary(clientLanguages(record?.answers)))}</td><td class="board-service" data-label="Service">${esc(serviceLabel(record?.answers?.service) || "—")}</td><td class="board-preparer" data-label="Preparer">${who(record.preparerId, record.preparerName, person?.id)}</td><td class="board-reviewer" data-label="Reviewer">${who(record.reviewerId, record.reviewerName, person?.id)}</td><td class="board-updated" data-label="Updated">${esc(record.updatedAt ? relativeDay(record.updatedAt, ui.now ?? Date.now()) : "No updates yet")}</td><td class="board-actions"><div class="board-row-actions">${actions.join("")}</div></td></tr>`;
 }
 
 // Your own rows first, otherwise in the order the store returned them.
@@ -673,11 +658,11 @@ const yoursFirst = (records, personId) =>
  *
  * @param {object[]} cases  decorated Cases (see `decorateStaffCase`)
  * @param {object[]} people `listPeople()`, used to resolve `ui.personId`
- * @param {object}   ui     `{person|personId, filters, busy, now, searchDraft}`
+ * @param {object}   ui     `{person|personId, filters, openMenu, busy, now, searchDraft}`
  */
 export function renderStaffBoard(cases = [], people = [], ui = {}) {
   if (ui.list === "loading" || ui.list === "failed")
-    return `<section class="panel staff-board" aria-labelledby="board-title"><div class="section-head"><h2 id="board-title">Work board</h2></div>${
+    return `<section class="panel staff-board" aria-label="Cases">${
       ui.list === "loading" ? loadingLine("Loading cases…") : unloadedLine("The cases couldn't load.")
     }</section>`;
   const roster = Array.isArray(people) ? people : [];
@@ -686,34 +671,69 @@ export function renderStaffBoard(cases = [], people = [], ui = {}) {
   const shown = yoursFirst(filterCases(cases, chosen, person, ui.currentSeason ?? null), person?.id ?? null);
   const counts = boardCounts(cases, chosen, person, ui.currentSeason ?? null);
   const total = cases.length;
-  const narrowed = chosen.language !== "all" || chosen.service !== "all";
+  const languageOn = chosen.language !== "all";
+  const serviceOn = chosen.service !== "all";
+  const narrowed = languageOn || serviceOn;
+  // Everyone / Mine narrows only the two waiting tabs, so it shows only there.
+  const scoped = !chosen.search && chosen.status !== "available";
+  // Each choice counts the rows the list would have with it: the tab or the
+  // search, and the other filters, as they are.
+  const boardMenu = (key, name, options, more = {}) =>
+    filterMenu({
+      key,
+      name,
+      value: chosen[key],
+      open: ui.openMenu === `filter-${key}`,
+      options: options.map(([value, label]) => [
+        value,
+        label,
+        filterCases(cases, { ...chosen, [key]: value }, person, ui.currentSeason ?? null).length,
+      ]),
+      ...more,
+    });
+  const filters = `${boardMenu("language", "Language", languageOptions(cases, "Any language"))}${boardMenu(
+    "service",
+    "Service",
+    valueOptions(cases, "service", "Any service", serviceLabel),
+  )}${when(
+    scoped,
+    boardMenu("assignment", "Whose cases", SCOPES, { defaultValue: DEFAULT_BOARD_FILTERS.assignment, always: true }),
+  )}${clearFilters(BOARD_FILTER_KEYS, narrowed || (scoped && chosen.assignment === "mine"))}`;
   const emptyText = chosen.search
     ? `No case matches “${esc(chosen.search)}”.`
     : narrowed
       ? "Nothing on this tab matches these filters."
-      : chosen.status !== "available" && chosen.assignment === "mine"
+      : scoped && chosen.assignment === "mine"
         ? `Nothing of yours is ${chosen.status === "preparation" ? "waiting for preparation" : "waiting for review"}.`
         : EMPTY_TAB[chosen.status];
+  // The Unclaimed tab has no Phone column; search results do, for the claimed ones.
+  const phones = Boolean(chosen.search) || chosen.status !== "available";
   const body = shown.length
-    ? `<div class="board-table-wrap"><table class="board-table"><thead><tr><th scope="col">Client</th><th scope="col">Stage</th><th scope="col">Phone</th><th scope="col">Language</th><th scope="col">Service</th><th scope="col">Preparer</th><th scope="col">Reviewer</th><th scope="col">Updated</th><th scope="col"><span class="sr-only">Actions</span></th></tr></thead><tbody>${shown
-        .map((record) => boardRow(record, person, ui))
+    ? `<div class="board-table-wrap"><table class="board-table${phones ? "" : " no-phone"}"><thead><tr><th scope="col">Client</th><th scope="col">Stage</th>${when(phones, '<th scope="col">Phone</th>')}<th scope="col">Language</th><th scope="col">Service</th><th scope="col">Preparer</th><th scope="col">Reviewer</th><th scope="col">Updated</th><th scope="col"><span class="sr-only">Actions</span></th></tr></thead><tbody>${shown
+        .map((record) => boardRow(record, person, ui, phones))
         .join("")}</tbody></table></div>`
     : emptyState({
         icon: "folder",
         text: emptyText,
-        actions: [when(narrowed || chosen.search, button("Clear filters", "clear-board-filters", "secondary"))],
+        // One filter each: Clear and Clear search are already beside the list.
+        actions: [
+          when(languageOn, button("Show all languages", "set-board-filter", "secondary", 'data-filter="language" data-value="all"')),
+          when(serviceOn, button("Show every service", "set-board-filter", "secondary", 'data-filter="service" data-value="all"')),
+        ],
       });
-  return `<section class="panel staff-board" aria-labelledby="board-title"><div class="section-head"><h2 id="board-title">${chosen.search ? "Search results" : "Work board"}</h2><span class="muted small" role="status">Showing ${esc(shown.length)} of ${esc(total)} ${total === 1 ? "case" : "cases"}</span></div>${searchForm(chosen, ui)}${boardTabs(chosen, counts)}<div class="board-filters">${when(
-    !chosen.search && chosen.status !== "available",
-    filterChips("assignment", SCOPES, chosen.assignment),
-  )}${filterChips("language", languageOptions(cases, "Any language"), chosen.language)}${filterChips(
-    "service",
-    valueOptions(cases, "service", "Any service", serviceLabel),
-    chosen.service,
+  return `<section class="panel staff-board" aria-label="Cases"><div class="board-head">${when(
+    chosen.search,
+    "<h2>Search results</h2>",
+  )}<span class="muted small" role="status">Showing ${esc(shown.length)} of ${esc(total)} ${total === 1 ? "case" : "cases"}</span>${when(
+    chosen.search,
+    button("Clear search", "set-board-filter", "text", 'data-filter="search" data-value=""'),
+  )}${searchForm(chosen, ui)}</div><div class="board-bar"><div class="board-tabs-box">${boardTabs(chosen, counts)}</div>${when(
+    filters,
+    `<div class="filter-menus" role="group" aria-label="Filters">${filters}</div>`,
   )}</div>${when(
     !person,
     `<p class="staff-reason" role="note">${icon("user")} ${esc(NO_LINKED_VOLUNTEER)} Until then this board is read-only.</p>`,
-  )}${body}<p class="field-note board-note">${icon("lock")} This board shows workflow only: no taxpayer names, no addresses and no document contents. Submitted, approved and closed cases are not on these tabs; find one by its Application ID. Phone numbers stay masked: on cases you work on, hover over or tab to a number to see it.</p></section>`;
+  )}${body}<p class="field-note board-note">Names are shown so you can recognize returning clients. Submitted, approved and closed cases are not on these tabs; find one by its client number or Application ID. Phone numbers stay masked: on cases you work on, hover over or tab to a number to see it.</p></section>`;
 }
 
 // ---------------------------------------------------------------------------

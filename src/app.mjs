@@ -493,7 +493,10 @@ if (!config) {
   function closeMenu() {
     const id = controller.getState().openMenu;
     controller.setOpenMenu(null);
-    menuButton(id)?.focus();
+    const button = menuButton(id);
+    // A filter left with nothing to choose between goes when its menu closes.
+    if (button) button.focus();
+    else focusFilterButton([]);
   }
 
   // Closed without a redraw, because the key or press that closed it is still
@@ -3038,7 +3041,7 @@ if (!config) {
         break;
       case "set-board-filter":
         controller.setBoardFilter(target.dataset.filter, target.dataset.value);
-        // "Clear search" is the one filter chip that stands in for a field —
+        // "Clear search" is the one filter button that stands in for a field —
         // give the box the keyboard back, the way a search submit does.
         if (target.dataset.filter === "search")
           root.querySelector("#field-board-search")?.focus();
@@ -3046,17 +3049,16 @@ if (!config) {
         else if (target.closest('[role="menu"]')) focusFilterButton([target.dataset.filter]);
         // An empty state's "Show every task" or "Show all languages" goes with
         // the empty state. If the keyboard fell out with it, it lands on the
-        // menu or the chip that now shows that choice.
-        else if (!root.contains(document.activeElement) && root.querySelector(".filter-menus"))
-          focusFilterButton([target.dataset.filter]);
-        else if (!root.contains(document.activeElement))
-          root
-            .querySelector(
-              `.filter-group [data-action="set-board-filter"][data-filter="${CSS.escape(
-                target.dataset.filter ?? "",
-              )}"][data-value="${CSS.escape(target.dataset.value ?? "")}"]`,
-            )
-            ?.focus();
+        // tab, the chip or the menu that now shows that choice.
+        else if (!root.contains(document.activeElement)) {
+          const shown = root.querySelector(
+            `[data-action="set-board-filter"][data-filter="${CSS.escape(
+              target.dataset.filter ?? "",
+            )}"][data-value="${CSS.escape(target.dataset.value ?? "")}"]`,
+          );
+          if (shown) shown.focus();
+          else focusFilterButton([target.dataset.filter]);
+        }
         break;
       case "clear-filters": {
         const keys = target.dataset.keys.split(",");
@@ -3064,9 +3066,6 @@ if (!config) {
         focusFilterButton(keys);
         break;
       }
-      case "clear-board-filters":
-        controller.clearBoardFilters();
-        break;
       case "toggle-sidebar":
         {
           // Pinning needs no peek call: the render's applyPeek → setPinned(true)

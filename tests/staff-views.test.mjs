@@ -272,7 +272,7 @@ test("available work is exactly the two unclaimed states", () => {
     "closed",
   ])
     assert.equal(isAvailableWork({ stage }), false, stage);
-  // The Available tab is where unclaimed preparation shows up on the board.
+  // The Unclaimed tab is where unclaimed preparation shows up on the board.
   assert.ok(shows(board({ person: ALEX }), "VT-AAAA-1111"));
 });
 
@@ -289,7 +289,7 @@ test("the board shows one tab at a time, and search reaches every stage", () => 
   const ids = (filters, person = ALEX) =>
     filterCases(BOARD, filters, person).map((record) => record.id);
 
-  assert.deepEqual(ids({}), ["case-1"], "Available is the default tab");
+  assert.deepEqual(ids({}), ["case-1"], "Unclaimed is the default tab");
   assert.deepEqual(ids({ status: "preparation" }), ["case-2"]);
   assert.deepEqual(ids({ status: "review" }), ["case-3", "case-4"]);
   // Mine / Everyone narrows only the two waiting tabs.
@@ -356,7 +356,7 @@ test("the board's Language cell lists every language, preferred first, and the f
   assert.deepEqual(ids({ language: "Mandarin" }), ["b", "m"]);
   assert.deepEqual(ids({ language: "Cantonese" }), ["b"]);
   assert.deepEqual(ids({ language: "Other" }), ["e"]);
-  const html = renderStaffBoard(cases, PEOPLE, { person: ALEX, filters: { status: "available" } });
+  const html = renderStaffBoard(cases, PEOPLE, { person: ALEX, filters: { status: "available" }, openMenu: "filter-language" });
   assert.match(html, /<span class="language-letters" title="Cantonese \(preferred\), Mandarin" data-languages="Cantonese\|Mandarin"><span aria-hidden="true">C, M<\/span>/);
   assert.match(html, /title="English \(preferred\), Other: Vietnamese" data-languages="English\|Other"><span aria-hidden="true">E, O<\/span>/);
   for (const label of ["Cantonese", "English", "Mandarin", "Other"])
@@ -371,23 +371,24 @@ test("answer codes display and filter by their labels", () => {
   assert.deepEqual(ids({ service: "Drop-off" }), ["v2"]);
   assert.deepEqual(ids({ language: "Cantonese" }), ["v2"]);
   assert.deepEqual(ids({ service: "Online" }), ["v3"]);
-  const html = renderStaffBoard(both, PEOPLE, { person: ALEX, filters: { status: "available" } });
-  assert.ok(!html.includes("drop_off") && !html.includes("cantonese"));
-  assert.equal([...html.matchAll(/data-filter="service" data-value="Drop-off"/g)].length, 1);
-  assert.equal([...html.matchAll(/data-filter="language" data-value="Cantonese"/g)].length, 1);
+  for (const [key, label] of [["service", "Drop-off"], ["language", "Cantonese"]]) {
+    const html = renderStaffBoard(both, PEOPLE, { person: ALEX, filters: { status: "available" }, openMenu: `filter-${key}` });
+    assert.ok(!html.includes("drop_off") && !html.includes("cantonese"));
+    assert.equal([...html.matchAll(new RegExp(`data-filter="${key}" data-value="${label}"`, "g"))].length, 1);
+  }
   const shown = renderStaffBoard(both, PEOPLE, { person: ALEX, filters: { status: "available", service: "Drop-off" } });
   assert.match(shown, /VT-V2/);
   assert.doesNotMatch(shown, /VT-V3/);
 });
 
-test("the board names the workflow and no taxpayer", () => {
+test("the board names the client and the workflow, and nothing else from the answers", () => {
   const html = board({ person: ALEX, filters: { status: "review" } });
   assert.match(html, /Drop-off/);
   assert.match(html, /Cantonese/);
   assert.match(html, new RegExp(describeStage("review_ready").label));
   // Alex prepared case-3, so the review claim is refused in place, with why.
   assert.match(html, /VT-CCCC-3333[\s\S]*prepared this case/i);
-  const withIdentifiers = renderStaffBoard(
+  const withAnswers = renderStaffBoard(
     [
       boardCase({
         answers: {
@@ -395,6 +396,8 @@ test("the board names the workflow and no taxpayer", () => {
           language: "english",
           tp_first_name: "Mei",
           tp_last_name: "Chen",
+          sp_first_name: "Bo",
+          tp_dob: "1960-05-12",
           addr_street: "123 Arch Street",
           addr_zip: "19107",
         },
@@ -403,10 +406,11 @@ test("the board names the workflow and no taxpayer", () => {
     PEOPLE,
     { person: ALEX },
   );
-  for (const identifier of ["Mei", "Chen", "Arch Street", "19107"])
-    assert.ok(!withIdentifiers.includes(identifier), identifier);
-  assert.doesNotMatch(withIdentifiers, /\$/);
-  assert.doesNotMatch(withIdentifiers, /refund|routing|deposit/i);
+  assert.match(withAnswers, />Mei Chen<\/button>/);
+  for (const identifier of ["Bo<", "1960", "Arch Street", "19107"])
+    assert.ok(!withAnswers.includes(identifier), identifier);
+  assert.doesNotMatch(withAnswers, /\$/);
+  assert.doesNotMatch(withAnswers, /refund|routing|deposit/i);
 });
 
 test("the board draws tabs with counts, a search box and one table", () => {
@@ -426,8 +430,10 @@ test("the board draws tabs with counts, a search box and one table", () => {
   assert.match(html, /<table class="board-table">/);
   assert.equal((html.match(/<tr class="board-row/g) ?? []).length, 2);
   // Mine / Everyone shows on the waiting tabs only.
-  assert.match(html, /data-filter="assignment" data-value="mine"/);
-  assert.doesNotMatch(board({ person: ALEX }), /data-filter="assignment"/);
+  assert.match(html, /id="menu-filter-assignment"[^>]*aria-label="Whose cases: Everyone"/);
+  assert.match(board({ person: ALEX, filters: { status: "preparation" } }), /menu-filter-assignment/);
+  assert.doesNotMatch(board({ person: ALEX }), /menu-filter-assignment/);
+  assert.doesNotMatch(board({ person: ALEX, filters: { status: "review", search: "VT-" } }), /menu-filter-assignment/);
   // The current persona reads as "You", and their rows are marked and first.
   assert.match(html, /<tr class="board-row own">[\s\S]*?VT-CCCC-3333/);
   assert.match(html, /<strong class="you">You<\/strong>/);
@@ -462,12 +468,12 @@ test("the search box shows the in-progress draft over the saved search", () => {
   assert.match(noDraft, /<input id="field-board-search" name="boardSearch" type="search" value="VT-AAAA"/);
   // The submit button carries a stable id so the wiring layer can restore
   // focus to the field after a search or a clear.
-  assert.match(noDraft, /<button id="board-search-submit" class="btn secondary" type="submit">/);
+  assert.match(noDraft, /<button id="board-search-submit" type="submit" aria-label="Find">/);
 });
 
 test("search results replace the tab, and empty states say what to do", () => {
   const found = board({ person: ALEX, filters: { status: "review", search: "eeee" } });
-  assert.match(found, /Search results/);
+  assert.match(found, /<h2>Search results<\/h2>/);
   assert.match(found, /Showing 1 of 5 cases/);
   assert.ok(shows(found, "VT-EEEE-5555"), "a closed case is reachable by search");
   assert.match(found, /aria-pressed="false"[^>]*>Waiting for review/);
@@ -475,7 +481,8 @@ test("search results replace the tab, and empty states say what to do", () => {
 
   const none = board({ person: ALEX, filters: { search: "ZZZZ" } });
   assert.match(none, /No case matches “ZZZZ”\./);
-  assert.match(none, /data-action="clear-board-filters"/);
+  // Clear search is beside the results' heading, so the empty state doesn't repeat it.
+  assert.equal(none.match(/>Clear search</g).length, 1);
 
   const quiet = renderStaffBoard([], PEOPLE, { person: ALEX });
   assert.match(quiet, /Nothing to claim right now/);
@@ -483,9 +490,53 @@ test("search results replace the tab, and empty states say what to do", () => {
   assert.match(mineOnly, /Nothing of yours is waiting for preparation\./);
   const narrowed = board({ person: ALEX, filters: { language: "Polish" } });
   assert.match(narrowed, /Nothing on this tab matches these filters\./);
-  assert.match(narrowed, /data-action="clear-board-filters"/);
+  // Clear is beside the menus, once; the empty state undoes one filter at a time.
+  assert.equal(narrowed.match(/>Clear</g).length, 1);
+  assert.match(narrowed, /class="btn secondary" data-action="set-board-filter" data-filter="language" data-value="all">Show all languages</);
+  assert.doesNotMatch(narrowed, /Show every service/);
+  assert.match(board({ person: ALEX, filters: { service: "Online" } }), /data-filter="service" data-value="all">Show every service</);
+  assert.match(board({ person: ALEX, filters: { search: "ZZZZ", language: "Polish" } }), />Show all languages</);
+  assert.doesNotMatch(quiet, />Clear|Show all|Show every/);
   // The finished-case hint is always there.
-  assert.match(quiet, /find one by its Application ID/);
+  assert.match(quiet, /find one by its client number or Application ID/);
+});
+
+const boardChoice = (html, key, value) =>
+  Number(html.match(new RegExp(`data-filter="${key}" data-value="${value}"[^>]*>.*?class="menu-count">(\\d+)<`))[1]);
+
+test("the board's menus count the rows each choice would leave", () => {
+  const cases = [
+    boardCase({ id: "a", answers: { service: "Online", language: "Cantonese" } }),
+    boardCase({ id: "b", answers: { service: "Drop-off", language: "Cantonese" } }),
+    boardCase({ id: "c", answers: { service: "Online", language: "Mandarin" } }),
+    boardCase({ id: "d", stage: "preparing", preparerId: "alex", answers: { service: "Online", language: "Mandarin" } }),
+    boardCase({ id: "e", stage: "preparing", preparerId: "morgan", answers: { service: "Online", language: "Cantonese" } }),
+  ];
+  const at = (filters, menu) => renderStaffBoard(cases, PEOPLE, { person: ALEX, filters, openMenu: `filter-${menu}` });
+  // The chosen tab, and the other filter.
+  assert.equal(boardChoice(at({}, "language"), "language", "Cantonese"), 2);
+  assert.equal(boardChoice(at({ service: "Online" }, "language"), "language", "Cantonese"), 1);
+  assert.equal(boardChoice(at({ service: "Online" }, "language"), "language", "all"), 2);
+  assert.equal(boardChoice(at({ language: "Mandarin" }, "service"), "service", "Drop-off"), 0);
+  const waiting = { status: "preparation" };
+  assert.equal(boardChoice(at(waiting, "assignment"), "assignment", "anyone"), 2);
+  assert.equal(boardChoice(at(waiting, "assignment"), "assignment", "mine"), 1);
+  assert.equal(boardChoice(at({ ...waiting, language: "Cantonese" }, "assignment"), "assignment", "mine"), 0);
+  assert.equal(boardChoice(at({ ...waiting, assignment: "mine" }, "language"), "language", "Cantonese"), 0);
+  // In search results, the rows the search found.
+  assert.equal(boardChoice(at({ search: "VT-" }, "language"), "language", "Cantonese"), 3);
+});
+
+test("Service is a menu only with two services, and Clear resets the board's three filters", () => {
+  assert.match(board({ person: ALEX }), /id="menu-filter-service"/);
+  const one = renderStaffBoard([boardCase(), boardCase({ id: "x" })], PEOPLE, { person: ALEX });
+  assert.doesNotMatch(one, /menu-filter-service|menu-filter-language|aria-label="Filters"|>Clear</);
+  const mineOn = board({ person: ALEX, filters: { status: "review", assignment: "mine" } });
+  assert.match(mineOn, /id="menu-filter-assignment" class="menu-button is-on"/);
+  assert.match(mineOn, /data-action="clear-filters" id="clear-filters" data-keys="language,service,assignment">Clear</);
+  // Mine changes nothing on Unclaimed, so there is nothing there to clear.
+  assert.doesNotMatch(board({ person: ALEX, filters: { assignment: "mine" } }), />Clear</);
+  assert.doesNotMatch(board({ person: ALEX }), />Clear</);
 });
 
 test("reminders are shown on the case page, not the board", () => {
@@ -1042,7 +1093,7 @@ test("findings, notes and names are escaped on the way out", () => {
           id: 'case"1',
           reference: nasty,
           stage: "preparation_ready",
-          answers: { service: nasty, language: nasty },
+          answers: { service: nasty, language: nasty, tp_first_name: nasty },
           updatedAt: "2026-09-12T16:30:00.000Z",
         },
         PEOPLE,
@@ -1674,18 +1725,20 @@ test("searching a client number through the board finds a case on no tab", () =>
   assert.ok(!html.includes("VT-NNNN-0094"));
 });
 
-test("a board row shows the client number before the reference, a draft says none yet", () => {
+test("a board row shows the client number, then the name, and never the reference in its text", () => {
   const rows = [
-    boardCase({ id: "n-1", reference: "VT-NNNN-0093", stage: "preparation_ready", clientNumber: 93, season: 2025 }),
+    boardCase({ id: "n-1", reference: "VT-NNNN-0093", stage: "preparation_ready", clientNumber: 93, season: 2025, answers: { tp_first_name: "Wei", tp_last_name: "Chen" } }),
     boardCase({ id: "n-2", reference: "VT-NNNN-0095", stage: "draft", clientNumber: null }),
   ];
   const html = renderStaffBoard(rows, PEOPLE, { person: ALEX, filters: { search: "VT-NNNN" } });
   assert.match(html, /<th scope="col">Client<\/th>/);
   assert.match(
     html,
-    /<span class="client-number">#093<\/span><button class="board-reference" data-action="open-case" data-case-id="n-1">VT-NNNN-0093<\/button>/,
+    /<span class="client-number">#093<\/span><button class="board-reference" data-action="open-case" data-case-id="n-1" data-reference="VT-NNNN-0093">Wei Chen<\/button>/,
   );
-  assert.match(html, /No number yet/);
+  assert.match(html, /No number yet<\/span><button[^>]*data-reference="VT-NNNN-0095">No name yet<\/button>/);
+  const rowsText = html.slice(html.indexOf("<tbody>"), html.indexOf("</tbody>")).replace(/<[^>]*>/g, " ");
+  assert.doesNotMatch(rowsText, /VT-/);
 });
 
 // The masked phone on the work board (D5, DESIGN.md §8): the case page's
@@ -1716,18 +1769,31 @@ test("listPhone: a dash with no phone, the mask with a per-row id otherwise", ()
   assert.doesNotMatch(theirs, /id="/);
 });
 
-test("the board's Phone column comes right after Stage", () => {
+test("the board's Phone column comes right after Stage, and Unclaimed has none", () => {
   const html = phoneBoard(ALEX);
   const headers = [...html.matchAll(/<th scope="col">([^<]*)<\/th>/g)].map((match) => match[1]);
   assert.deepEqual(headers.slice(0, 8), ["Client", "Stage", "Phone", "Language", "Service", "Preparer", "Reviewer", "Updated"]);
-  const row = boardRowOf(html, "VT-PHON-0001");
+  const row = boardRowOf(html, "VT-PHON-0002");
   assert.ok(row.indexOf('class="badge') < row.indexOf("phone-mask"), "the phone is not after the stage");
   assert.ok(row.indexOf("phone-mask") < row.indexOf("English"), "the phone is not before the language");
+  const at = (status) => renderStaffBoard(PHONE_BOARD, PEOPLE, { person: OLIVE, filters: { status } });
+  assert.doesNotMatch(at("available"), /Phone<\/th>|board-phone|data-label="Phone"|0123/);
+  assert.match(at("preparation"), /<th scope="col">Stage<\/th><th scope="col">Phone<\/th>/);
 });
 
-test("an available case and someone else's case show the locked phone", () => {
-  for (const [person, reference] of [[ALEX, "VT-PHON-0001"], [MORGAN, "VT-PHON-0002"]]) {
-    const row = boardRowOf(phoneBoard(person), reference);
+test("a search shows an unclaimed case with no phone, not even masked, whoever looks", () => {
+  for (const person of [ALEX, MORGAN, OLIVE]) {
+    const row = boardRowOf(phoneBoard(person), "VT-PHON-0001");
+    assert.match(row, /<td class="board-phone-cell" data-label="Phone">—<\/td>/);
+    assert.doesNotMatch(row, /0123|phone-mask/, person.name);
+  }
+});
+
+test("someone else's case, and one waiting for a reviewer, show the locked phone", () => {
+  const waiting = boardCase({ id: "review-1", reference: "VT-PHON-0006", stage: "review_ready", preparerId: "alex", phone: PHONE });
+  for (const [person, reference] of [[MORGAN, "VT-PHON-0002"], [MORGAN, "VT-PHON-0006"]]) {
+    const html = renderStaffBoard([...PHONE_BOARD, waiting], PEOPLE, { person, filters: { search: "VT-PHON" } });
+    const row = boardRowOf(html, reference);
     assert.match(row, /<span class="phone-mask is-locked" title="Claim this case to see the full number">/);
     assert.match(row, /\(•••\) •••-0123/);
     assert.doesNotMatch(row, /tabindex/);
@@ -1736,10 +1802,9 @@ test("an available case and someone else's case show the locked phone", () => {
   }
 });
 
-test("the viewer's own case, and any case for office staff, show the revealable phone", () => {
+test("the viewer's own case, and any claimed case for office staff, show the revealable phone", () => {
   for (const [person, reference, id] of [
     [ALEX, "VT-PHON-0002", "mine-1"],
-    [OLIVE, "VT-PHON-0001", "open-1"],
     [OLIVE, "VT-PHON-0002", "mine-1"],
   ]) {
     const row = boardRowOf(phoneBoard(person), reference);
@@ -1766,16 +1831,30 @@ test("in a board row the case link comes before the phone", () => {
   assert.ok(row.indexOf('class="board-reference"') < row.indexOf("phone-mask"));
 });
 
-test("the board's note keeps workflow only and says phones stay masked", () => {
-  const html = phoneBoard(ALEX);
-  assert.match(html, /This board shows workflow only: no taxpayer names, no addresses and no document contents\./);
-  assert.match(html, /Phone numbers stay masked: on cases you work on, hover over or tab to a number to see it\./);
+test("the board's note says why names show, how to find the rest, and that phones stay masked", () => {
+  assert.ok(
+    phoneBoard(ALEX).includes(
+      ">Names are shown so you can recognize returning clients. Submitted, approved and closed cases are not on these tabs; find one by its client number or Application ID. Phone numbers stay masked: on cases you work on, hover over or tab to a number to see it.</p>",
+    ),
+  );
+});
+
+test("the page's own title is the board's only heading, until a search", () => {
+  const html = board({ person: ALEX });
+  assert.match(html, /^<section class="panel staff-board" aria-label="Cases">/);
+  assert.doesNotMatch(html, /<h2/);
+  assert.doesNotMatch(html, /Clear search/);
+  assert.match(renderStaffBoard([], PEOPLE, { person: ALEX, list: "loading" }), /^<section class="panel staff-board" aria-label="Cases"><p/);
 });
 
 test("the board search box asks for a client number or an Application ID", () => {
   const html = board({ person: ALEX });
   assert.match(html, /<label class="sr-only" for="field-board-search">Find a client # or Application ID<\/label>/);
-  assert.match(html, /id="field-board-search"[^>]*placeholder="Find a client # or Application ID"/);
+  assert.match(html, /id="field-board-search"[^>]*placeholder="Client # or Application ID"/);
+  // The magnifier inside the box is the button; it has no visible word.
+  const find = html.match(/<button id="board-search-submit"[^>]*>([^]*?)<\/button>/);
+  assert.match(find[0], /type="submit" aria-label="Find"/);
+  assert.equal(find[1].replace(/<[^>]*>/g, "").trim(), "");
 });
 
 test("the case header shows the client number above the heading, after it in reading order", () => {
@@ -2366,6 +2445,7 @@ test("staff see an unmarried client's who answers as Yes/No, with the wording th
 test("the work board while its cases load, and when they couldn't", () => {
   const loading = renderStaffBoard([], PEOPLE, { person: ALEX, list: "loading" });
   assert.match(loading, /Loading cases…/);
+  assert.doesNotMatch(loading, /<h2/);
   assert.doesNotMatch(loading, /Nothing to claim right now|data-filter="status"|Showing 0/);
   const failed = renderStaffBoard([], PEOPLE, { person: ALEX, list: "failed" });
   assert.match(failed, /The cases couldn&#39;t load\./);
@@ -3469,11 +3549,11 @@ test("the label form has six color radios, the typed name and the error", () => 
   assert.doesNotMatch(html, /class="staff-form"/);
 });
 
-test("a work board row shows its labels as read-only chips under the reference", () => {
+test("a work board row shows its labels as read-only chips under the name", () => {
   const labelled = boardCase({ id: "case-mfs", reference: "VT-MFSS-0001", stage: "preparation_ready", answers: { service: "Online", language: "English" }, labels: [{ id: "l1", name: "MFS", color: "red" }] });
   const html = renderStaffBoard([labelled, boardCase({ id: "case-plain", reference: "VT-PLAN-0002", stage: "preparation_ready", answers: { service: "Online", language: "English" } })], PEOPLE, { person: ALEX, filters: { status: "available" } });
   const [, mfsRow, plainRow] = html.split('<tr class="board-row');
-  assert.match(mfsRow, /VT-MFSS-0001<\/button>[\s\S]*class="case-label"[^>]*>MFS</);
+  assert.match(mfsRow, /VT-MFSS-0001">No name yet<\/button>[\s\S]*class="case-label"[^>]*>MFS</);
   assert.doesNotMatch(mfsRow, /case-label-remove/);
   assert.doesNotMatch(plainRow, /case-label/);
 });

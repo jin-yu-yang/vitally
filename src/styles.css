@@ -2381,14 +2381,6 @@ textarea::placeholder {
    Built from the same custom properties as the client screens; nothing here
    carries meaning by colour alone — every badge and chip has its own words.
    --------------------------------------------------------------------------- */
-.board-filters {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 8px 18px;
-  padding-bottom: 16px;
-  border-bottom: 1px solid var(--vt-line);
-  margin-bottom: 18px;
-}
 .filter-group {
   display: flex;
   flex-wrap: wrap;
@@ -2494,11 +2486,6 @@ textarea::placeholder {
 }
 .staff-form textarea {
   min-height: 78px;
-}
-@media (max-width: 760px) {
-  .board-filters {
-    gap: 8px 10px;
-  }
 }
 
 /* ---------------------------------------------------------------------------
@@ -2729,27 +2716,114 @@ textarea::placeholder {
   border-color: var(--vt-line);
   border-radius: var(--vt-radius);
 }
+/* What is shown at the left, the find box at the right. */
+.board-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 14px;
+  margin-bottom: 6px;
+}
+.board-head h2 {
+  margin: 0;
+  font-size: 17px;
+}
 .board-search {
   display: flex;
-  gap: 8px;
-  margin: 4px 0 16px;
-  max-width: 460px;
+  align-items: center;
+  width: 270px;
+  max-width: 100%;
+  height: 40px;
+  margin-left: auto;
+  border: 1px solid var(--vt-line);
+  border-radius: 10px;
+  background: var(--vt-surface);
+}
+.board-search:focus-within {
+  border-color: var(--vt-primary);
+  box-shadow: 0 0 0 2px var(--vt-primary-soft);
+}
+.board-search button {
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: 38px;
+  height: 100%;
+  padding: 0;
+  border: 0;
+  border-radius: 9px;
+  background: none;
+  color: var(--vt-muted);
+  cursor: pointer;
+}
+.board-search button .icon {
+  width: 18px;
+  height: 18px;
+}
+.board-search button:focus-visible {
+  outline-offset: -3px;
+}
+.board-search input[type="search"] {
+  flex: 1;
+  min-width: 0;
+  width: 100%;
+  height: 100%;
+  min-height: 0;
+  padding: 0 8px 0 0;
+  border: 0;
+  border-radius: 9px;
+  background: none;
+  font-size: 15px;
+}
+.board-search input::placeholder {
+  color: var(--vt-muted);
+  font-size: inherit;
+}
+/* The box around it shows the focus. */
+.board-search input[type="search"]:focus {
+  outline: 0;
+  box-shadow: none;
+}
+@media (max-width: 800px) {
+  .board-search {
+    width: 100%;
+    height: calc(var(--vt-tap) + 2px); /* 44 px inside the border */
+  }
+  .board-search button {
+    width: var(--vt-tap);
+  }
+  .board-search input[type="search"] {
+    font-size: 16px;
+  }
+}
+/* The tabs, then the filter menus to their right, or below when both don't fit. */
+.board-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 0 16px;
+  margin-bottom: 14px;
+  border-bottom: 1px solid var(--vt-line);
+}
+.board-bar .filter-menus {
+  margin: 4px -12px 4px -12px;
 }
 .board-tabs {
   display: flex;
-  gap: 22px;
-  border-bottom: 1px solid var(--vt-line);
-  margin-bottom: 14px;
+  gap: 24px;
   overflow-x: auto;
 }
 .btn.tab {
   background: transparent;
   border: 0;
-  border-bottom: 2px solid transparent;
+  border-bottom: 3px solid transparent;
   border-radius: 0;
-  padding: 10px 0;
+  min-height: 52px;
+  padding: 0;
   color: var(--vt-muted);
-  font-weight: 500;
+  font-size: 16px;
+  font-weight: 600;
   white-space: nowrap;
 }
 .btn.tab:hover {
@@ -2759,7 +2833,6 @@ textarea::placeholder {
 .btn.tab.selected {
   border-bottom-color: var(--vt-primary);
   color: var(--vt-primary);
-  font-weight: 600;
 }
 /* `.board-tabs` scrolls horizontally, which clips a focus ring drawn outside
    the button; pull it inside the button's own box so the whole ring shows. */
@@ -2774,13 +2847,17 @@ textarea::placeholder {
   font-size: 12px;
 }
 /* Issue 147: when the work board is narrower than its three tabs in a row
-   (about 505 px: a phone, or a narrow window with the sidebar open), the tabs
+   (about 560 px: a phone, or a narrow window with the sidebar open), the tabs
    share the width in thirds and a long name takes two or three lines, so the
-   last tab is no longer off-screen. */
-.staff-board {
-  container-type: inline-size;
+   last tab is no longer off-screen. The container is the tabs' own box and not
+   the board: older browsers also contain a container's layout, and there an
+   open menu longer than a short board could not be scrolled to. */
+.board-tabs-box {
+  flex: 1 1 570px;
+  min-width: 0;
+  container: board-tabs / inline-size;
 }
-@container (max-width: 520px) {
+@container board-tabs (max-width: 569px) {
   .board-tabs {
     display: grid;
     grid-template-columns: repeat(3, minmax(0, 1fr));
@@ -2791,6 +2868,7 @@ textarea::placeholder {
   .board-tabs .btn.tab {
     display: block;
     min-width: 0;
+    min-height: var(--vt-tap);
     padding: 8px 0;
     font-size: 14px;
     line-height: 1.35;
@@ -2852,6 +2930,7 @@ textarea::placeholder {
   color: var(--vt-primary);
 }
 .board-table .board-actions {
+  display: table-cell;
   white-space: normal;
 }
 .board-row-actions {
@@ -2867,8 +2946,8 @@ textarea::placeholder {
 /* The work board and All cases fit a 1280 px window with the sidebar open
    (issue 147): the stage, labels, names and date wrap rather than pushing the
    last column out of the box, and a reason sits above its Open button when
-   the row is tight. The reference, the phone, the service, the language
-   letters and the buttons stay on one line. */
+   the row is tight. The phone, the service, the language letters, the buttons
+   and All cases' reference stay on one line; a client's name may wrap. */
 .staff-board .board-table td,
 .staff-board .board-table tbody th,
 .case-pool .pool-table td,
@@ -2888,7 +2967,6 @@ textarea::placeholder {
 .case-pool .pool-table .badge {
   white-space: normal;
 }
-.staff-board .board-table .board-reference,
 .staff-board .board-table .client-number,
 .staff-board .board-table .board-service,
 .staff-board .board-table .phone-mask,
@@ -3483,10 +3561,28 @@ textarea::placeholder {
 .office-queue .queue-table td {
   white-space: normal;
 }
+.office-queue .queue-table tbody th {
+  white-space: normal;
+}
 .office-queue .queue-table tbody th .board-reference {
   display: flex;
-  width: max-content;
+  width: fit-content;
   margin-bottom: 6px;
+}
+/* The link is a client's name here, not an Application ID. */
+.staff-board .board-reference,
+.office-queue .board-reference {
+  letter-spacing: 0;
+  text-align: left;
+  text-underline-offset: 3px;
+  overflow-wrap: anywhere;
+}
+@media (max-width: 800px) {
+  .staff-board .board-table .board-reference,
+  .office-queue .queue-table tbody th .board-reference {
+    min-height: var(--vt-tap);
+    margin: 0;
+  }
 }
 .office-queue .queue-needed {
   min-width: 160px;
@@ -3554,6 +3650,16 @@ textarea::placeholder {
 /* ---- Filter menus (menu.mjs) ----
    A text button with an arrow, and its list below. The row starts 12 px to the
    left, so the first button's words line up with the heading. */
+.filter-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px;
+  margin-bottom: 10px;
+}
+.filter-row .filter-menus {
+  margin-bottom: 0;
+}
 .filter-menus {
   display: flex;
   flex-wrap: wrap;
@@ -3680,13 +3786,14 @@ textarea::placeholder {
   background: none;
   font-weight: 400;
 }
+.filter-row .btn.text,
 .filter-menus .btn.text {
   padding: 8px 12px;
   color: var(--vt-ink);
   text-decoration: underline;
   text-underline-offset: 3px;
 }
-.filter-menus [data-action="open-close-unsigned"] {
+.filter-row [data-action="open-close-unsigned"] {
   margin: 0 -12px 0 auto;
 }
 
@@ -3856,6 +3963,10 @@ textarea::placeholder {
   .staff-board .board-actions {
     order: 7;
   }
+  /* With no phone, five fields: who does what stays side by side, the day last. */
+  .staff-board .no-phone .board-updated {
+    order: 6;
+  }
   .staff-board .board-actions {
     grid-column: 1 / -1;
   }
@@ -3897,6 +4008,9 @@ textarea::placeholder {
 @container board-table (min-width: 600px) and (max-width: 70em) {
   .staff-board .board-table tr {
     grid-template-columns: repeat(4, minmax(0, 1fr));
+  }
+  .staff-board .board-table.no-phone tr {
+    grid-template-columns: repeat(5, minmax(0, 1fr));
   }
   .staff-board .board-client {
     grid-column: 1 / -2;

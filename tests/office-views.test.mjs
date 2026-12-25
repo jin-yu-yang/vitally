@@ -124,12 +124,12 @@ const actions = (html) => [...html.matchAll(/data-case-action="([A-Z_]+)"/g)].ma
 
 test("an intake row opens the case and carries no workflow action", () => {
   const html = page([
-    kase({ id: "a", reference: "VT-AAAA" }),
+    kase({ id: "a", reference: "VT-AAAA", answers: { language: "Cantonese", tp_first_name: "Wei", tp_last_name: "Chen" } }),
     kase({ id: "b", reference: "VT-BBBB", stage: "draft", ownerUserId: null }),
   ]);
   assert.match(html, /<tr class="queue-row" data-kind="intake">/);
   const a = rowOf(html, "a");
-  assert.match(a, /<button class="board-reference" data-action="open-case" data-case-id="a">VT-AAAA<\/button>/);
+  assert.match(a, /<button class="board-reference" data-action="open-case" data-case-id="a" data-reference="VT-AAAA">Wei Chen<\/button>/);
   assert.match(a, /<button type="button" class="btn primary" data-action="open-case" data-case-id="a">[^]*? Open<\/button>/);
   assert.doesNotMatch(a, /Record intake checks/);
   assert.match(a, /New application: open it to start screening\./);
@@ -289,7 +289,7 @@ test("a help row offers the one action its status allows", () => {
     [{ ...items[0], id: "h3", caseId: "k" }],
   );
   const row = rowOf(linked, "h3");
-  assert.match(row, /data-case-id="k">VT-LINK<\/button>/);
+  assert.match(row, /data-case-id="k" data-reference="VT-LINK">No name yet<\/button>/);
   assert.match(row, /class="badge/);
   assert.doesNotMatch(row, /Waiting for a helper|Being helped/);
 });
@@ -416,10 +416,10 @@ test("an empty queue offers to undo exactly the filters that emptied it", () => 
   assert.doesNotMatch(both, /clear-board-filters/);
 });
 
-test("references, titles and languages are escaped", () => {
+test("references, names, titles and languages are escaped", () => {
   const nasty = '<script>alert("x")</script>';
   const html = page(
-    [kase({ id: "a", reference: nasty, answers: { language: nasty } })],
+    [kase({ id: "a", reference: nasty, answers: { language: nasty, tp_first_name: nasty } })],
     [{ id: "h", status: "open", title: nasty, language: nasty, contactPreference: nasty, createdAt: daysAgo(1) }],
   );
   assert.doesNotMatch(html, /<script>/);
@@ -618,6 +618,23 @@ test("the help drawer states a refusal once in every branch", () => {
     assert.equal(count(html, /role="alert"/g), 1);
     assert.match(html, /id="drawer-error"[\s\S]*Refused here\./);
   }
+});
+
+test("a queue row names the case by number and name, and keeps the Application ID out of its text", () => {
+  const html = page([
+    kase({ id: "n", reference: "VT-NUM", clientNumber: 1044, answers: { language: "Cantonese", tp_first_name: "Wei", tp_last_name: "Chen" } }),
+  ]);
+  const text = rowOf(html, "n").replace(/<[^>]*>/g, " ");
+  assert.match(text, /#1044\s+Wei Chen/);
+  assert.doesNotMatch(text, /VT-NUM/);
+  assert.match(html, /Waiting turns amber at 3 days and red at 5\. Names are shown so you can recognize returning clients\.</);
+  assert.doesNotMatch(html, /no taxpayer names/);
+});
+
+test("the queue's Filters group holds the menus and Clear, not Close unsigned cases…", () => {
+  const html = page([kase({ id: "s", stage: "review_approved" })], [], sam, { officeKind: "signing" });
+  assert.match(html, /<div class="filter-menus" role="group" aria-label="Filters"><div class="menu"><button type="button" id="menu-filter-officeKind"/);
+  assert.match(html, /id="clear-filters"[^>]*>Clear<\/button><\/div><button[^>]*data-action="open-close-unsigned"/);
 });
 
 test("a queue row and the Log contact drawer show the client number", () => {
@@ -1510,7 +1527,7 @@ test("an Intaker's task-type menu is help and documents only", () => {
   assert.deepEqual(intakerKinds(INTAKER), ["documents", "help"]);
   // With one type there is nothing to choose between, unless it is on.
   const docsOnly = { ...INTAKER, capabilities: ["receive_documents"] };
-  assert.doesNotMatch(openPage("officeKind", [], [], docsOnly), /menu-filter-officeKind/);
+  assert.doesNotMatch(page([], [], docsOnly), /menu-filter-officeKind/);
   const on = openPage("officeKind", [], [], docsOnly, { officeKind: "documents" });
   assert.deepEqual(choices(on, "officeKind"), ["all", "documents"]);
 });
