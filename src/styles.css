@@ -4130,6 +4130,192 @@ textarea::placeholder {
     width: auto;
   }
 }
+/* ---- The work board on a phone ----
+   Up to 600 px. A case is a few short lines between thin rules, not a card in
+   a box: its number and name, then language · service · "Updated today", then
+   its labels. Unclaimed (.no-phone) leaves out the stage, preparer and
+   reviewer, the same on every row there, and has Claim at the right. The
+   other tabs and a search keep them, with the button beside them. The line
+   above the title and the count are clipped, for screen readers only. */
+.staff-board .updated-said {
+  display: none;
+}
+@media (max-width: 600px) {
+  .app-main main:has(> .staff-board) .page-line,
+  .staff-board .board-head [role="status"],
+  .staff-board .tab-lead {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    margin: -1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+  }
+  .staff-board {
+    padding: 16px;
+  }
+  .board-tabs-box .board-tabs {
+    display: flex;
+    justify-content: space-between;
+    gap: 8px;
+  }
+  .board-tabs-box .board-tabs .btn.tab {
+    white-space: nowrap;
+  }
+  .board-tabs-box .board-tabs .btn.tab:focus-visible {
+    outline-offset: 1px;
+  }
+  .staff-board .tab-name {
+    display: inline-block;
+  }
+  .staff-board .tab-name::first-letter {
+    text-transform: uppercase;
+  }
+  .staff-board .board-table-wrap {
+    margin: 0 -16px;
+    border-width: 0 0 1px;
+    border-radius: 0;
+  }
+  /* Language and service as wide as their words, the day in what is left. */
+  .staff-board .board-table tr {
+    grid-template-columns: auto auto minmax(0, 1fr) auto;
+    gap: 0;
+    padding: 4px 16px 12px;
+  }
+  .staff-board .board-table.no-phone tr {
+    grid-template-columns: auto auto minmax(min-content, 1fr) auto;
+  }
+  .staff-board .board-table .board-client {
+    display: contents;
+  }
+  .staff-board .board-name {
+    display: flex;
+    grid-row: 1;
+    grid-column: 1 / -1;
+    gap: 6px;
+    min-width: 0;
+    align-items: baseline;
+    font-size: 16px;
+  }
+  .staff-board .board-table .board-reference {
+    padding: 8px 0;
+  }
+  .staff-board .board-name .client-number {
+    flex: none;
+  }
+  .staff-board .board-table :is(.board-language, .board-service, .board-updated) {
+    grid-row: 2;
+    color: var(--vt-muted);
+    font-size: 13px;
+  }
+  .staff-board .board-table .board-language .language-letters {
+    white-space: normal;
+  }
+  .staff-board .board-table .board-updated {
+    grid-column: 3 / -1;
+  }
+  .staff-board .updated-day {
+    display: none;
+  }
+  .staff-board .updated-said {
+    display: inline;
+  }
+  .staff-board .board-table td[data-label]::before {
+    display: inline;
+    margin: 0;
+    font-size: 13px;
+    font-weight: 400;
+    letter-spacing: 0;
+    text-transform: none;
+    content: attr(data-label) " ";
+  }
+  .staff-board .board-table .board-language[data-label]::before {
+    content: none;
+  }
+  .staff-board .board-table :is(.board-service, .board-updated)[data-label]::before {
+    content: "\00a0·\00a0";
+  }
+  .staff-board .board-labels {
+    grid-row: 3;
+    grid-column: 1 / -1;
+    min-width: 0;
+    margin-top: 8px;
+  }
+  .staff-board .board-labels .case-label {
+    min-width: 0;
+    overflow-wrap: anywhere;
+  }
+  .staff-board .board-table .board-stage {
+    grid-row: 4;
+    grid-column: 1 / 4;
+    justify-self: start;
+    margin: 8px 0 4px;
+    text-align: left;
+  }
+  .staff-board .board-table :is(.board-phone-cell, .board-preparer, .board-reviewer) {
+    grid-column: 1 / 4;
+    padding-top: 2px;
+    font-size: 13px;
+    overflow-wrap: anywhere;
+  }
+  .staff-board .board-table .board-phone-cell {
+    grid-row: 5;
+  }
+  .staff-board .board-table .board-preparer {
+    grid-row: 6;
+  }
+  .staff-board .board-table .board-reviewer {
+    grid-row: 7;
+  }
+  .staff-board .board-table .board-actions {
+    grid-row: 4 / 8;
+    grid-column: 4;
+    align-self: end;
+    margin-left: 12px;
+  }
+  .staff-board .board-row-actions .btn {
+    width: auto;
+    min-height: var(--vt-tap);
+  }
+  .staff-board .board-row-actions .btn .icon {
+    display: none;
+  }
+  .staff-board .board-row-actions .btn.primary {
+    border-color: var(--vt-primary);
+    background: var(--vt-surface);
+    color: var(--vt-primary);
+  }
+  .staff-board .board-row-actions .btn.primary:hover {
+    background: var(--vt-primary-soft);
+  }
+  .staff-board .no-phone :is(.board-stage, .board-preparer, .board-reviewer) {
+    display: none;
+  }
+  .staff-board .board-table.no-phone .board-name,
+  .staff-board .board-table.no-phone .board-labels {
+    grid-column: 1 / 4;
+  }
+  .staff-board .board-table.no-phone .board-updated {
+    grid-column: 3;
+  }
+  .staff-board .board-table.no-phone .board-actions {
+    grid-row: 1 / 3;
+    align-self: center;
+  }
+  /* Why it can't be claimed, with Open: a line of its own. */
+  .staff-board .board-table .board-actions:has(.staff-reason) {
+    grid-row: 8;
+    grid-column: 1 / -1;
+    margin: 8px 0 0;
+  }
+  .staff-board .board-actions:has(.staff-reason) .board-row-actions {
+    flex-flow: row nowrap;
+    align-items: center;
+    justify-content: space-between;
+  }
+}
+/* end the work board on a phone */
 .kind-pill .icon {
   width: 14px;
   height: 14px;

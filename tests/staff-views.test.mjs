@@ -422,7 +422,7 @@ test("the board draws tabs with counts, a search box and one table", () => {
     assert.match(
       html,
       new RegExp(
-        `data-action="set-board-filter" data-filter="status" data-value="${value}" aria-pressed="${value === "review"}"[^>]*>[^<]*<span class="tab-count">${count}</span>`,
+        `data-action="set-board-filter" data-filter="status" data-value="${value}" aria-pressed="${value === "review"}"[^>]*>(?:[^<]|</?span(?: class="tab-(?:label|lead|name)")?>)*<span class="tab-count">${count}</span>`,
       ),
     );
   assert.match(html, /Showing 2 of 5 cases/);
@@ -477,7 +477,7 @@ test("search results replace the tab, and empty states say what to do", () => {
   assert.match(found, /<h2>Search results<\/h2>/);
   assert.match(found, /Showing 1 of 5 cases/);
   assert.ok(shows(found, "VT-EEEE-5555"), "a closed case is reachable by search");
-  assert.match(found, /aria-pressed="false"[^>]*>Waiting for review/);
+  assert.match(found, /aria-pressed="false"[^>]*><span class="tab-label"><span class="tab-lead">Waiting for <\/span><span class="tab-name">review<\/span>/);
   assert.match(found, /data-action="set-board-filter" data-filter="search" data-value=""/);
 
   const none = board({ person: ALEX, filters: { search: "ZZZZ" } });
@@ -3892,6 +3892,21 @@ test("issue 147: a board row names its cells and labels the small ones, so a pho
   ])
     assert.match(row, new RegExp(`<td class="${cls}" data-label="${label}">`));
   assert.match(row, /<td class="board-actions">/);
+});
+
+test("a board row keeps its number and name together, and says when it was updated both ways", () => {
+  const now = new Date(2026, 8, 14, 12, 0).getTime();
+  const cell = (updatedAt) => {
+    const html = renderStaffBoard([boardCase({ updatedAt })], PEOPLE, { person: ALEX, now });
+    assert.match(html, /<th scope="row" class="board-client"><span class="board-name"><span class="client-number[^>]*>[^<]*<\/span><button class="board-reference"[^>]*>[^<]*<\/button><\/span>/);
+    return /data-label="Updated">(.*?)<\/td>/.exec(html)[1];
+  };
+  const both = (day, said) => `<span class="updated-day">${day}</span><span class="updated-said">Updated ${said}</span>`;
+  assert.equal(cell(new Date(2026, 8, 14, 9, 0).toISOString()), both("Today", "today"));
+  assert.equal(cell(new Date(2026, 8, 13, 9, 0).toISOString()), both("Yesterday", "yesterday"));
+  assert.equal(cell(new Date(2026, 8, 12, 9, 0).toISOString()), both("2 days ago", "2 days ago"));
+  assert.equal(cell(new Date(2026, 7, 5, 9, 0).toISOString()), both("Aug 5", "Aug 5"));
+  assert.equal(cell(null), "No updates yet");
 });
 
 test("the progress summary names the stage, the step and the next one, with All steps", () => {

@@ -27,7 +27,7 @@ Enter, Space and the arrow keys SHALL open the menu from its button. In the menu
 - **THEN** the counts update and the menu stays open
 
 ### Requirement: Every staff page has one header
-Every staff page past the setup screen SHALL start with one header holding the page's title as its only level-1 heading, the check-in control (capability `volunteer-check-in`), and the page's actions if it has any, except that All cases SHALL have Add a case at the right of its filter menus. Season settings, Post an update, Volunteers, My profile, Schedule, All cases and the case page SHALL show no capitals line and no intro sentence. The work board SHALL show the line "Volunteer workspace" and Follow-ups "Office workspace" above the title, and neither SHALL show an intro sentence. Add a case SHALL keep its line, intro and way back.
+Every staff page past the setup screen SHALL start with one header holding the page's title as its only level-1 heading, the check-in control (capability `volunteer-check-in`), and the page's actions if it has any, except that All cases SHALL have Add a case at the right of its filter menus. Season settings, Post an update, Volunteers, My profile, Schedule, All cases and the case page SHALL show no capitals line and no intro sentence. The work board SHALL show the line "Volunteer workspace" and Follow-ups "Office workspace" above the title (on a phone the work board's is for screen readers only), and neither SHALL show an intro sentence. Add a case SHALL keep its line, intro and way back.
 
 #### Scenario: Season settings
 - **WHEN** an admin opens Season settings
@@ -36,6 +36,32 @@ Every staff page past the setup screen SHALL start with one header holding the p
 #### Scenario: The work board
 - **WHEN** a volunteer opens the work board
 - **THEN** "Work board" appears as a heading once
+
+### Requirement: The work board is compact on a phone
+At 600 px wide or less, the work board SHALL show each case as a few short lines, with a thin line between cases and no box around the list:
+- its client number and name together;
+- its language, service and day of last update in small grey text, for example "C, M · Same-day · Updated today", with no field labels;
+- its labels, only when it has any.
+
+On the Unclaimed tab a case SHALL NOT show its stage, preparer or reviewer, which are the same on every row there, and Claim SHALL be an outlined button at the right. The other two tabs and a search SHALL keep the stage, phone, preparer and reviewer, with the row's button at the right. When the viewer can't claim the case, the reason SHALL be beside Open, under the rest.
+
+The tabs SHALL be on one line and read "Unclaimed", "Preparation" and "Review", each with its count. Screen readers SHALL still hear "Waiting for preparation" and "Waiting for review". "Volunteer workspace" and "Showing N of M cases" SHALL NOT be visible, and SHALL stay for screen readers. Every button on the list SHALL be at least 44 px tall. From 360 px, nothing SHALL be cut off or scroll sideways, with long names and several labels too. Wider windows, Follow-ups and All cases SHALL keep their own layout.
+
+#### Scenario: An unclaimed case on a phone
+- **WHEN** a volunteer opens the Unclaimed tab at 390 px, and #1033 Wei Chen speaks Cantonese and Mandarin, chose Same-day, was updated today and has the label City Tax
+- **THEN** the case reads "#1033 Wei Chen", "C, M · Same-day · Updated today" and City Tax, with Claim at the right and no stage, preparer or reviewer
+
+#### Scenario: A case being prepared on a phone
+- **WHEN** a volunteer opens the Preparation tab at 390 px
+- **THEN** each case also shows its stage, phone, preparer and reviewer
+
+#### Scenario: Screen readers on a phone
+- **WHEN** a volunteer using a screen reader opens the work board at 390 px
+- **THEN** they hear "Showing 3 of 14 cases" and a tab named "Waiting for preparation" with its count
+
+#### Scenario: A long name and several labels
+- **WHEN** a case with a long name and five labels is listed at 360 px
+- **THEN** the name and labels wrap, nothing is cut off, and neither the list nor the page scrolls sideways
 
 ### Requirement: The side menu never covers the page unasked
 At 800 px wide or less, where the side menu lies over the page, it SHALL start closed, SHALL close when the person chooses a page in it, and SHALL close when a wider window becomes that narrow. Its button SHALL still open and close it. At wider sizes it SHALL keep the state the person left it in. No staff list or case page SHALL scroll sideways as a page at 390, 720, 1280 or 1920 px, and at 390 px every control in the header, the filters and the case page SHALL be at least 44 px tall.

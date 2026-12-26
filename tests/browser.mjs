@@ -958,6 +958,35 @@ async function runPermutation(t, roles) {
     await page.setViewportSize(DESKTOP);
   };
 
+  // The work board on a phone: its tabs on one line, every button a 44 px
+  // target, and nothing past the edge of the list or the window.
+  const boardFitsPhone = async (page, tab) => {
+    for (const width of [360, 390]) {
+      await page.setViewportSize({ width, height: 900 });
+      await waitForQuiet(page);
+      const seen = await page.evaluate(() => {
+        const board = document.querySelector(".staff-board");
+        const wrap = board.querySelector(".board-table-wrap");
+        const height = (node) => Math.round(node.getBoundingClientRect().height);
+        return {
+          page: document.documentElement.scrollWidth - document.documentElement.clientWidth,
+          list: wrap ? wrap.scrollWidth - wrap.clientWidth : 0,
+          tabLines: new Set([...board.querySelectorAll(".board-tabs .btn")].map((node) => Math.round(node.getBoundingClientRect().top))).size,
+          small: [...board.querySelectorAll(".board-tabs .btn, .board-row-actions .btn")].filter((node) => height(node) < 44).map((node) => node.textContent.trim()),
+          stages: [...board.querySelectorAll(".board-stage")].filter((node) => node.getClientRects().length).length,
+          rows: board.querySelectorAll(".board-row").length,
+        };
+      });
+      assert.ok(seen.rows > 0, `${tab} has no case to measure`);
+      assert.deepEqual(
+        seen,
+        { page: 0, list: 0, tabLines: 1, small: [], stages: tab === "available" ? 0 : seen.rows, rows: seen.rows },
+        `the work board's ${tab} tab at ${width}px`,
+      );
+    }
+    await page.setViewportSize(DESKTOP);
+  };
+
   // A staff page for the design docs: at the narrow widths the sidebar is an
   // overlay that covers the page, so it is closed by its own toggle for the
   // shot (the page redraws, nothing else moves) and opened again after.
@@ -1213,11 +1242,13 @@ async function runPermutation(t, roles) {
       await boardCounts(boardTotal);
       await shoot(page, "staff-board-eight-cases");
       await fitsEveryWidth(page, "the work board");
+      await boardFitsPhone(page, "available");
       // A waiting tab is the board at its widest: a Phone column, and the
       // Everyone / Mine menu in the filter row.
       await showBoardTab(page, "preparation");
       assert.ok((await page.locator(".board-row .board-phone-cell").count()) > 0, "no case is waiting for preparation");
       await fitsEveryWidth(page, "the work board's Waiting for preparation tab");
+      await boardFitsPhone(page, "preparation");
       await showBoardTab(page, "available");
       await findOnBoard(page, seeded.preparation_ready.reference);
       evidence.story.seed = {

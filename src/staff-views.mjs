@@ -594,13 +594,18 @@ const EMPTY_TAB = Object.freeze({
 });
 
 // A tab is a filter button: the same hook as every other board choice, with
-// its count inside so a screen reader hears both.
+// its count inside so a screen reader hears both. "Waiting for" is apart: a
+// phone clips it, so the tab reads "Preparation" and is still named in full.
+const tabName = (label) =>
+  label.startsWith("Waiting for ")
+    ? `<span class="tab-label"><span class="tab-lead">Waiting for </span><span class="tab-name">${esc(label.slice("Waiting for ".length))}</span></span>`
+    : esc(label);
 function boardTabs(chosen, counts) {
   return `<div class="board-tabs" role="group" aria-label="Board tab">${BOARD_TABS.map(
     ([value, label]) => {
       const on = !chosen.search && chosen.status === value;
       return button(
-        `${esc(label)} <span class="tab-count">${esc(counts[value])}</span>`,
+        `${tabName(label)} <span class="tab-count">${esc(counts[value])}</span>`,
         "set-board-filter",
         on ? "tab selected" : "tab",
         `data-filter="status" data-value="${value}" aria-pressed="${on}"`,
@@ -629,6 +634,14 @@ export const rowLabels = (record) =>
 // Nobody has taken it, so nobody needs its phone yet.
 const isUnclaimed = (record) => phaseTab(record) === "available";
 
+// The Updated cell: the day under its column, "Updated today" on a phone.
+function updatedCell(record, now) {
+  if (!record.updatedAt) return "No updates yet";
+  const day = relativeDay(record.updatedAt, now);
+  const said = /^(Today|Yesterday)$/.test(day) ? day.toLowerCase() : day;
+  return `<span class="updated-day">${esc(day)}</span><span class="updated-said">Updated ${esc(said)}</span>`;
+}
+
 function boardRow(record, person, ui, phones) {
   const rights = staffEligibility(record, person);
   const busy = ui.busy ? "disabled" : "";
@@ -643,8 +656,9 @@ function boardRow(record, person, ui, phones) {
   if (!rights.claimPreparation.allowed && !rights.claimReview.allowed)
     actions.push(button("Open", "open-case", "secondary", `data-case-id="${id}" id="board-open-${id}"`));
   const own = mine(record, person?.id);
-  // The classes and data-labels let a phone show the row as a card (issue 147).
-  return `<tr class="board-row${own ? " own" : ""}"><th scope="row" class="board-client">${caseLink(record)}${rowLabels(record)}</th><td class="board-stage">${stageBadge(record.stage, "en", { record })}</td>${when(phones, `<td class="board-phone-cell" data-label="Phone">${isUnclaimed(record) ? "—" : listPhone(record, person, "board-phone")}</td>`)}<td class="board-language" data-label="Language">${languageCell(languageSummary(clientLanguages(record?.answers)))}</td><td class="board-service" data-label="Service">${esc(serviceLabel(record?.answers?.service) || "—")}</td><td class="board-preparer" data-label="Preparer">${who(record.preparerId, record.preparerName, person?.id)}</td><td class="board-reviewer" data-label="Reviewer">${who(record.reviewerId, record.reviewerName, person?.id)}</td><td class="board-updated" data-label="Updated">${esc(record.updatedAt ? relativeDay(record.updatedAt, ui.now ?? Date.now()) : "No updates yet")}</td><td class="board-actions"><div class="board-row-actions">${actions.join("")}</div></td></tr>`;
+  // The classes and data-labels let a narrow list show the row as a card (issue 147), and a phone as a
+  // few short lines.
+  return `<tr class="board-row${own ? " own" : ""}"><th scope="row" class="board-client"><span class="board-name">${caseLink(record)}</span>${rowLabels(record)}</th><td class="board-stage">${stageBadge(record.stage, "en", { record })}</td>${when(phones, `<td class="board-phone-cell" data-label="Phone">${isUnclaimed(record) ? "—" : listPhone(record, person, "board-phone")}</td>`)}<td class="board-language" data-label="Language">${languageCell(languageSummary(clientLanguages(record?.answers)))}</td><td class="board-service" data-label="Service">${esc(serviceLabel(record?.answers?.service) || "—")}</td><td class="board-preparer" data-label="Preparer">${who(record.preparerId, record.preparerName, person?.id)}</td><td class="board-reviewer" data-label="Reviewer">${who(record.reviewerId, record.reviewerName, person?.id)}</td><td class="board-updated" data-label="Updated">${updatedCell(record, ui.now ?? Date.now())}</td><td class="board-actions"><div class="board-row-actions">${actions.join("")}</div></td></tr>`;
 }
 
 // Your own rows first, otherwise in the order the store returned them.
