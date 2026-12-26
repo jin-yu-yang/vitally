@@ -7,7 +7,7 @@ import { cleared } from "./support/clearance.mjs";
 const NINE_FIFTY_TWO = "2027-02-06T14:52:00Z";
 const stateOf = (checkIn = {}, principal = {}) => ({
   principal: { access: "staff", personId: "person-riley", clearance: cleared({ capabilities: ["prepare"] }), ...principal },
-  checkIn: { loaded: true, canCheckIn: true, open: null, busy: false, today: "2027-02-06", shifts: [], ...checkIn },
+  checkIn: { loaded: true, canCheckIn: true, open: null, busy: false, ...checkIn },
 });
 const count = (html, pattern) => (html.match(pattern) ?? []).length;
 
@@ -60,16 +60,6 @@ test("check-in control: a cleared preparer sees Check in, and no shift text with
   assert.match(html, /^<div class="check-in-control">/);
   assert.match(html, /data-action="check-in"[^>]*>Check in<\/button>/);
   assert.doesNotMatch(html, /Checked in since|Your shift|data-action="check-out"/);
-});
-
-test("check-in control: today's shift shows beside Check in, and not once checked in", () => {
-  const shifts = [
-    { date: "2027-02-05", startHour: 9, endHour: 12 },
-    { date: "2027-02-06", startHour: 13, endHour: 17 },
-  ];
-  assert.match(checkInControl(stateOf({ shifts })), /Your shift: 1–5 pm<\/span><button/);
-  const open = { checkInId: "ci-1", checkedInAt: NINE_FIFTY_TWO };
-  assert.doesNotMatch(checkInControl(stateOf({ shifts, open })), /Your shift/);
 });
 
 test("check-in control: checked in shows since when, and Check out", () => {

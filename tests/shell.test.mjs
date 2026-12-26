@@ -1748,7 +1748,7 @@ const controlState = (overrides = {}) => ({
   workspaceSide: "office",
   cases: [],
   lists: { cases: "ready", assistance: "ready" },
-  checkIn: { loaded: true, canCheckIn: true, open: null, busy: false, today: "2027-02-06", shifts: [] },
+  checkIn: { loaded: true, canCheckIn: true, open: null, busy: false },
   ...overrides,
 });
 const headerCase = { id: "case-1", reference: "VT-AB2C-DE3F", stage: "preparation_ready", clientNumber: 1044, answers: { tp_first_name: "Wei", tp_last_name: "Chen" } };
@@ -1875,14 +1875,16 @@ test("page header: appShell draws the page straight in .app-main", () => {
   assert.match(appShell({ sidebar: "<nav></nav>", body: "<main></main>" }), /<div class="app-main"><main><\/main><\/div>/);
 });
 
-test("page header: the stylesheet gives the control a 40 px button, and a 44 px one on its own line when narrow", () => {
+test("page header: the stylesheet gives the control a 40 px button, and when narrow a 44 px one beside the title, with Check out under it", () => {
   const css = readFileSync(fileURLToPath(new URL("../src/styles.css", import.meta.url)), "utf8");
   const block = css.slice(css.indexOf("/* The staff page header"), css.indexOf("/* end staff page header */"));
   assert.ok(block.length > 0, "the block is there");
   assert.match(block, /\.check-in-control \.btn,[^{]*\{[^}]*min-height:\s*40px/);
   assert.match(block, /\.checked-in \.check-in-since::before\s*\{[^}]*background:\s*var\(--vt-progress\)/);
   const narrow = block.slice(block.indexOf("@media (max-width: 800px)"));
-  assert.match(narrow, /\.check-in-control\s*\{[^}]*width:\s*100%/);
+  assert.match(narrow, /\.app-main \.page-header h1\s*\{[^}]*grid-column:\s*1;/);
+  assert.match(narrow, /\.check-in-control\s*\{[^}]*grid-column:\s*2;/);
+  assert.match(narrow, /\.check-in-control\.checked-in\s*\{[^}]*grid-column:\s*1 \/ -1;/);
   assert.match(narrow, /\.check-in-control \.btn,[^{]*\{[^}]*min-height:\s*var\(--vt-tap\)/);
   assert.doesNotMatch(css, /check-in-strip/);
 });

@@ -48,7 +48,7 @@ import { emptyUpdateForm, toUpdateRequest, validateUpdate } from "./posted-updat
 import { nowInput } from "./contact-log.mjs";
 import { seasonRefusalLines } from "./season-settings-views.mjs";
 import { seasonExportZip } from "./season-export.mjs";
-import { CHECK_IN_REFUSALS, hhmm, shiftLine } from "./volunteer-check-in.mjs";
+import { CHECK_IN_REFUSALS, hhmm } from "./volunteer-check-in.mjs";
 
 // The one place browser state lives. It owns what is loaded, what is being
 // edited, and which action envelope is in flight; it renders nothing and knows
@@ -120,10 +120,9 @@ const CLEARED_ONLY_SCREENS = Object.freeze(["my-profile"]);
 const UNKNOWN_OUTCOME = Object.freeze(["OFFLINE", "SERVER_ERROR"]);
 
 // The check-in control's state (change add-volunteer-check-in, design D6):
-// `vitally_my_check_in`'s canCheckIn, open and today as last read, whether a
-// Check in or Check out is out, and the caller's own shifts this week, out of
-// which the control shows today's. Window-local, never persisted.
-const freshCheckIn = () => ({ loaded: false, canCheckIn: false, open: null, busy: false, today: null, shifts: [] });
+// `vitally_my_check_in`'s canCheckIn and open as last read, and whether a
+// Check in or Check out is out. Window-local, never persisted.
+const freshCheckIn = () => ({ loaded: false, canCheckIn: false, open: null, busy: false });
 // Another device already did it: the control re-reads and says nothing.
 const QUIET_CHECK_IN_REASONS = Object.freeze(["ALREADY_CHECKED_IN", "NOT_CHECKED_IN"]);
 
@@ -1339,8 +1338,8 @@ export function createController({
         } catch (error) {
           failure = failure ?? error;
         }
-      // The check-in control, on every screen, and with it the week's shifts,
-      // which My profile lists too (never throws).
+      if (state.screen === "my-profile") await readMyShifts();
+      // The check-in control, on every screen (never throws).
       await readMyCheckIn();
       // A wake, focus or reconnect re-reads the week too (it may have turned).
       try {
@@ -1533,6 +1532,9 @@ export function createController({
         change.table === "shifts" ||
         change.table === "schedule_settings" ||
         (change.table === "check_ins" && state.schedule.day?.canEdit === true));
+    // ... and My profile's shifts this week, which a new season changes too
+    // (design D8). The site hours do not: they move no shift.
+    const touchesProfile = state.screen === "my-profile" && (touchesWorkspace || change.table === "shifts");
     // The site hours card on Season settings.
     const touchesSettings = state.screen === "office-settings" && change.table === "schedule_settings";
     // A check-in, a shift or the site hours move the Workload's Hours this week
@@ -1549,16 +1551,6 @@ export function createController({
     const touchesCheckIn =
       touchesWorkspace ||
       (change.table === "check_ins" && Boolean(change.personId) && change.personId === state.principal?.personId);
-    // A shift moved: the week is read again, on My profile for any shift
-    // (design D8), elsewhere for the control and only for the caller's own.
-    // The site hours move none; a new season does, and readMyCheckIn below
-    // reads the week too.
-    if (
-      change.table === "shifts" &&
-      (state.screen === "my-profile" ||
-        (state.checkIn.canCheckIn && (!change.personId || change.personId === state.principal.personId)))
-    )
-      void readMyShifts();
     if (
       !touchesCheckIn &&
       !touchesList &&
@@ -1566,6 +1558,7 @@ export function createController({
       !touchesAssistance &&
       !touchesUpdates &&
       !touchesSchedule &&
+      !touchesProfile &&
       !touchesSettings &&
       !touchesHours
     )
@@ -1583,6 +1576,7 @@ export function createController({
       if (touchesAssistance) await loadAssistance();
       if (touchesUpdates && state.screen === "office-updates") await readPostedUpdates();
       if (touchesSchedule && state.screen === "schedule") await readScheduleDay();
+      if (touchesProfile && state.screen === "my-profile") await readMyShifts();
       if (touchesCheckIn) await readMyCheckIn();
       if (touchesSettings && state.screen === "office-settings") await readSeasonSettings();
       if (touchesHours)
@@ -1638,9 +1632,12 @@ export function createController({
       if (state.screen === "office-updates") await readPostedUpdates();
       if (state.screen === "office-settings") await readSeasonSettings();
       if (state.screen === "schedule") await readScheduleDay();
-      if (state.screen === "my-profile") await readMyProfile();
-      // The check-in control and the week's shifts: sign-in, restore, and a
-      // window that just became cleared all come through here (never throws).
+      if (state.screen === "my-profile") {
+        await readMyProfile();
+        await readMyShifts();
+      }
+      // The check-in control: sign-in, restore, and a window that just became
+      // cleared all come through here (never throws).
       await readMyCheckIn();
     } else {
       state.lists.assistance = "ready";
@@ -2497,42 +2494,23 @@ export function createController({
     show();
     // Then its shifts this week (change add-volunteer-schedule, design D8).
     await readMyShifts();
+    show();
   }
 
-  // The caller's own live shifts this week, for My profile's list (design D8)
-  // and the control's "Your shift": one read serves both. It is read when My
-  // profile opens, with every check-in read, and on a shift change.
-  // Only the newest read counts, and only for the person who asked, still
-  // cleared. One that fails shows no shift beside Check in, and marks the list
-  // failed only if it never loaded. It draws the page itself, and only if
-  // something on it changed. It never throws and raises no banner.
-  let shiftsTurn = 0;
+  // My profile's "Your shifts this week" (design D8): the caller's own live
+  // shifts, read when the page opens, on focus and on a `shifts` change. A
+  // cleared window's only, as the page is. A first read that fails marks the
+  // section failed, and one that loaded once keeps what it shows. The rest of
+  // the page is never touched: this never throws, and raises no banner.
   async function readMyShifts() {
     if (!staffWindow() || awaitingClearance(state)) return;
-    const asked = state.principal.userId;
-    const turn = (shiftsTurn += 1);
-    let answer = null;
     try {
-      answer = (await store.myShifts?.()) ?? null;
-    } catch {
-      // Said below.
-    }
-    if (turn !== shiftsTurn || !staffWindow() || state.principal.userId !== asked || awaitingClearance(state)) return;
-    const shown = () =>
-      JSON.stringify([
-        state.connection,
-        shiftLine(state.checkIn.shifts, state.checkIn.today),
-        state.screen === "my-profile" && [state.lists.myShifts, state.myShifts],
-      ]);
-    const before = shown();
-    if (answer) {
-      state.myShifts = answer;
+      state.myShifts = await store.myShifts();
+      state.lists = { ...state.lists, myShifts: "ready" };
       noteConnected();
+    } catch {
+      if (state.lists.myShifts !== "ready") state.lists = { ...state.lists, myShifts: "failed" };
     }
-    if (answer || state.lists.myShifts !== "ready")
-      state.lists = { ...state.lists, myShifts: answer ? "ready" : "failed" };
-    state.checkIn = { ...state.checkIn, shifts: answer?.shifts ?? [] };
-    if (shown() !== before) show();
   }
 
   // ---- The check-in control (change add-volunteer-check-in, design D6) ----
@@ -2541,14 +2519,9 @@ export function createController({
   // (refresh), on the caller's own `check_ins` change (handleChange), and when
   // the window becomes cleared (loadWork). A cleared window's only. A failed
   // read keeps what the control showed; it never throws and raises no banner.
-  // The week's shifts are read beside it, and nothing waits for them. A store
-  // without the call (an older double) has no control: it reads the shifts
-  // only for My profile.
+  // A store without the call (an older double) reads nothing.
   async function readMyCheckIn() {
-    if (!staffWindow() || awaitingClearance(state)) return;
-    const hasControl = typeof store.myCheckIn === "function";
-    if (hasControl || state.screen === "my-profile") void readMyShifts();
-    if (!hasControl) return;
+    if (!staffWindow() || awaitingClearance(state) || typeof store.myCheckIn !== "function") return;
     const asked = state.principal.userId;
     let answer;
     try {
@@ -2563,7 +2536,6 @@ export function createController({
       loaded: true,
       canCheckIn: answer?.canCheckIn === true,
       open: answer?.open ?? null,
-      today: answer?.today ?? null,
     };
     noteConnected();
   }
@@ -3819,7 +3791,6 @@ export function createController({
     };
     dataLoaded = false;
     state.checkIn = freshCheckIn();
-    shiftsTurn += 1; // a shifts read still out is this user's: it says nothing
     pendingCheckInWrite = null;
     state.people = [];
     state.volunteers = [];

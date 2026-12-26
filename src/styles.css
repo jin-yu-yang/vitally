@@ -3514,39 +3514,58 @@ textarea::placeholder {
   border-radius: 50%;
   background: var(--vt-progress);
 }
-/* Narrow: a smaller title, then the control on its own line, then the
-   actions. Back sits on the overline's row, so the work starts higher
+/* Narrow: a smaller title with Check in at its right, then the actions. Since
+   when and Check out are too wide for that: they take the line under the
+   title. The heading's parts join the header's grid, so an intro stays under
+   both. Back sits on the overline's row, so the work starts higher
    (issue 147). */
 @media (max-width: 800px) {
   .page-header {
-    gap: 12px;
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    gap: 0 12px;
   }
   .page-heading {
-    flex-basis: 100%;
+    display: contents;
+  }
+  .page-header > *,
+  .page-heading > * {
+    grid-column: 1 / -1;
+    order: 3;
+  }
+  .page-heading > .overline,
+  .page-heading > .page-line,
+  .page-heading > .page-back {
+    order: 0;
   }
   .app-main .page-header h1 {
+    grid-column: 1;
+    order: 1;
     margin: 0;
     font-size: 28px;
   }
   .page-heading > .page-back {
+    justify-self: start;
     min-height: var(--vt-tap);
   }
   .check-in-control {
-    width: 100%;
+    grid-column: 2;
+    order: 2;
+    justify-self: end;
+  }
+  .check-in-control.checked-in {
+    grid-column: 1 / -1;
+    justify-self: stretch;
     justify-content: space-between;
+    margin-top: 8px;
+  }
+  .page-header .page-actions {
+    order: 4;
+    margin-top: 12px;
   }
   .check-in-control .btn,
   .page-header .page-actions .btn {
     min-height: var(--vt-tap);
-  }
-  .page-heading:has(> [data-action="open-board"]:not(.page-back)) {
-    display: grid;
-    grid-template-columns: minmax(0, 1fr) auto;
-    align-items: center;
-    column-gap: 12px;
-  }
-  .page-heading:has(> [data-action="open-board"]:not(.page-back)) > * {
-    grid-column: 1 / -1;
   }
   .page-heading:has(> [data-action="open-board"]:not(.page-back)) > .overline {
     grid-column: 1;
@@ -3556,6 +3575,7 @@ textarea::placeholder {
   .page-heading > [data-action="open-board"]:not(.page-back) {
     grid-column: 2;
     grid-row: 1;
+    order: 0;
     justify-self: end;
   }
 }

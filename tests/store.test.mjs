@@ -1525,7 +1525,7 @@ test("a subscription watches only the tables its principal may read", async () =
     assert.ok(!SUBSCRIBED_TABLES.applicant.includes(staffTable), staffTable);
 });
 
-test("a check_ins or shifts change also names whose it is, and nothing else", async () => {
+test("a check_ins change also names whose check-in it is, and nothing else", async () => {
   const seen = [];
   const client = fakeClient({ access: "staff" });
   const stop = createStore(client).subscribe({ onChange: (change) => seen.push(change) });
@@ -1540,14 +1540,8 @@ test("a check_ins or shifts change also names whose it is, and nothing else", as
         old: {},
       }),
     );
-  channel.bindings
-    .filter((binding) => binding.filter.table === "shifts" && binding.filter.event === "UPDATE")
-    .forEach((binding) =>
-      binding.handler({ eventType: "UPDATE", new: { id: "s-1", person_id: "person-sam", start_hour: 13 }, old: {} }),
-    );
   assert.deepEqual(seen, [
     { table: "check_ins", eventType: "INSERT", id: "ci-1", caseId: null, personId: "person-riley" },
-    { table: "shifts", eventType: "UPDATE", id: "s-1", caseId: null, personId: "person-sam" },
   ]);
   stop();
 });

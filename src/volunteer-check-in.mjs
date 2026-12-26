@@ -1,7 +1,6 @@
 // Volunteer check-in (capability `volunteer-check-in`): labels, bar placement
 // and hours arithmetic. Pure functions; the views render what they return.
 // Times are New York wall times, whatever the viewer's time zone.
-import { hourLabel } from "./volunteer-schedule.mjs";
 
 // ALREADY_CHECKED_IN and NOT_CHECKED_IN are not said: another device already
 // did it, so the control re-reads quietly (design D6).
@@ -82,19 +81,6 @@ export function missedNote(checkIn) {
 export function formatHours(minutes) {
   const tenths = Math.round((minutes * 10) / 60);
   return tenths % 10 === 0 ? String(tenths / 10) : `${Math.floor(tenths / 10)}.${tenths % 10}`;
-}
-
-// "9 am–1 pm", and "1–5 pm" when both hours have the same suffix.
-function hourSpan({ startHour, endHour }) {
-  const [start, end] = [hourLabel(startHour), hourLabel(endHour)];
-  return start.slice(-2) === end.slice(-2) ? `${start.slice(0, -3)}–${end}` : `${start}–${end}`;
-}
-
-// The caller's shifts on `today`, out of the week `vitally_my_shifts` answers:
-// "Your shift: 1–5 pm", or "" with none.
-export function shiftLine(shifts, today) {
-  const mine = (shifts ?? []).filter((shift) => shift.date === today);
-  return mine.length ? `Your shift: ${mine.map(hourSpan).join(", ")}` : "";
 }
 
 export function checkInTags(flags) {

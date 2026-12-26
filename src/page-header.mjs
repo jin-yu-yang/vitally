@@ -4,7 +4,7 @@
 import { esc, icon, button } from "./ui.mjs";
 import { isStaffWindow } from "./contracts.mjs";
 import { awaitingClearance } from "./clearance.mjs";
-import { timeLabel, shiftLine } from "./volunteer-check-in.mjs";
+import { timeLabel } from "./volunteer-check-in.mjs";
 
 /**
  * `title` is text; `titleHtml` is HTML already escaped, used instead of it.
@@ -52,11 +52,5 @@ export function checkInControl(state) {
     return `<div class="check-in-control checked-in"><span class="check-in-since">Checked in since ${esc(
       timeLabel(checkIn.open.checkedInAt),
     )}</span>${button("Check out", "check-out", "secondary", extra)}</div>`;
-  const shift = shiftLine(checkIn.shifts, checkIn.today);
-  return `<div class="check-in-control">${shift ? `<span class="check-in-shift">${esc(shift)}</span>` : ""}${button(
-    "Check in",
-    "check-in",
-    "primary",
-    extra,
-  )}</div>`;
+  return `<div class="check-in-control">${button("Check in", "check-in", "primary", extra)}</div>`;
 }

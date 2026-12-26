@@ -1045,7 +1045,7 @@ re-reads it:
 - an `assistance_items` event: the assistance list;
 - a `workspaces` event (a change to the workspace row, such as its intake
   version): everything, with a notice if the open case vanished;
-- a `shifts` or `schedule_settings` event: the Schedule's open day, My profile's "Your shifts this week" (a `shifts` event; the caller's own shift re-reads the week on every page, for the check-in control's "Your shift") and, on Season settings, the site hours card (an uncleared viewer's window follows only these two tables, and only while it is on the Schedule);
+- a `shifts` or `schedule_settings` event: the Schedule's open day, My profile's "Your shifts this week" (a `shifts` event) and, on Season settings, the site hours card (an uncleared viewer's window follows only these two tables, and only while it is on the Schedule);
 - a `check_ins` event: an admin's open Schedule day, the Workload's Hours this week (a `shifts` or `schedule_settings` event re-reads it too), and the check-in control when the row is the window's own person's (the event carries `personId` for this);
 - a `posted_updates` event: the Notifications feed, and the admin's table when Post an update is
   open. `update_reads` is not published, so the table re-reads on opening and on focus instead.
@@ -1291,8 +1291,7 @@ which a cleared staff member opens from the sidebar account row. The database si
   `CONFLICT` and a re-read that says so, instead of silently overwriting. A save that lost its answer
   is kept and sent again with the same action id.
 - **Live.** A change to `shifts` or `schedule_settings` re-reads the open day, and a `shifts` change
-  re-reads My profile's shifts there, and the caller's own shift re-reads them on every page, for the
-  check-in control. A cleared window's channel is `loadWork`'s. An uncleared schedule
+  re-reads My profile's shifts there. A cleared window's channel is `loadWork`'s. An uncleared schedule
   viewer has no case access and no My profile, so the controller holds a channel for them only while
   they are on the Schedule (`syncScheduleChannel`), and `handleChange` ignores every table but those
   two for them: their channel is Schedule-only. Anywhere else, and on focus or `online`, they re-read
@@ -1309,12 +1308,12 @@ which a cleared staff member opens from the sidebar account row. The database si
   `vitally_save_my_profile` and `vitally_save_volunteer`. The Schedule only reads them, to put a
   rostered volunteer whose usual days include the day first among Add shift's candidates.
 - **The check-in control** (change `add-volunteer-check-in`; [Database: volunteer check-in](database.md#volunteer-check-in))
-  sits beside the title of every staff page (`checkInControl` in
-  [`page-header.mjs`](../../src/page-header.mjs)): "Check in", with today's shift if there is one, or
+  sits beside the title of every staff page (at 800 px or less, Check in stays there and the
+  checked-in line goes under the title; `checkInControl` in
+  [`page-header.mjs`](../../src/page-header.mjs)): "Check in", or
   "Checked in since 9:52 am" with "Check out". It
   shows only in a cleared window whose last `vitally_my_check_in` read said `canCheckIn`, never on the
-  setup screen or for a client. `state.checkIn` is `{loaded, canCheckIn, open, busy, today, shifts}`
-  (`today` is the New York date and `shifts` the week's, for today's shift), read by
+  setup screen or for a client. `state.checkIn` is `{loaded, canCheckIn, open, busy}`, read by
   `readMyCheckIn` on sign-in and restore, on focus, when the window becomes cleared and on a change to
   the caller's own `check_ins` row; a failed read keeps what it showed and raises no banner. A press
   is sent at once with its own action id, and the button is busy until the answer; a press whose

@@ -181,13 +181,11 @@ A workspace admin SHALL be able to read every check-in of the workspace. A staff
 - **THEN** the call is refused with `FORBIDDEN`, and the read returns nothing
 
 ### Requirement: Cleared staff windows show a check-in control beside the page title
-Every staff screen in a cleared window SHALL show a check-in control to the right of the page title when `canCheckIn` is true; at 800 px or less it SHALL be one line under the title. The control SHALL be outside the sidebar, so collapsing the sidebar does not hide it. It SHALL read:
-- with no open check-in today, a "Check in" button, and beside it "Your shift: " with the caller's own shifts today (for example "Your shift: 1–5 pm") when they have one;
+Every staff screen in a cleared window SHALL show a check-in control to the right of the page title when `canCheckIn` is true. At 800 px or less, Check in SHALL stay at the right of the title, and "Checked in since" with Check out SHALL be one line under the title. The control SHALL be outside the sidebar, so collapsing the sidebar does not hide it. It SHALL read:
+- with no open check-in today, only a "Check in" button, with no text about the caller's shifts;
 - with one, "Checked in since <time>" (for example "Checked in since 9:52 am", New York time) and a "Check out" button.
 
 Pressing either button SHALL send its request at once, without asking first. The button SHALL be busy until the answer. A refusal with `ALREADY_CHECKED_IN` or `NOT_CHECKED_IN` SHALL re-read the caller's check-in state and redraw, with no error message.
-
-The shifts SHALL come from the read My profile already uses. When it fails or has not answered, the control SHALL show no shift text and no error.
 
 The control SHALL re-read:
 - on sign-in and window restore;
@@ -215,11 +213,11 @@ An uncleared window, the setup screen and client screens SHALL have no check-in 
 
 #### Scenario: A shift today
 - **WHEN** a volunteer with a shift today from 1 pm to 5 pm opens the work board
-- **THEN** "Your shift: 1–5 pm" shows beside Check in
+- **THEN** only the Check in button shows beside the title, and the shift is listed on My profile
 
-#### Scenario: No shift today
-- **WHEN** a volunteer has no shift today
-- **THEN** only the Check in button shows
+#### Scenario: Check in beside the title on a phone
+- **WHEN** a cleared volunteer who is not checked in opens any staff page on a 390 px screen
+- **THEN** the Check in button is in the title's row, at its right, and the page has no sideways scroll
 
 ### Requirement: A check-in closed by a roster removal is the remover's correction
 When a volunteer is removed from the roster while checked in today (capability `volunteer-roster`), their check-in SHALL read as checked out at the removal time and corrected by the admin who removed them. Every read that shows corrections SHALL show it as one, with that admin's name. It SHALL count like any check-in that has a check-out: to its check-out, the removal time. Hours this week (capability `volunteer-workload`) SHALL count it the same way.
