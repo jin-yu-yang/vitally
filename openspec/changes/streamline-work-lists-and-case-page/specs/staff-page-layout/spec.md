@@ -1,7 +1,7 @@
 ## ADDED Requirements
 
 ### Requirement: Staff lists narrow with filter menus
-A staff list SHALL offer each of its filters as a filter menu: a text button with an arrow that opens a menu of choices. Each choice SHALL show how many rows the list would have with that choice and the other filters as they are. A choice with a count of 0 SHALL be greyed and SHALL stay choosable. The chosen one SHALL carry a tick. When a filter is on, its button SHALL show the choice and be tinted, and a **Clear** button SHALL show beside the menus; Clear SHALL turn off that list's filters. A filter with nothing to choose between SHALL NOT show, unless it is on.
+The work board, Follow-ups and All cases SHALL offer each of their filters as a filter menu: a text button with an arrow that opens a menu of choices. Each choice SHALL show how many rows the list would have with that choice and the other filters as they are. On All cases, choosing a stage SHALL turn off the closed-reason filter, and the stage menu's counts SHALL leave that filter out. A choice with a count of 0 SHALL be greyed and SHALL stay choosable. The chosen one SHALL carry a tick. When a filter is on, its button SHALL show the choice and be tinted, and a **Clear** button SHALL show beside the menus; Clear SHALL turn off that list's filters. A filter with nothing to choose between SHALL NOT show, unless it is on.
 
 Enter, Space and the arrow keys SHALL open the menu from its button. In the menu, the up and down arrows, Home and End SHALL move between choices, Escape SHALL close it, and Tab SHALL close it and move on. After Escape or a choice, focus SHALL be on the menu's button. A press outside SHALL close it. At most one menu SHALL be open. A live update SHALL leave an open menu open, with focus where it was.
 
@@ -22,7 +22,7 @@ Enter, Space and the arrow keys SHALL open the menu from its button. In the menu
 - **THEN** the counts update and the menu stays open
 
 ### Requirement: Every staff page has one header
-Every staff page past the setup screen SHALL start with one header holding the page's title as its only level-1 heading, the check-in control (capability `volunteer-check-in`), and the page's actions if it has any. Season settings, Post an update, Volunteers, My profile, Schedule, All cases and the case page SHALL show no capitals line and no intro sentence. The work board SHALL show the line "Volunteer workspace" and Follow-ups "Office workspace" above the title, and neither SHALL show an intro sentence. Add a case SHALL keep its line, intro and way back.
+Every staff page past the setup screen SHALL start with one header holding the page's title as its only level-1 heading, the check-in control (capability `volunteer-check-in`), and the page's actions if it has any, except that All cases SHALL have Add a case at the right of its filter menus. Season settings, Post an update, Volunteers, My profile, Schedule, All cases and the case page SHALL show no capitals line and no intro sentence. The work board SHALL show the line "Volunteer workspace" and Follow-ups "Office workspace" above the title, and neither SHALL show an intro sentence. Add a case SHALL keep its line, intro and way back.
 
 #### Scenario: Season settings
 - **WHEN** an admin opens Season settings

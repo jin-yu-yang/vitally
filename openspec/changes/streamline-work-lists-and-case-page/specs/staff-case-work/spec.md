@@ -152,7 +152,7 @@ A `staff` account SHALL get the staff screens: the work board, the case pages an
 ## ADDED Requirements
 
 ### Requirement: Staff lists name each case by client number and name
-Each row for a case on the work board, Follow-ups and All cases SHALL start with the client number and then the primary taxpayer's name as the link that opens the case. A case with no name SHALL read "No name yet" as its link. A case with no client number yet SHALL say so as it does today. The Application ID SHALL NOT be in the row. A help request with no case SHALL show the name or words it shows today.
+The client cell of each row for a case on the work board, Follow-ups and All cases SHALL show the client number and then the primary taxpayer's name as the link that opens the case. A case with no name SHALL read "No name yet" as its link. A case with no client number yet SHALL say so as it does today. The Application ID SHALL NOT be in the row. A help request with no case SHALL show the name or words it shows today.
 
 #### Scenario: A named case
 - **WHEN** client #1044 is Wei Chen
@@ -191,7 +191,7 @@ Under the title, a card SHALL show the stage, the progress summary (capability `
 - **THEN** its Application ID is in the card
 
 ### Requirement: The Overview starts with the next step and states each fact once
-A volunteer's Overview SHALL show "Your next step" first. One "Case details" card SHALL then hold the intake checks, when the case was updated, the return version, who prepared it, the preparation milestones and the review. It SHALL show only what has happened; a case waiting for a reviewer SHALL say so, and that it can't be someone who prepared the return. Every review attempt, questionnaire, correction and Download Exit Form SHALL show once it exists. The office's Overview SHALL keep every office panel. While a return is being prepared, the page SHALL say that it is prepared in TaxSlayer.
+A volunteer's Overview SHALL show "Your next step" first. One "Case details" card SHALL then hold the intake checks, when the case was updated, the return version, who prepared it, the preparation milestones and the review. It SHALL show only what has happened; a case waiting for a reviewer SHALL say so, and that it can't be someone who prepared the return. Every review attempt, questionnaire, correction and Download Exit Form SHALL show once it exists. The office's Overview SHALL keep every office panel. While a return is being prepared, the volunteer's Overview SHALL say that it is prepared in TaxSlayer.
 
 #### Scenario: A case nobody has started
 - **WHEN** a volunteer opens an unclaimed case
