@@ -1386,6 +1386,35 @@ test("an open menu survives a realtime refresh and closes with a choice, a move 
   controller.stop();
 });
 
+test("the label menu and the other menus are never open together", async () => {
+  const store = staffStore({ cases: [{ id: "case-a", reference: "VT-AAAA", stage: "review_ready", revision: 4, answers: {} }] });
+  const { controller } = build({ store });
+  await controller.start();
+  controller.openLabelMenu("case-a");
+  controller.setOpenMenu("doc-w2-tp");
+  assert.equal(controller.getState().labelMenu, null);
+  assert.equal(controller.getState().openMenu, "doc-w2-tp");
+  controller.openLabelMenu("case-a");
+  assert.equal(controller.getState().openMenu, null);
+  assert.equal(controller.getState().labelMenu.caseId, "case-a");
+  // Closing a menu that isn't open leaves the label menu alone.
+  controller.setOpenMenu(null);
+  assert.equal(controller.getState().labelMenu.caseId, "case-a");
+  controller.stop();
+});
+
+test("losing clearance closes an open menu", async () => {
+  const store = staffStore();
+  const { controller } = build({ store });
+  await controller.start();
+  controller.setOpenMenu("filter-language");
+  store.nextClearance = { ...UNCLEARED_VOLUNTEER };
+  await controller.checkClearance();
+  assert.equal(controller.getState().principal.clearance.cleared, false);
+  assert.equal(controller.getState().openMenu, null);
+  controller.stop();
+});
+
 test("clearing named board filters keeps the others", async () => {
   const { controller } = build({ store: fakeStore() });
   await controller.start();

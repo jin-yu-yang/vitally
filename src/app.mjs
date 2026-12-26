@@ -638,11 +638,14 @@ if (!config) {
     for (const field of form.querySelectorAll("[id]")) formDrafts.delete(field.id);
   }
 
-  // A dialog's form put away unsent takes its ticks with it: opened again, it
-  // shows what is saved. (Its typed text is kept, as it always was.)
+  // A dialog's form put away unsent takes its ticks with it, and Log contact's
+  // dropdown choices: opened again, it shows what is saved. (Its typed text is
+  // kept, as it always was.)
   function clearFormTicks(form) {
     if (!form) return;
-    for (const field of form.querySelectorAll("input[type=checkbox][id], input[type=radio][id]"))
+    for (const field of form.querySelectorAll(
+      "input[type=checkbox][id], input[type=radio][id], .contact-form select[id]",
+    ))
       formDrafts.delete(field.id);
   }
 
@@ -1319,7 +1322,8 @@ if (!config) {
             : null);
     // The volunteer drawer's typed text goes with it (forgetVolunteerDrafts).
     if (dialog === "volunteer") forgetVolunteerDrafts();
-    // A dialog's form closes with it; ticks left unsent go too.
+    // A dialog's form closes with it; ticks and Log contact's choices left
+    // unsent go too.
     for (const form of root.querySelectorAll(".modal form")) clearFormTicks(form);
     controller.closeDialog();
     // The panel is closed: realtime reads no longer mark what it would show.

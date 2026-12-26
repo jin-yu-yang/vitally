@@ -2382,11 +2382,6 @@ textarea::placeholder {
    Built from the same custom properties as the client screens; nothing here
    carries meaning by colour alone — every badge and chip has its own words.
    --------------------------------------------------------------------------- */
-.filter-group {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 6px;
-}
 .board-reference {
   background: none;
   border: 0;
@@ -2635,21 +2630,6 @@ textarea::placeholder {
   box-shadow: 0 12px 40px rgb(42 39 69 / 0.18);
 }
 /* end sidebar peek */
-
-.btn.chip {
-  padding: 4px 14px;
-  border-radius: 999px;
-  font-size: 13px;
-  min-height: var(--vt-tap);
-  background: var(--vt-surface);
-  border: 1px solid var(--vt-line);
-  color: var(--vt-ink);
-}
-.btn.chip.selected {
-  background: var(--vt-ink);
-  border-color: var(--vt-ink);
-  color: #fff;
-}
 
 /* ---- Staff sidebar (part 1) ---- */
 .sidebar-brand {

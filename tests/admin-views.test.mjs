@@ -1915,4 +1915,6 @@ test("the office Overview keeps every office panel", () => {
   );
   for (const title of ["How this case reached the office", "Screening checks", "Exit Form", "Filing", "Case details"])
     assert.match(html, new RegExp(`<h2 id="[a-z-]+">${title}</h2>`), title);
+  assert.match(html, /<h2 id="receipt-title">Documents the office took in<\/h2>/);
+  assert.match(html, /<h2 id="office-actions-title">Office decisions<\/h2>/);
 });

@@ -3478,6 +3478,7 @@ export function createController({
     state.lists = { ...state.lists, cases: "loading", assistance: "loading" };
     state.dialog = null;
     state.dialogContext = null;
+    state.openMenu = null;
     // The Workload is case data: back to the Roster.
     state.volunteerTab = "roster";
     // No control in an uncleared window: the next clearance reads it afresh.
@@ -5531,6 +5532,7 @@ export function createController({
 
   function openLabelMenu(caseId) {
     state.labelMenu = { caseId, search: "", editing: null };
+    state.openMenu = null;
     show();
   }
 
@@ -5545,8 +5547,10 @@ export function createController({
     show();
   }
 
+  // At most one menu is open, the label menu included.
   function setOpenMenu(id) {
     state.openMenu = id || null;
+    if (id) state.labelMenu = null;
     show();
   }
 

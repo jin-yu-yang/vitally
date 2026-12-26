@@ -535,6 +535,23 @@ test("a lost action gives the keyboard to its menu's button, a lost document but
   assert.match(row, /getElementById\(`menu-\$\{id\}`\) \?\? document\.getElementById\(id\)/);
 });
 
+test("a menu button is found again by its own menu, never another's", () => {
+  const focus = describeFocus({ tagName: "BUTTON", id: "", name: "", dataset: { action: "toggle-menu", menu: "filter-poolReason" } });
+  assert.deepEqual(focusSelectors(focus), ['[data-action="toggle-menu"][data-menu="filter-poolReason"]']);
+  // As drawn, with its id: every selector still names its own menu.
+  const drawn = describeFocus({ tagName: "BUTTON", id: "menu-filter-poolReason", name: "", dataset: { action: "toggle-menu", menu: "filter-poolReason" } });
+  for (const selector of focusSelectors(drawn)) assert.match(selector, /filter-poolReason/);
+});
+
+test("a stage chosen in All cases lets the closed reason go", () => {
+  const app = appSource();
+  const stage = app.slice(app.indexOf('case "set-pool-stage":'), app.indexOf('case "clear-filters": {'));
+  assert.match(
+    stage,
+    /controller\.setBoardFilters\(\{\s+poolPhase: target\.dataset\.phase,\s+poolStage: target\.dataset\.stage,\s+poolReason: "all",\s+\}\);/,
+  );
+});
+
 test("a document's button is found again by its card and status, never another card's", () => {
   const focus = describeFocus({ tagName: "BUTTON", id: "", name: "", dataset: { action: "mark-card", slot: "w2.tp", status: "received" } });
   assert.deepEqual(focusSelectors(focus), ['[data-action="mark-card"][data-slot="w2.tp"][data-status="received"]']);
@@ -592,9 +609,9 @@ test("the queue's row actions keep the 44px staff control minimum", () => {
   assert.match(stylesheet(), /\.office-queue \.queue-action \.btn\s*\{[^}]*min-height:\s*var\(--vt-tap\)/);
 });
 
-test("every filter chip, on every staff screen, keeps the 44px staff minimum", () => {
-  // One base rule for the volunteer board, the office queue and the pool.
-  assert.match(stylesheet(), /\n\.btn\.chip\s*\{[^}]*min-height:\s*var\(--vt-tap\)/);
+test("every filter menu, on every staff screen, keeps the 44px staff minimum", () => {
+  // One base rule for the work board, the office queue and All cases.
+  assert.match(stylesheet(), /\n\.menu-button\s*\{[^}]*min-height:\s*var\(--vt-tap\)/);
 });
 
 test("the old palette is gone: every color and font reads a --vt-* token", () => {
@@ -1113,6 +1130,10 @@ test("an unsent tick in a staff form is kept across a redraw, and goes when its 
   // included; any dialog closing drops its ticks.
   assert.match(app, /case "toggle-edit-contact":\s+\/\/[^\n]*\n\s+clearFormDrafts\(root\.querySelector\("#contact-form"\)\);/);
   assert.match(app, /for \(const form of root\.querySelectorAll\("\.modal form"\)\) clearFormTicks\(form\);\s+controller\.closeDialog\(\);/);
+  // Log contact's dropdowns are choices like ticks, so they go with them; no
+  // other form's selects do.
+  const ticks = app.slice(app.indexOf("function clearFormTicks("), app.indexOf("function forgetVolunteerDrafts("));
+  assert.match(ticks, /"input\[type=checkbox\]\[id\], input\[type=radio\]\[id\], \.contact-form select\[id\]"/);
 });
 
 test("unsent staff-form entries belong to the one signed in", () => {

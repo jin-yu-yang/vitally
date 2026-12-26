@@ -290,6 +290,8 @@ const RELATED_KEYS = Object.freeze([
   // The workspace switch: Office and Cases share one action, and the hint's
   // Switch to Cases shares it and the side with the sidebar's Cases button.
   ["side", "data-side"],
+  // The menus: every menu's button shares one action.
+  ["menu", "data-menu"],
 ]);
 
 const attributeValue = (value) =>

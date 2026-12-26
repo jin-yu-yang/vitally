@@ -1595,6 +1595,27 @@ test("a case waiting for a reviewer says so, and who it can't be", () => {
   assert.doesNotMatch(caseDetails(staffCase({ stage: "reviewing" }), { work: true }), /Waiting for a reviewer/);
 });
 
+test("a version waiting for a reviewer without a questionnaire says none was recorded", () => {
+  const waiting = (over) => caseDetails(staffCase({ stage: "review_ready", preparationVersion: 1, reviews: [], ...over }), { work: true });
+  const line = "No questionnaire was recorded for this version.";
+  const count = (html) => html.split(line).length - 1;
+  assert.match(
+    waiting({}),
+    /<h4>Version 1<\/h4><h5>Preparer's answers<\/h5><p class="muted">No questionnaire was recorded for this version\.<\/p>/,
+  );
+  // A resubmitted version, beside its earlier attempt, which has its answers.
+  const again = waiting({
+    preparationVersion: 2,
+    reviews: [reviewRow({ preparationVersion: 1, status: "corrections_requested" })],
+    preparerQuestionnaires: [prepQ()],
+  });
+  assert.equal(count(again), 1);
+  assert.match(again, /<h4>Version 2<\/h4><h5>Preparer's answers<\/h5><p class="muted">No questionnaire/);
+  // Said once: not when the version has its answers, nor again beside its own attempt.
+  assert.equal(count(waiting({ preparerQuestionnaires: [prepQ()] })), 0);
+  assert.equal(count(waiting({ reviews: [reviewRow({ preparationVersion: 1 })] })), 1);
+});
+
 test("the preparer's answers show once they are sent, before a reviewer opens an attempt", () => {
   const html = caseDetails(
     staffCase({ stage: "review_ready", preparationVersion: 1, reviews: [], preparerQuestionnaires: [prepQ()] }),

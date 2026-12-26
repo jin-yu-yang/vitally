@@ -772,7 +772,7 @@ export function phoneMask(value, allowed, id = "") {
   return `<span class="phone-mask"${id ? ` id="${esc(id)}"` : ""} tabindex="0">${dots}<span class="phone-full">${esc(full)}</span>${icon("eye")}</span>`;
 }
 
-// A client phone in a list: the work board and the case pool (D5). The case
+// A client phone in a list: the work board and All cases (D5). The case
 // page's mask and its one rule, with a per-row id so a redraw puts focus back
 // on a revealed number. An empty phone is "—" like any other empty list cell,
 // not the contact card's "Not given".
@@ -2081,21 +2081,30 @@ function reviewAttempts(record) {
 }
 
 // The review's part of Case details: who a waiting case needs, the answers sent
-// for a version no reviewer has opened yet, and every attempt. The decision is
-// in "Your next step".
+// for a version no reviewer has opened yet (or that none were recorded), and
+// every attempt. The decision is in "Your next step".
 function reviewPart(record) {
   const waiting = when(
     record.stage === "review_ready",
     `<p>${esc("Waiting for a reviewer. It can't be someone who prepared this return.")}</p>`,
   );
   const opened = new Set((record.reviews ?? []).map((attempt) => Number(attempt?.preparationVersion)));
-  const unopened = (record.preparerQuestionnaires ?? []).filter((q) => !opened.has(Number(q?.preparationVersion)));
+  const unopened = (record.preparerQuestionnaires ?? [])
+    .filter((q) => !opened.has(Number(q?.preparationVersion)))
+    .map((q) => ({ version: q.preparationVersion, answers: q }));
+  const current = Number(record.preparationVersion);
+  if (
+    record.stage === "review_ready" &&
+    !opened.has(current) &&
+    !unopened.some(({ version }) => Number(version) === current)
+  )
+    unopened.push({ version: record.preparationVersion, answers: null });
   const sent = when(
     unopened.length,
     `<ol class="review-list">${unopened
       .map(
-        (q) =>
-          `<li class="review-attempt"><h4>Version ${esc(q.preparationVersion)}</h4><h5>Preparer's answers</h5>${preparerAnswers(q)}</li>`,
+        ({ version, answers }) =>
+          `<li class="review-attempt"><h4>Version ${esc(version)}</h4><h5>Preparer's answers</h5>${preparerAnswers(answers)}</li>`,
       )
       .join("")}</ol>`,
   );
