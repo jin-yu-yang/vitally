@@ -8878,6 +8878,20 @@ test("a refusal with a sentence is said in the drawer and returns false", async 
   controller.stop();
 });
 
+const TOO_SOON = "Wait a minute between invitations to the same person. Try again shortly.";
+test("a resend too soon is said in the drawer", async () => {
+  const store = rosterStore();
+  const { controller } = await accountDrawer(store);
+  store.failAccount = accountRefusal("VALIDATION", "VALIDATION", "RESEND_TOO_SOON");
+  assert.equal(await controller.resendAccount(), false);
+  const state = controller.getState();
+  assert.deepEqual(state.volunteerAccountNotice, { kind: "error", text: TOO_SOON });
+  assert.equal(state.dialog, "volunteer");
+  assert.equal(state.error, null);
+  assert.equal(state.busy, false);
+  controller.stop();
+});
+
 test("OPEN_WORK on deactivate shows the open-work sentence", async () => {
   const store = rosterStore();
   store.volunteers = [{ ...ROSTER_VOLUNTEER, account: { status: "active", revision: 3 } }];
@@ -9248,6 +9262,17 @@ test("the office list's Cancel asks, cancels by email at the row's revision and 
     kind: "error",
     text: "This account is already in use, so the invitation can't be cancelled.",
   });
+  assert.equal(controller.getState().error, null);
+  controller.stop();
+});
+
+test("a client's resend too soon is said in the panel", async () => {
+  const store = inviteStore();
+  const { controller } = build({ store, newActionId: () => "action-1" });
+  await controller.start();
+  store.failInvite = accountRefusal("VALIDATION", "VALIDATION", "RESEND_TOO_SOON");
+  assert.equal(await controller.resendClient("ana@example.org"), false);
+  assert.deepEqual(controller.getState().inviteNotice, { kind: "error", text: TOO_SOON });
   assert.equal(controller.getState().error, null);
   controller.stop();
 });

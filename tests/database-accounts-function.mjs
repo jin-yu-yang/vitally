@@ -5,7 +5,7 @@ import { createClient } from "@supabase/supabase-js";
 import { assertTestTarget } from "../tools/admin/test-target.mjs";
 import { openDatabase } from "../tools/admin/database.mjs";
 import { createDatabaseFixture, TEST_SITE_NUMBER } from "./support/database-fixture.mjs";
-import { assertInvitation, latestCode, latestInvitation } from "./support/mail-catcher.mjs";
+import { assertInvitation, invitationCount, latestCode, latestInvitation } from "./support/mail-catcher.mjs";
 
 // OpenSpec change add-account-invitations (design D4): the accounts Edge
 // Function against the local stack. CI runs it (test:database); the function
@@ -84,6 +84,13 @@ test("accounts Edge Function against real Supabase", async (t) => {
     const expiryOf = async (email) =>
       (await f.sql("select a.expires_at from public.accounts a join auth.users u on u.id=a.user_id where lower(u.email)=$1 and a.workspace_id=$2", [email, f.workspaceId])).rows[0]?.expires_at;
 
+    // Moves the last invitation back, past the 60-second gap on Resend (073).
+    const ageInvitation = async (email) =>
+      f.sql(
+        "update public.accounts a set invited_at=now()-interval '61 seconds' from auth.users u where u.id=a.user_id and lower(u.email)=$1 and a.workspace_id=$2",
+        [email, f.workspaceId],
+      );
+
     // The invitation carries no code. The volunteer asks for one, as the sign-in
     // screen does, and it signs them in; the site check (design D12) then makes
     // the account active.
@@ -122,7 +129,12 @@ test("accounts Edge Function against real Supabase", async (t) => {
       const firstMail = await latestInvitation(mailUrl, email, { after: first });
       const firstExpiry = await expiryOf(email);
       assertInvitation(firstMail, { email, siteUrl: SITE_URL, expiresAt: firstExpiry });
-      // The invitation no longer goes through Auth, so there is no resend cooldown to wait out.
+      // A resend straight after the invitation is refused; 60 seconds on, it sends.
+      const early = await call(f.siteCoordinator, { op: "resend", email });
+      assert.equal(early.status, 400, JSON.stringify(early.body));
+      assert.deepEqual(early.body, { code: "VALIDATION", reason: "RESEND_TOO_SOON" });
+      assert.equal(await invitationCount(mailUrl, email), 1, "a refused resend sends nothing");
+      await ageInvitation(email);
       const second = new Date(Date.now() - 2000);
       const resent = await call(f.siteCoordinator, { op: "resend", email });
       assert.equal(resent.status, 200, JSON.stringify(resent.body));
@@ -131,6 +143,19 @@ test("accounts Edge Function against real Supabase", async (t) => {
       const secondExpiry = await expiryOf(email);
       assertInvitation(secondMail, { email, siteUrl: SITE_URL, expiresAt: secondExpiry });
       assert.ok(new Date(secondExpiry) > new Date(firstExpiry), "the resent invitation expires later");
+    });
+
+    await t.test("two resends at the same moment send one email", async () => {
+      const email = newEmail();
+      const invited = await call(f.siteCoordinator, { op: "invite", actionId: randomUUID(), email });
+      assert.equal(invited.body.emailSent, true, JSON.stringify(invited.body));
+      await ageInvitation(email);
+      const answers = await Promise.all([1, 2].map(() => call(f.siteCoordinator, { op: "resend", email })));
+      assert.deepEqual(answers.map((answer) => answer.status).sort(), [200, 400], JSON.stringify(answers));
+      assert.equal(answers.find((answer) => answer.status === 200).body.emailSent, true);
+      assert.equal(answers.find((answer) => answer.status === 400).body.reason, "RESEND_TOO_SOON");
+      // Both answers are in, and the function answers only after its send.
+      assert.equal(await invitationCount(mailUrl, email), 2, "the invitation and one resend");
     });
 
     await t.test("a non-admin is refused 403 and no auth user exists", async () => {

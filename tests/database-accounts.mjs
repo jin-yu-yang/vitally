@@ -2,6 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
 import { createDatabaseFixture, rejected, TEST_SITE_NUMBER } from "./support/database-fixture.mjs";
+import { openDatabase } from "../tools/admin/database.mjs";
 import { initializeWorkspace } from "../tools/admin/workspace-setup.mjs";
 
 // OpenSpec change add-account-invitations (design D1, D2, D6, D7), migration
@@ -470,6 +471,13 @@ test("sign-in accounts against real Supabase", async (t) => {
         f.workspaceId,
         userId,
       ]);
+    // Moves the last invitation back, so a Resend is past the 60-second gap (073).
+    const ageInvitation = (userId, seconds = 61) =>
+      f.sql(
+        "update public.accounts set invited_at=now()-make_interval(secs=>$3::float8) where workspace_id=$1 and user_id=$2",
+        [f.workspaceId, userId, seconds],
+      );
+    const resendArgs = (target) => ({ p_action_id: null, p_op: "resend", p_target: target, p_user_id: null });
     // The staff tables an uncleared or cancelled user must not read.
     const caseTables = ["cases", "documents", "document_requests", "client_events"];
 
@@ -747,6 +755,7 @@ test("sign-in accounts against real Supabase", async (t) => {
     await t.test("resend is refused unless invited", async () => {
       const volunteer = await invitedVolunteer();
       const account = await accountOfPerson(volunteer.personId);
+      await ageInvitation(volunteer.userId);
       assert.deepEqual(
         await rpc(admin, "vitally_prepare_account", prepare("resend", { volunteerId: volunteer.personId })),
         {
@@ -759,6 +768,7 @@ test("sign-in accounts against real Supabase", async (t) => {
       );
       const client = await f.provision();
       await rpc(admin, "vitally_record_account", recordArgs("invite", { email: client.email }, client.userId));
+      await ageInvitation(client.userId);
       const resent = await rpc(admin, "vitally_prepare_account", prepare("resend", { email: client.email.toUpperCase() }));
       assert.equal(resent.email, client.email);
       assert.equal(resent.volunteerId, null);
@@ -1320,6 +1330,7 @@ test("sign-in accounts against real Supabase", async (t) => {
         await rpc(admin, "vitally_client_invitations");
         await rpc(admin, "vitally_prepare_account", prepare("invite", { email: fresh() }));
         const volunteer = await invitedVolunteer();
+        await ageInvitation(volunteer.userId);
         await rpc(admin, "vitally_record_account", { p_action_id: null, p_op: "resend", p_target: { volunteerId: volunteer.personId }, p_user_id: null });
         // A sign-in whose sweep fails still signs in; the client's invitation it
         // could not cancel becomes active, as any client's does at sign-in.
@@ -1342,6 +1353,7 @@ test("sign-in accounts against real Supabase", async (t) => {
         f.workspaceId,
         volunteer.userId,
       ]);
+      await ageInvitation(volunteer.userId);
       const before = await accountOfPerson(volunteer.personId);
       const result = await rpc(admin, "vitally_record_account", {
         p_action_id: null,
@@ -1371,6 +1383,106 @@ test("sign-in accounts against real Supabase", async (t) => {
         p_target: { email: client.email },
         p_user_id: null,
       }, NOT_FOUND);
+    });
+
+    // ---- Change limit-invitation-resends: the 60-second gap (073) ----------
+
+    await t.test("a resend within 60 seconds is refused and changes nothing", async () => {
+      const volunteer = await invitedVolunteer();
+      const client = await f.provision();
+      await rpc(admin, "vitally_record_account", recordArgs("invite", { email: client.email }, client.userId));
+      for (const [userId, target] of [
+        [volunteer.userId, { volunteerId: volunteer.personId }],
+        [client.userId, { email: client.email }],
+      ]) {
+        const tooSoon = async (label) => {
+          const before = await accountOf(f, userId);
+          await refusedWith(admin, "vitally_prepare_account", prepare("resend", target), VALIDATION, "RESEND_TOO_SOON", label);
+          await refusedWith(admin, "vitally_record_account", resendArgs(target), VALIDATION, "RESEND_TOO_SOON", label);
+          assert.deepEqual(await accountOf(f, userId), before, `${label}: unchanged`);
+        };
+        await tooSoon("straight after the invitation");
+        await ageInvitation(userId, 50);
+        await tooSoon("after 50 seconds");
+        await ageInvitation(userId, -2);
+        await tooSoon("a press that started before the last invitation");
+        await ageInvitation(userId);
+        await rpc(admin, "vitally_record_account", resendArgs(target));
+        // The database is never told whether the email went, so this is also the
+        // state after a failed send: still invited, and open again after the gap.
+        assert.equal((await accountOf(f, userId)).status, "invited");
+        await tooSoon("straight after a resend");
+        await ageInvitation(userId);
+        await rpc(admin, "vitally_record_account", resendArgs(target));
+      }
+    });
+
+    await t.test("an invited account with no invitation time can be resent", async () => {
+      const volunteer = await invitedVolunteer();
+      await f.sql("update public.accounts set invited_at=null where workspace_id=$1 and user_id=$2", [f.workspaceId, volunteer.userId]);
+      await rpc(admin, "vitally_record_account", resendArgs({ volunteerId: volunteer.personId }));
+      assert.ok((await accountOf(f, volunteer.userId)).invited_at);
+    });
+
+    await t.test("Reactivate does not skip the gap", async () => {
+      const volunteer = await invitedVolunteer();
+      await deactivate(volunteer.personId);
+      const { revision } = await accountOfPerson(volunteer.personId);
+      const answer = await rpc(admin, "vitally_reactivate_account", changeArgs(volunteer.personId, revision));
+      assert.equal(answer.status, "invited");
+      const target = { volunteerId: volunteer.personId };
+      await refusedWith(admin, "vitally_record_account", resendArgs(target), VALIDATION, "RESEND_TOO_SOON");
+      await ageInvitation(volunteer.userId);
+      await rpc(admin, "vitally_record_account", resendArgs(target));
+    });
+
+    await t.test("two resends at the same moment: one is accepted", async () => {
+      const volunteer = await invitedVolunteer();
+      await ageInvitation(volunteer.userId);
+      const target = { volunteerId: volunteer.personId };
+      const before = await accountOf(f, volunteer.userId);
+      // Hold the workspace lock on a connection of our own, so both resends
+      // queue behind it and then run one after the other.
+      const blocker = await openDatabase({ kind: "test" });
+      let open = false;
+      let calls = [];
+      try {
+        await blocker.query("begin");
+        open = true;
+        const { pid } = (await blocker.query("select pg_backend_pid() as pid")).rows[0];
+        await blocker.query("select pg_advisory_xact_lock(hashtextextended($1::text,0))", [f.workspaceId]);
+        // A Supabase call is sent only when .then is called.
+        calls = [1, 2].map(() => admin.rpc("vitally_record_account", resendArgs(target)).then((answer) => answer));
+        // Only waiters behind this blocker, never another test file's.
+        let waiting = 0;
+        for (let i = 0; i < 100 && waiting < 2; i += 1) {
+          await new Promise((resolve) => setTimeout(resolve, 100));
+          waiting = Number(
+            (
+              await one(
+                f,
+                `select count(*) as n from pg_stat_activity where wait_event_type='Lock'
+                   and query ilike '%vitally_record_account%' and $1 = any(pg_blocking_pids(pid))`,
+                [pid],
+              )
+            ).n,
+          );
+        }
+        assert.equal(waiting, 2, "both resends wait on the workspace lock");
+        await blocker.query("commit");
+        open = false;
+        const answers = await Promise.all(calls);
+        assert.equal(answers.filter((answer) => answer.error === null).length, 1, "one accepted");
+        const refusal = answers.find((answer) => answer.error).error;
+        assert.equal(refusal.code, VALIDATION);
+        assert.equal(refusal.details, "RESEND_TOO_SOON");
+        assert.equal((await accountOf(f, volunteer.userId)).revision, before.revision + 1);
+      } finally {
+        if (open) await blocker.query("rollback").catch(() => {});
+        await blocker.end();
+        // After a failure, the released calls finish before the next subtest.
+        await Promise.allSettled(calls);
+      }
     });
 
     // ---- Design D12: the site check ------------------------------------------

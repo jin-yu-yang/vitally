@@ -229,7 +229,9 @@ every email the stack would have sent.
    **Cancel** while it is. A client has no site check.
    The client opens the site from the invitation, asks for a code and signs in with it, then sees
    **My applications**; the list then shows **Active**. If the email didn't go out, the notice
-   says "The invitation email wasn't sent. Use Resend later."
+   says "The invitation email wasn't sent. Use Resend later." Pressing **Resend** within a
+   minute of the last invitation says "Wait a minute between invitations to the same person. Try
+   again shortly."
 4. **Deactivate and Reactivate.** In Maya's drawer, press **Deactivate** and confirm: her open window loses
    access (the no-access screen), and the Account column reads **Deactivated**. Signing in again
    doesn't bring her back. **Reactivate** restores the account. An admin can't deactivate their
