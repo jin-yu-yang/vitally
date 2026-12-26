@@ -722,9 +722,9 @@ export function renderStaffBoard(cases = [], people = [], ui = {}) {
   // The Unclaimed tab has no Phone column; search results do, for the claimed ones.
   const phones = Boolean(chosen.search) || chosen.status !== "available";
   const body = shown.length
-    ? `<div class="board-table-wrap"><table class="board-table${phones ? "" : " no-phone"}"><thead><tr><th scope="col">Client</th><th scope="col">Stage</th>${when(phones, '<th scope="col">Phone</th>')}<th scope="col">Language</th><th scope="col">Service</th><th scope="col">Preparer</th><th scope="col">Reviewer</th><th scope="col">Updated</th><th scope="col"><span class="sr-only">Actions</span></th></tr></thead><tbody>${shown
+    ? `<div class="board-list"><div class="board-table-wrap"><table class="board-table${phones ? "" : " no-phone"}"><thead><tr><th scope="col">Client</th><th scope="col">Stage</th>${when(phones, '<th scope="col">Phone</th>')}<th scope="col">Language</th><th scope="col">Service</th><th scope="col">Preparer</th><th scope="col">Reviewer</th><th scope="col">Updated</th><th scope="col"><span class="sr-only">Actions</span></th></tr></thead><tbody>${shown
         .map((record) => boardRow(record, person, ui, phones))
-        .join("")}</tbody></table></div>`
+        .join("")}</tbody></table></div></div>`
     : emptyState({
         icon: "folder",
         text: emptyText,

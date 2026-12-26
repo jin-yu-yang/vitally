@@ -323,11 +323,15 @@ which the browser tests find a row by, and in the case page's card (`#case-refer
   with no preparer): its Unclaimed tab has no Phone column, and a search result reads "—". Every
   other row follows `canSeeContact`, masked first, so a volunteer who finds a case still in intake
   sees the locked mask.
-- **The work board on a phone** (600 px or less, one fenced block in `styles.css`). The same table
-  cells become a few short lines a case: number and name, then language · service · "Updated today"
-  (`updatedCell` writes the day both ways), then the labels. Unclaimed (`.no-phone`) leaves out the
-  stage, preparer and reviewer. The count, "Volunteer workspace" and the tabs' "Waiting for" are
-  clipped, not removed, so screen readers still get them. Follow-ups and All cases keep their cards.
+- **The work board when its table doesn't fit** (one fenced block in `styles.css`). The same table
+  cells become a few short lines a case, from a phone to a laptop window with the sidebar open: number
+  and name, then language · service · "Updated today" (`updatedCell` writes the day both ways), then
+  the labels. Unclaimed (`.no-phone`) leaves out the stage, preparer and reviewer; the other tabs have
+  them side by side, or one per line on a phone. "Volunteer workspace" and the count are clipped, not
+  removed, so screen readers still get them, and so is the tabs' "Waiting for" when the full names
+  don't fit on one line. The list (`.board-list`), the search row and the page header are each a
+  container, with limits that are the same width: change one and change all (`shell.test.mjs` checks
+  the sums). Follow-ups and All cases keep their cards.
 - **Menus** ([`menu.mjs`](../../src/menu.mjs)). `menu` draws a button (`#menu-<id>`) and, only while
   it is open, its list (`#menu-<id>-list`). `filterMenu` is one filter of a list: each choice has
   the number of rows it would leave, and a filter with nothing to choose between isn't drawn.

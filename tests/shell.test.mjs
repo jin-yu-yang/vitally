@@ -2428,24 +2428,37 @@ test("issue 147: on a phone a staff page's header is compact and Back sits on th
   // The case page's way back is above its title, a full tap target.
   assert.match(block, /\.page-heading > \.page-back\s*\{[^}]*min-height:\s*var\(--vt-tap\)/);
 });
-// The work board on a phone: what is clipped stays for screen readers, and only
+// The work board when its table doesn't fit: the header, the search row and the
+// list switch at one width, what is clipped stays for screen readers, and only
 // Unclaimed leaves cells out.
-test("work board on a phone: the count and the tabs' full names are clipped, not removed, and Unclaimed leaves out three cells", () => {
+test("work board: too narrow for its table, it is compact at one width everywhere, and nothing but Unclaimed's three cells is left out", () => {
   const css = readFileSync(fileURLToPath(new URL("../src/styles.css", import.meta.url)), "utf8");
-  const start = css.indexOf("/* ---- The work board on a phone ----");
-  const fence = css.slice(start, css.indexOf("/* end the work board on a phone */"));
+  const start = css.indexOf("/* ---- The work board when its table doesn't fit ----");
+  const fence = css.slice(start, css.indexOf("/* end the work board when its table doesn't fit */"));
   assert.ok(start > 0 && fence.length > 0, "the block is there");
-  assert.doesNotMatch(fence, /case-pool|office-queue/);
-  const block = /@media \(max-width: 600px\)\s*\{([\s\S]*?)\n\}/.exec(fence)?.[1] ?? "";
-  const clipped = /([^{}]*)\{[^}]*clip-path:\s*inset\(50%\)/.exec(block)?.[1] ?? "";
-  for (const part of [/\.page-line/, /\.board-head \[role="status"\]/, /\.tab-lead/]) assert.match(clipped, part);
-  const gone = [...block.matchAll(/([^{}]*)\{\s*display:\s*none;\s*\}/g)].map((rule) => rule[1].trim());
+  assert.doesNotMatch(fence, /case-pool|office-queue|max-width: 600px/);
+  const block = (query) => {
+    const at = fence.indexOf(`@container ${query} {`);
+    assert.ok(at > 0, query);
+    return fence.slice(at, fence.indexOf("\n}\n", at));
+  };
+  // 70em of the list's own text (13 px with the sidebar open, 14 px closed),
+  // and 2, 2 and 48 px of borders and padding around it.
+  const list = block("board-list (max-width: calc(70em + 2px))");
+  for (const [px, scope] of [[13, ".staff-board .board-head"], [14, ".app-shell.sidebar-closed .board-head"]])
+    assert.ok(block(`board-head (max-width: ${70 * px + 2}px)`).includes(`${scope} [role="status"]`));
+  for (const [px, scope] of [[13, ".app-main main:has(> .staff-board)"], [14, ".app-shell.sidebar-closed"]])
+    assert.ok(block(`board-header (max-width: ${70 * px + 48}px)`).includes(`${scope} .page-line`));
+  assert.equal((fence.match(/clip-path:\s*inset\(50%\)/g) ?? []).length, 5, "two lines, two counts and the column headers");
+  const gone = [...list.matchAll(/([^{}]*)\{\s*display:\s*none;\s*\}/g)].map((rule) => rule[1].replace(/\/\*[^]*?\*\//g, "").trim());
   assert.deepEqual(gone, [
     ".staff-board .updated-day",
     ".staff-board .board-row-actions .btn .icon",
     ".staff-board .no-phone :is(.board-stage, .board-preparer, .board-reviewer)",
   ]);
-  assert.match(block, /\.staff-board \.board-row-actions \.btn\s*\{[^}]*min-height:\s*var\(--vt-tap\)/);
+  assert.match(list, /\.staff-board \.board-row-actions \.btn\s*\{[^}]*min-height:\s*var\(--vt-tap\)/);
+  // The tabs' short names, only where the full ones don't fit.
+  assert.match(css, /@container board-tabs \(max-width: 569px\) \{[^]*?\.board-tabs \.tab-lead \{[^}]*clip-path:\s*inset\(50%\)/);
 });
 // Issue 147 follow-ups from PR 288's list.
 test("issue 147: on a staff screen the connection notice starts after the fixed sidebar toggle", () => {

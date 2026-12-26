@@ -27,7 +27,7 @@ Enter, Space and the arrow keys SHALL open the menu from its button. In the menu
 - **THEN** the counts update and the menu stays open
 
 ### Requirement: Every staff page has one header
-Every staff page past the setup screen SHALL start with one header holding the page's title as its only level-1 heading, the check-in control (capability `volunteer-check-in`), and the page's actions if it has any, except that All cases SHALL have Add a case at the right of its filter menus. Season settings, Post an update, Volunteers, My profile, Schedule, All cases and the case page SHALL show no capitals line and no intro sentence. The work board SHALL show the line "Volunteer workspace" and Follow-ups "Office workspace" above the title (on a phone the work board's is for screen readers only), and neither SHALL show an intro sentence. Add a case SHALL keep its line, intro and way back.
+Every staff page past the setup screen SHALL start with one header holding the page's title as its only level-1 heading, the check-in control (capability `volunteer-check-in`), and the page's actions if it has any, except that All cases SHALL have Add a case at the right of its filter menus. Season settings, Post an update, Volunteers, My profile, Schedule, All cases and the case page SHALL show no capitals line and no intro sentence. The work board SHALL show the line "Volunteer workspace" and Follow-ups "Office workspace" above the title (the work board's is for screen readers only while its list is compact), and neither SHALL show an intro sentence. Add a case SHALL keep its line, intro and way back.
 
 #### Scenario: Season settings
 - **WHEN** an admin opens Season settings
@@ -37,15 +37,15 @@ Every staff page past the setup screen SHALL start with one header holding the p
 - **WHEN** a volunteer opens the work board
 - **THEN** "Work board" appears as a heading once
 
-### Requirement: The work board is compact on a phone
-At 600 px wide or less, the work board SHALL show each case as a few short lines, with a thin line between cases and no box around the list:
+### Requirement: The work board is compact when its table doesn't fit
+Whenever the work board's list is too narrow for its table (a phone, a tablet, or a laptop window with the side menu open), at one width for the whole page, it SHALL show each case as a few short lines, with a thin line between cases and no box around the list:
 - its client number and name together;
-- its language, service and day of last update in small grey text, for example "C, M · Same-day · Updated today", with no field labels;
+- its language, service and day of last update in small grey text on one line, for example "C, M · Same-day · Updated today", with no field labels;
 - its labels, only when it has any.
 
-On the Unclaimed tab a case SHALL NOT show its stage, preparer or reviewer, which are the same on every row there, and Claim SHALL be an outlined button at the right. The other two tabs and a search SHALL keep the stage, phone, preparer and reviewer, with the row's button at the right. When the viewer can't claim the case, the reason SHALL be beside Open, under the rest.
+On the Unclaimed tab a case SHALL NOT show its stage, preparer or reviewer, which are the same on every row there, and Claim SHALL be an outlined button at the right. The other two tabs and a search SHALL keep the stage, phone, preparer and reviewer, with the row's button at the right: one per line on a phone, and side by side on one or two lines where there is room. When the viewer can't claim the case, the reason SHALL be beside Open, under the rest.
 
-The tabs SHALL be on one line and read "Unclaimed", "Preparation" and "Review", each with its count. Screen readers SHALL still hear "Waiting for preparation" and "Waiting for review". "Volunteer workspace" and "Showing N of M cases" SHALL NOT be visible, and SHALL stay for screen readers. Every button on the list SHALL be at least 44 px tall. From 360 px, nothing SHALL be cut off or scroll sideways, with long names and several labels too. Wider windows, Follow-ups and All cases SHALL keep their own layout.
+The tabs SHALL be on one line, each with its count. When their full names don't fit on it, they SHALL read "Unclaimed", "Preparation" and "Review", and screen readers SHALL still hear "Waiting for preparation" and "Waiting for review". While the list is compact, "Volunteer workspace" and "Showing N of M cases" SHALL NOT be visible, and SHALL stay for screen readers. Every button on the list SHALL be at least 44 px tall. From 360 px, nothing SHALL be cut off or scroll sideways, with long names and several labels too. Where the table fits, the work board SHALL show the table. Follow-ups and All cases SHALL keep their own layout.
 
 #### Scenario: An unclaimed case on a phone
 - **WHEN** a volunteer opens the Unclaimed tab at 390 px, and #1033 Wei Chen speaks Cantonese and Mandarin, chose Same-day, was updated today and has the label City Tax
@@ -54,6 +54,18 @@ The tabs SHALL be on one line and read "Unclaimed", "Preparation" and "Review", 
 #### Scenario: A case being prepared on a phone
 - **WHEN** a volunteer opens the Preparation tab at 390 px
 - **THEN** each case also shows its stage, phone, preparer and reviewer
+
+#### Scenario: A tablet
+- **WHEN** a volunteer opens the work board at 720 px
+- **THEN** its cases have the same layout as on a phone, the tabs read "Waiting for preparation" and "Waiting for review", and on those tabs the stage, phone, preparer and reviewer are side by side
+
+#### Scenario: A laptop window with the side menu open
+- **WHEN** a volunteer opens the work board at 1024 px with the side menu open
+- **THEN** its cases have the compact layout, and "Volunteer workspace" and "Showing N of M cases" are not visible
+
+#### Scenario: The table fits
+- **WHEN** a volunteer opens the work board at 1280 px
+- **THEN** its cases are in a table, with "Volunteer workspace" and "Showing N of M cases" visible
 
 #### Scenario: Screen readers on a phone
 - **WHEN** a volunteer using a screen reader opens the work board at 390 px

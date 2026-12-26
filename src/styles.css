@@ -2829,12 +2829,11 @@ textarea::placeholder {
   background: var(--vt-primary-soft);
   font-size: 12px;
 }
-/* Issue 147: when the work board is narrower than its three tabs in a row
-   (about 560 px: a phone, or a narrow window with the sidebar open), the tabs
-   share the width in thirds and a long name takes two or three lines, so the
-   last tab is no longer off-screen. The container is the tabs' own box and not
-   the board: older browsers also contain a container's layout, and there an
-   open menu longer than a short board could not be scrolled to. */
+/* When the tabs' full names don't fit on one line (about 560 px: a phone, or a
+   narrow window with the sidebar open), "Waiting for" is clipped and they read
+   "Preparation" and "Review", so the last tab is not off-screen (issue 147).
+   The container is the tabs' own box and not the board: see the work board's
+   block below. */
 .board-tabs-box {
   flex: 1 1 570px;
   min-width: 0;
@@ -2842,24 +2841,52 @@ textarea::placeholder {
 }
 @container board-tabs (max-width: 569px) {
   .board-tabs {
-    display: grid;
-    grid-template-columns: repeat(3, minmax(0, 1fr));
-    align-items: end;
-    gap: 6px;
+    justify-content: space-between;
+    gap: 8px;
+    max-width: 420px;
     overflow-x: visible;
   }
   .board-tabs .btn.tab {
     display: block;
-    min-width: 0;
     min-height: var(--vt-tap);
     padding: 8px 0;
     font-size: 14px;
     line-height: 1.35;
-    text-align: center;
-    white-space: normal;
+  }
+  .board-tabs .btn.tab:focus-visible {
+    outline-offset: 1px;
+  }
+  .board-tabs .tab-lead {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    margin: -1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+  }
+  .board-tabs .tab-name {
+    display: inline-block;
+  }
+  .board-tabs .tab-name::first-letter {
+    text-transform: uppercase;
   }
   .board-tabs .tab-count {
     white-space: nowrap;
+  }
+}
+/* The narrowest phones, 320 px. */
+@container board-tabs (max-width: 290px) {
+  .board-tabs {
+    gap: 4px;
+  }
+  .board-tabs .btn.tab {
+    font-size: 13px;
+  }
+  .board-tabs .tab-count {
+    margin-left: 0;
+    padding: 1px 5px;
+    font-size: 11px;
   }
 }
 /* A Language cell's letters: the names are on hover (allow-multiple-service-languages). */
@@ -2957,7 +2984,7 @@ textarea::placeholder {
    smaller, so the reviewer's Waiting for review tab keeps Claim review
    inside the box at 1280 px. */
 @media (max-width: 1439px) {
-  .app-shell:not(.sidebar-closed) :is(.staff-board, .case-pool) .board-table-wrap {
+  .app-shell:not(.sidebar-closed) .case-pool .board-table-wrap {
     font-size: 13px;
   }
 }
@@ -3899,25 +3926,24 @@ textarea::placeholder {
   }
 }
 
-/* ---- Follow-ups, the work board and All cases as cards (issue 147) ----
+/* ---- Follow-ups and All cases as cards (issue 147) ----
    Whenever a table's box is narrower than the table needs (a phone, a
    tablet, or a laptop window with the sidebar open), each row is a card, so
-   nothing sits off to the right. Follow-ups' table needs about 860 px; the
-   board's about 900 px at 13 px text and 930 at 14, so the board's limit is
-   in em of its own text size. At 1280 px with the sidebar open both stay
-   tables (PR 285). All cases is the work board's table without the actions,
-   and shares its rules.
+   nothing sits off to the right. Follow-ups' table needs about 860 px; All
+   cases', like the work board's, about 900 px at 13 px text and 930 at 14, so
+   its limit is in em of its own text size. At 1280 px with the sidebar open
+   both stay tables (PR 285). The work board has a block of its own below.
    Follow-ups puts the task and how long it has waited on top, then the
-   client, what's needed, language and contact preference; the work board
+   client, what's needed, language and contact preference; All cases
    puts the client and stage on top, then phone, updated, language, service,
    preparer and reviewer. Each smaller field carries its column name above it
-   (its data-label). Below 600 px the fields sit in two columns and the
-   actions take the card's full width; in a wider box, four columns and the
-   actions at the right. The column headers stay for screen readers. */
+   (its data-label). Below 600 px the fields sit in two columns and
+   Follow-ups' actions take the card's full width; in a wider box, four columns
+   and the actions at the right. The column headers stay for screen readers. */
 .office-queue .board-table-wrap {
   container: queue-table / inline-size;
 }
-:is(.staff-board, .case-pool) .board-table-wrap {
+.case-pool .board-table-wrap {
   container: board-table / inline-size;
   font-size: 14px;
 }
@@ -3994,11 +4020,11 @@ textarea::placeholder {
   }
 }
 @container board-table (max-width: 70em) {
-  :is(.staff-board, .case-pool) .board-table,
-  :is(.staff-board, .case-pool) .board-table tbody {
+  .case-pool .board-table,
+  .case-pool .board-table tbody {
     display: block;
   }
-  :is(.staff-board, .case-pool) .board-table thead {
+  .case-pool .board-table thead {
     position: absolute;
     width: 1px;
     height: 1px;
@@ -4006,18 +4032,18 @@ textarea::placeholder {
     clip-path: inset(50%);
     white-space: nowrap;
   }
-  :is(.staff-board, .case-pool) .board-table tr {
+  .case-pool .board-table tr {
     display: grid;
     grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
     gap: 10px 12px;
     padding: 14px 14px 16px;
     border-top: 1px solid var(--vt-line);
   }
-  :is(.staff-board, .case-pool) .board-table tbody tr:first-child {
+  .case-pool .board-table tbody tr:first-child {
     border-top: 0;
   }
-  :is(.staff-board, .case-pool) .board-table td,
-  :is(.staff-board, .case-pool) .board-table tbody th {
+  .case-pool .board-table td,
+  .case-pool .board-table tbody th {
     display: block;
     min-width: 0;
     padding: 0;
@@ -4025,7 +4051,7 @@ textarea::placeholder {
     text-align: left;
     white-space: normal;
   }
-  :is(.staff-board, .case-pool) .board-table td[data-label]::before {
+  .case-pool .board-table td[data-label]::before {
     content: attr(data-label);
     display: block;
     margin-bottom: 2px;
@@ -4035,57 +4061,33 @@ textarea::placeholder {
     letter-spacing: 0.06em;
     text-transform: uppercase;
   }
-  :is(.staff-board, .case-pool) .board-client {
+  .case-pool .board-client {
     grid-row: 1;
     grid-column: 1;
   }
-  :is(.staff-board, .case-pool) .board-stage {
+  .case-pool .board-stage {
     grid-row: 1;
     grid-column: 2;
     justify-self: end;
     text-align: right;
   }
-  :is(.staff-board, .case-pool) .board-phone-cell {
+  .case-pool .board-phone-cell {
     order: 1;
   }
-  :is(.staff-board, .case-pool) .board-updated {
+  .case-pool .board-updated {
     order: 2;
   }
-  :is(.staff-board, .case-pool) .board-language {
+  .case-pool .board-language {
     order: 3;
   }
-  :is(.staff-board, .case-pool) .board-service {
+  .case-pool .board-service {
     order: 4;
   }
-  :is(.staff-board, .case-pool) .board-preparer {
+  .case-pool .board-preparer {
     order: 5;
   }
-  :is(.staff-board, .case-pool) .board-reviewer {
+  .case-pool .board-reviewer {
     order: 6;
-  }
-  .staff-board .board-actions {
-    order: 7;
-  }
-  /* With no phone, five fields: who does what stays side by side, the day last. */
-  .staff-board .no-phone .board-updated {
-    order: 6;
-  }
-  .staff-board .board-actions {
-    grid-column: 1 / -1;
-  }
-  .staff-board .board-actions {
-    text-align: left;
-  }
-  .staff-board .board-row-actions .btn {
-    width: 100%;
-    justify-content: center;
-  }
-  .staff-board .board-row-actions {
-    flex-direction: column;
-    align-items: stretch;
-  }
-  .staff-board .board-row-actions .staff-reason {
-    max-width: none;
   }
 }
 @container queue-table (min-width: 600px) and (max-width: 879px) {
@@ -4109,41 +4111,59 @@ textarea::placeholder {
   }
 }
 @container board-table (min-width: 600px) and (max-width: 70em) {
-  :is(.staff-board, .case-pool) .board-table tr {
+  .case-pool .board-table tr {
     grid-template-columns: repeat(4, minmax(0, 1fr));
   }
-  .staff-board .board-table.no-phone tr {
-    grid-template-columns: repeat(5, minmax(0, 1fr));
-  }
-  :is(.staff-board, .case-pool) .board-client {
+  .case-pool .board-client {
     grid-column: 1 / -2;
   }
-  :is(.staff-board, .case-pool) .board-stage {
+  .case-pool .board-stage {
     grid-column: -2 / -1;
   }
-  .staff-board .board-row-actions {
-    flex-direction: row;
-    align-items: center;
-    justify-content: flex-end;
-  }
-  .staff-board .board-row-actions .btn {
-    width: auto;
+}
+/* ---- The work board when its table doesn't fit ----
+   At the width where the table used to become cards (70em of its own text
+   size inside the old box), a case is a few short lines between thin rules:
+   its number and name, then language · service · "Updated today", then its
+   labels. Unclaimed (.no-phone) leaves out the stage, preparer and reviewer,
+   the same on every row there, and has Claim at the right. The other tabs and
+   a search keep them: side by side where there is room, one per line on a
+   phone. The line above the title and the count are clipped, for screen
+   readers only.
+   A container can't style itself, so the list has a box of its own
+   (.board-list), and the page header and the search row are containers too.
+   Their limits are the same width in px, 48 and 2 px wider than 70em, because
+   their own text size differs: the list's is 13 px with the sidebar open below
+   1440 px (910 px), 14 px otherwise (980 px). The board itself is not a container: older browsers also
+   contain its layout, and there an open menu longer than a short board could
+   not be scrolled to. */
+.staff-board {
+  --board-pad: clamp(16px, calc(16px + (100vw - 390px) * 0.03), 22px);
+  padding: min(20px, var(--board-pad)) var(--board-pad);
+}
+.staff-board .board-list {
+  container: board-list / inline-size;
+  font-size: 14px;
+}
+.staff-board .board-list .board-table-wrap {
+  font-size: inherit;
+}
+@media (max-width: 1439px) {
+  .app-shell:not(.sidebar-closed) .staff-board .board-list {
+    font-size: 13px;
   }
 }
-/* ---- The work board on a phone ----
-   Up to 600 px. A case is a few short lines between thin rules, not a card in
-   a box: its number and name, then language · service · "Updated today", then
-   its labels. Unclaimed (.no-phone) leaves out the stage, preparer and
-   reviewer, the same on every row there, and has Claim at the right. The
-   other tabs and a search keep them, with the button beside them. The line
-   above the title and the count are clipped, for screen readers only. */
+.staff-board .board-head {
+  container: board-head / inline-size;
+}
+.app-main main:has(> .staff-board) > .page-header {
+  container: board-header / inline-size;
+}
 .staff-board .updated-said {
   display: none;
 }
-@media (max-width: 600px) {
-  .app-main main:has(> .staff-board) .page-line,
-  .staff-board .board-head [role="status"],
-  .staff-board .tab-lead {
+@container board-header (max-width: 958px) {
+  .app-main main:has(> .staff-board) .page-line {
     position: absolute;
     width: 1px;
     height: 1px;
@@ -4152,68 +4172,108 @@ textarea::placeholder {
     clip-path: inset(50%);
     white-space: nowrap;
   }
-  .staff-board {
-    padding: 16px;
-  }
-  .board-tabs-box .board-tabs {
-    display: flex;
-    justify-content: space-between;
-    gap: 8px;
-  }
-  .board-tabs-box .board-tabs .btn.tab {
+}
+@container board-header (max-width: 1028px) {
+  .app-shell.sidebar-closed .page-line {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    margin: -1px;
+    overflow: hidden;
+    clip-path: inset(50%);
     white-space: nowrap;
   }
-  .board-tabs-box .board-tabs .btn.tab:focus-visible {
-    outline-offset: 1px;
+}
+@container board-head (max-width: 912px) {
+  .staff-board .board-head [role="status"] {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    margin: -1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
   }
-  .staff-board .tab-name {
-    display: inline-block;
+  .staff-board .board-search {
+    width: 100%;
   }
-  .staff-board .tab-name::first-letter {
-    text-transform: uppercase;
+}
+@container board-head (max-width: 982px) {
+  .app-shell.sidebar-closed .board-head [role="status"] {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    margin: -1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
   }
+  .app-shell.sidebar-closed .board-search {
+    width: 100%;
+  }
+}
+@container board-list (max-width: calc(70em + 2px)) {
   .staff-board .board-table-wrap {
-    margin: 0 -16px;
+    margin: 0 calc(-1 * var(--board-pad));
     border-width: 0 0 1px;
     border-radius: 0;
   }
-  /* Language and service as wide as their words, the day in what is left. */
-  .staff-board .board-table tr {
-    grid-template-columns: auto auto minmax(0, 1fr) auto;
-    gap: 0;
-    padding: 4px 16px 12px;
+  .staff-board .board-table,
+  .staff-board .board-table tbody {
+    display: block;
   }
-  .staff-board .board-table.no-phone tr {
-    grid-template-columns: auto auto minmax(min-content, 1fr) auto;
+  .staff-board .board-table thead {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+  }
+  .staff-board .board-table tr {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    padding: 4px var(--board-pad) 12px;
+    border-top: 1px solid var(--vt-line);
+  }
+  .staff-board .board-table tbody tr:first-child {
+    border-top: 0;
+  }
+  .staff-board .board-table td,
+  .staff-board .board-table tbody th {
+    display: block;
+    min-width: 0;
+    padding: 0;
+    border: 0;
+    text-align: left;
   }
   .staff-board .board-table .board-client {
     display: contents;
   }
   .staff-board .board-name {
     display: flex;
-    grid-row: 1;
-    grid-column: 1 / -1;
+    flex: 0 0 100%;
     gap: 6px;
     min-width: 0;
     align-items: baseline;
     font-size: 16px;
   }
-  .staff-board .board-table .board-reference {
-    padding: 8px 0;
-  }
   .staff-board .board-name .client-number {
     flex: none;
   }
+  .staff-board .board-table .board-reference {
+    min-height: var(--vt-tap);
+    margin: 0;
+    padding: 8px 0;
+  }
   .staff-board .board-table :is(.board-language, .board-service, .board-updated) {
-    grid-row: 2;
+    order: 1;
     color: var(--vt-muted);
     font-size: 13px;
   }
   .staff-board .board-table .board-language .language-letters {
     white-space: normal;
-  }
-  .staff-board .board-table .board-updated {
-    grid-column: 3 / -1;
   }
   .staff-board .updated-day {
     display: none;
@@ -4222,12 +4282,8 @@ textarea::placeholder {
     display: inline;
   }
   .staff-board .board-table td[data-label]::before {
-    display: inline;
-    margin: 0;
+    color: var(--vt-muted);
     font-size: 13px;
-    font-weight: 400;
-    letter-spacing: 0;
-    text-transform: none;
     content: attr(data-label) " ";
   }
   .staff-board .board-table .board-language[data-label]::before {
@@ -4236,9 +4292,15 @@ textarea::placeholder {
   .staff-board .board-table :is(.board-service, .board-updated)[data-label]::before {
     content: "\00a0·\00a0";
   }
+  /* Ends the line of language, service and day. */
+  .staff-board .board-table tbody tr::after {
+    content: "";
+    flex: 0 0 100%;
+    order: 2;
+  }
   .staff-board .board-labels {
-    grid-row: 3;
-    grid-column: 1 / -1;
+    flex: 0 0 100%;
+    order: 3;
     min-width: 0;
     margin-top: 8px;
   }
@@ -4246,36 +4308,17 @@ textarea::placeholder {
     min-width: 0;
     overflow-wrap: anywhere;
   }
-  .staff-board .board-table .board-stage {
-    grid-row: 4;
-    grid-column: 1 / 4;
-    justify-self: start;
-    margin: 8px 0 4px;
-    text-align: left;
-  }
-  .staff-board .board-table :is(.board-phone-cell, .board-preparer, .board-reviewer) {
-    grid-column: 1 / 4;
-    padding-top: 2px;
+  .staff-board .board-table :is(.board-stage, .board-phone-cell, .board-preparer, .board-reviewer) {
+    order: 4;
+    margin: 8px 14px 0 0;
     font-size: 13px;
     overflow-wrap: anywhere;
   }
-  .staff-board .board-table .board-phone-cell {
-    grid-row: 5;
-  }
-  .staff-board .board-table .board-preparer {
-    grid-row: 6;
-  }
-  .staff-board .board-table .board-reviewer {
-    grid-row: 7;
-  }
   .staff-board .board-table .board-actions {
-    grid-row: 4 / 8;
-    grid-column: 4;
-    align-self: end;
-    margin-left: 12px;
+    order: 5;
+    margin: 4px 0 0 auto;
   }
   .staff-board .board-row-actions .btn {
-    width: auto;
     min-height: var(--vt-tap);
   }
   .staff-board .board-row-actions .btn .icon {
@@ -4289,6 +4332,28 @@ textarea::placeholder {
   .staff-board .board-row-actions .btn.primary:hover {
     background: var(--vt-primary-soft);
   }
+  /* Why it can't be claimed, with Open: a line of its own. */
+  .staff-board .board-table .board-actions:has(.staff-reason) {
+    flex: 0 0 100%;
+    margin: 8px 0 0;
+  }
+  .staff-board .board-actions:has(.staff-reason) .board-row-actions {
+    flex-flow: row nowrap;
+    justify-content: space-between;
+  }
+  .staff-board .board-row-actions .staff-reason {
+    max-width: none;
+  }
+  /* Unclaimed: language and service as wide as their words, the day in what
+     is left, and Claim beside them. */
+  .staff-board .board-table.no-phone tr {
+    display: grid;
+    grid-template-columns: auto auto minmax(min-content, 1fr) auto;
+    align-items: stretch;
+  }
+  .staff-board .board-table.no-phone tbody tr::after {
+    content: none;
+  }
   .staff-board .no-phone :is(.board-stage, .board-preparer, .board-reviewer) {
     display: none;
   }
@@ -4296,26 +4361,67 @@ textarea::placeholder {
   .staff-board .board-table.no-phone .board-labels {
     grid-column: 1 / 4;
   }
-  .staff-board .board-table.no-phone .board-updated {
-    grid-column: 3;
-  }
   .staff-board .board-table.no-phone .board-actions {
     grid-row: 1 / 3;
+    grid-column: 4;
     align-self: center;
+    margin: 0 0 0 12px;
   }
-  /* Why it can't be claimed, with Open: a line of its own. */
-  .staff-board .board-table .board-actions:has(.staff-reason) {
+  .staff-board .board-table.no-phone .board-actions:has(.staff-reason) {
+    grid-row: 4;
+    grid-column: 1 / -1;
+    margin: 8px 0 0;
+  }
+}
+/* A phone: the stage, phone, preparer and reviewer one per line, with the
+   button beside them. */
+@container board-list (max-width: 480px) {
+  .staff-board .board-table:not(.no-phone) tr {
+    display: grid;
+    grid-template-columns: auto auto minmax(0, 1fr) auto;
+    align-items: stretch;
+  }
+  .staff-board .board-table:not(.no-phone) tbody tr::after {
+    content: none;
+  }
+  .staff-board .board-table:not(.no-phone) :is(.board-name, .board-labels) {
+    grid-column: 1 / -1;
+  }
+  .staff-board .board-table:not(.no-phone) .board-updated {
+    grid-column: 3 / -1;
+  }
+  .staff-board .board-table:not(.no-phone) :is(.board-stage, .board-phone-cell, .board-preparer, .board-reviewer) {
+    grid-column: 1 / 4;
+    margin: 0;
+    padding-top: 2px;
+  }
+  .staff-board .board-table:not(.no-phone) .board-stage {
+    grid-row: 4;
+    justify-self: start;
+    margin: 8px 0 4px;
+  }
+  .staff-board .board-table:not(.no-phone) .board-phone-cell {
+    grid-row: 5;
+  }
+  .staff-board .board-table:not(.no-phone) .board-preparer {
+    grid-row: 6;
+  }
+  .staff-board .board-table:not(.no-phone) .board-reviewer {
+    grid-row: 7;
+  }
+  .staff-board .board-table:not(.no-phone) .board-actions {
+    grid-row: 4 / 8;
+    grid-column: 4;
+    align-self: end;
+    margin: 0 0 0 12px;
+  }
+  .staff-board .board-table:not(.no-phone) .board-actions:has(.staff-reason) {
     grid-row: 8;
     grid-column: 1 / -1;
     margin: 8px 0 0;
   }
-  .staff-board .board-actions:has(.staff-reason) .board-row-actions {
-    flex-flow: row nowrap;
-    align-items: center;
-    justify-content: space-between;
-  }
 }
-/* end the work board on a phone */
+/* end the work board when its table doesn't fit */
 .kind-pill .icon {
   width: 14px;
   height: 14px;
