@@ -36,10 +36,9 @@ Sign every window in before the audience joins. A code for the same address can 
 once a minute, and the local stack's codes arrive in Mailpit (<http://127.0.0.1:54324>), not in a
 real inbox.
 
-The staff screens show no taxpayer names: cases are listed by client number and Application ID
-(`#345`, `VT-XXXX-XXXX`). The IDs change every time the seed runs, so read them off the screen on
-the day. The client's name appears only in the client's own window and in the office's
-confirmation dialogs.
+The staff screens list each case by its client number and the client's name (`#345 Lena Okafor`).
+The case page also shows the Application ID (`VT-XXXX-XXXX`). The numbers and IDs change every time
+the seed runs, so read them off the screen on the day.
 
 ## What is simulated, and what is real
 
@@ -99,16 +98,17 @@ About 12 minutes with all four windows. It follows Lena Okafor's case (client A)
    by itself at every step below, in the client's own words: Being reviewed, Waiting for a
    volunteer, Being prepared, Waiting for review, Being checked, Ready to sign.
 2. **Office window: the queue.** Follow-ups lists everything waiting on the office, most urgent
-   first, and shows no taxpayer names. Point at the kinds along the top (Intake checks, Hold,
-   Signing, Rejected, Call the client, Help request, Unclaimed work).
+   first, by client number and name. Point at the kinds in the Task column (Intake checks, Hold,
+   Signing, Rejected, Call the client, Help request, Unclaimed work), and open **All work**, the menu
+   that narrows the list to one kind and counts each.
 3. **Office: screening.** On the **Intake checks** row, press **Open**. Opening it starts
    screening: wait until the stage reads *Screening in progress* (the page redraws, and a box
    ticked before that is cleared). The client window now says "Being reviewed". Under *Screening
    checks*, tick the three checks and press **Record the screening checks**. The case moves to
    *Pending intake / filing*, and the client window says "Waiting for a volunteer".
-4. **Preparer window: claim.** The Work board shows the case under *Available*, with the phone
-   masked ("Claim this case to see the full number"). Press **Claim**. The case opens with
-   "Signed in as Rowan Diaz (preparer)." and the stage *Filing in progress (preparing)*.
+4. **Preparer window: claim.** The Work board shows the case under *Unclaimed*, by name and with no
+   phone. Press **Claim**. The case opens with *Preparer* **You** and the stage *Filing in progress
+   (preparing)*, and the phone can now be seen by hovering over it.
 5. **Preparer: the shaded section.** On the **Intake answers** tab, press **Fill the shaded
    section**. The 13614-C opens full-screen with only the grey "certified volunteer" fields
    editable. Fill a household cell, press **Save** ("Saved"; the editor stays open), then
@@ -142,8 +142,8 @@ About 12 minutes with all four windows. It follows Lena Okafor's case (client A)
       correct.", press **Record the result**.
 
     The case is **Accepted**, the end of the chain.
-11. **Office: History.** Open **All cases** (the case is under *Done*), open the case, and choose
-    **History**. Every line names the account that did it: Sky Chen started screening and recorded
+11. **Office: History.** Open **All cases** (choose *Done* in the stage menu to narrow the list), open the case,
+    and choose **History**. Every line names the account that did it: Sky Chen started screening and recorded
     the checks, Rowan Diaz claimed preparation, saved the shaded section and recorded preparation
     complete, Ari Novak claimed and approved the review, and Sky Chen recorded the signature, the
     e-filing and the result. Below it, *What the client sees* is the client's own history, in plain
@@ -156,8 +156,8 @@ When there's no time for the whole case, use the seeded cases directly:
 1. **Office: Follow-ups.** One screen shows all the office's work. On the **Call the client** row
    (Theo Nakamura's case, escalated by the preparer), press **Log contact**. The task is assigned
    to Sky Chen, while Rowan Diaz stays the preparer: a follow-up never takes the case from its
-   preparer. Log a call (We contacted, Phone, Reached, Client) and press **Log contact**. Logging
-   never resolves the task: **Resolve this task** is the separate step below it.
+   preparer. Log a call: choose We contacted, Phone, With Client, a Purpose and Outcome Reached in the
+   menus, and press **Log contact**. Logging never resolves the task: **Resolve this task** is the separate step below it.
 2. **Reviewer: claim and approve.** Ines Whitford's case is under **Waiting for review**, prepared
    by Rowan Diaz. Claim the review and approve it, as in steps 7 and 8 above.
 3. **Office.** The case appears on the **Signing** row without a reload.

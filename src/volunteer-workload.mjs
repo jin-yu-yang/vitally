@@ -4,6 +4,7 @@
 // staff case list; the view renders what these return.
 import { waitingDays } from "./office-views.mjs";
 import { clientLanguages } from "./intake-catalogue.mjs";
+import { joinedName } from "./case-names.mjs";
 
 // The role capabilities, as the database grants them (volunteer-clearance).
 export const ROLE_CAPABILITIES = Object.freeze({
@@ -53,13 +54,7 @@ export function isStalled(record, now = Date.now()) {
   return days !== null && days >= STALLED_DAYS;
 }
 
-export function taxpayerName(answers) {
-  const name = [answers?.tp_first_name, answers?.tp_last_name]
-    .map((part) => (typeof part === "string" ? part.trim() : ""))
-    .filter(Boolean)
-    .join(" ");
-  return name || "—";
-}
+export const taxpayerName = (answers) => joinedName(answers) || "—";
 
 // Hours this week (change add-volunteer-check-in, design D8): the minutes the
 // server counted for the person from their check-ins. `hours` is the answer's

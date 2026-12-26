@@ -24,6 +24,7 @@ import { EXPORT_FILES } from "../src/season-export.mjs";
 import { openDatabase } from "../tools/admin/database.mjs";
 import { SEED_SCENARIOS, resolveSeedTargets, seedCases } from "../tools/admin/seed-cases.mjs";
 import {
+  ALL_CASES_HEADING,
   ARRIVAL_MS,
   CLICK_MS,
   DESKTOP,
@@ -41,6 +42,9 @@ import {
   capture,
   caseActionCount,
   chooseAnswer,
+  chooseFilter,
+  choosePoolStage,
+  chooseStatusAction,
   clearToast,
   clickAction,
   clickCaseAction,
@@ -50,9 +54,12 @@ import {
   findOnBoard,
   guardToast,
   measureOverflow,
+  openAllCases,
+  openAnswers,
   openBoard,
   openCaseByReference,
   openCaseTab,
+  openMenu,
   pageText,
   pressControl,
   pressToastDismiss,
@@ -69,6 +76,7 @@ import {
   redeliveredPresses,
   redactAddresses,
   revealCaseControl,
+  rowFor,
   screenshotDir,
   showBoardTab,
   submitCaseFormUntil,
@@ -77,6 +85,7 @@ import {
   waitForBadge,
   waitForCaseWorkspace,
   waitForDetail,
+  waitForHeading,
   waitForIntakeV2,
   waitForQuiet,
   waitForSubstep,
@@ -96,6 +105,7 @@ import { SENT_DAY } from "../src/ui.mjs";
 import { findSubstep } from "../src/intake-catalogue.mjs";
 import { t as say, sentence } from "../src/client-text.mjs";
 import { describeStage } from "../src/domain.mjs";
+import { POOL_TABS } from "../src/pool-views.mjs";
 import HANT from "../src/zh-hant.mjs";
 
 // Task 10A: the demonstration story (spec §9) driven through two real engines,
@@ -379,12 +389,11 @@ async function assertNoAccessSticks(page) {
 }
 
 /**
- * Choose one button of a Log contact form's group (direction, method,
- * purpose, outcomeVoice, outcomeWritten, withWhom) by pressing its label, as
- * a person does: the radio itself is drawn as the label's segment.
+ * Choose one value of a Log contact form's select (direction, method,
+ * purpose, outcomeVoice, outcomeWritten, withWhom).
  */
-async function chooseSeg(root, scope, name, key) {
-  await root.locator(`label[for="field-${scope}-${name}-${key}"]`).click({ timeout: CLICK_MS });
+async function chooseContact(root, scope, name, key) {
+  await root.locator(`[id="field-${scope}-${name}"]`).selectOption(key, { timeout: CLICK_MS });
 }
 
 // The questionnaires' inline forms in "Your next step" (design D7). Each field
@@ -659,6 +668,8 @@ async function fillIntakeV2ToSubmit(page, { atCheck } = {}) {
 // prints them. D5 keeps them off every page of a volunteer who has not
 // claimed the case.
 const SAMPLE_PHONE = /\(215\) 555-01\d\d/;
+// What All cases' stage menu calls a phase.
+const poolPhaseName = (phase) => new Map(POOL_TABS).get(phase);
 
 // ---------------------------------------------------------------------------
 // The version-2 form (PR 4b2): the story's workspace is on version 2, so
@@ -926,6 +937,58 @@ async function runPermutation(t, roles) {
     evidence.screenshots.push(path.relative(ROOT, file));
   };
 
+  // A staff page at the four widths the pages are drawn for: nothing scrolls
+  // sideways, and the side menu starts closed at the two where it would cover
+  // the page. The window goes back to its own size.
+  const fitsEveryWidth = async (page, name) => {
+    for (const width of [390, 720, 1280, 1920]) {
+      await page.setViewportSize({ width, height: 900 });
+      await waitFor(
+        page,
+        `${name}: the side menu to be ${width > 800 ? "open" : "closed"} at ${width}px`,
+        (wanted) =>
+          document.querySelector('[data-action="toggle-sidebar"]')?.getAttribute("aria-expanded") === wanted &&
+          document.querySelector("#app-sidebar")?.hidden === (wanted === "false"),
+        String(width > 800),
+        RENDER_MS,
+      );
+      const { scrollWidth, clientWidth } = await measureOverflow(page);
+      assert.ok(scrollWidth <= clientWidth, `${name} scrolls sideways at ${width}px (${scrollWidth} > ${clientWidth})`);
+    }
+    await page.setViewportSize(DESKTOP);
+  };
+
+  // The work board where its table doesn't fit, from a phone to a small laptop
+  // window: one layout, its tabs on one line, every button a 44 px target, and
+  // nothing past the edge of the list or the window.
+  const boardIsCompact = async (page, tab) => {
+    for (const width of [360, 390, 601, 720, 800, 1024]) {
+      await page.setViewportSize({ width, height: 900 });
+      await waitForQuiet(page);
+      const seen = await page.evaluate(() => {
+        const board = document.querySelector(".staff-board");
+        const wrap = board.querySelector(".board-table-wrap");
+        const height = (node) => Math.round(node.getBoundingClientRect().height);
+        return {
+          page: document.documentElement.scrollWidth - document.documentElement.clientWidth,
+          list: wrap ? wrap.scrollWidth - wrap.clientWidth : 0,
+          tabLines: new Set([...board.querySelectorAll(".board-tabs .btn")].map((node) => Math.round(node.getBoundingClientRect().top))).size,
+          small: [...board.querySelectorAll(".board-tabs .btn, .board-row-actions .btn")].filter((node) => height(node) < 44).map((node) => node.textContent.trim()),
+          stages: [...board.querySelectorAll(".board-stage")].filter((node) => node.getClientRects().length).length,
+          rows: board.querySelectorAll(".board-row").length,
+          table: getComputedStyle(board.querySelector(".board-table")).display === "table",
+        };
+      });
+      assert.ok(seen.rows > 0, `${tab} has no case to measure`);
+      assert.deepEqual(
+        seen,
+        { page: 0, list: 0, tabLines: 1, small: [], stages: tab === "available" ? 0 : seen.rows, rows: seen.rows, table: false },
+        `the work board's ${tab} tab at ${width}px`,
+      );
+    }
+    await page.setViewportSize(DESKTOP);
+  };
+
   // A staff page for the design docs: at the narrow widths the sidebar is an
   // overlay that covers the page, so it is closed by its own toggle for the
   // shot (the page redraws, nothing else moves) and opened again after.
@@ -998,8 +1061,8 @@ async function runPermutation(t, roles) {
     // another screen, so a case is reached the way a person would: back to
     // that window's own board, then the case's link.
     const onCase = async (page, role, reference) => {
-      const title = await page.evaluate(() => document.querySelector("#case-title")?.textContent.trim() ?? null);
-      if (title === reference) return;
+      const open = await page.evaluate(() => document.querySelector("#case-reference")?.textContent.trim() ?? null);
+      if (open === reference) return;
       await openBoard(page, roleHeading[role]);
       await openCaseByReference(page, reference);
     };
@@ -1121,7 +1184,7 @@ async function runPermutation(t, roles) {
       await waitFor(
         page,
         "the Preparer's board to count no cases",
-        () => /Showing 0 of 0 cases/.test(document.querySelector(".staff-board .section-head")?.textContent ?? ""),
+        () => /Showing 0 of 0 cases/.test(document.querySelector(".staff-board .board-head")?.textContent ?? ""),
         undefined,
         ARRIVAL_MS,
       );
@@ -1150,7 +1213,7 @@ async function runPermutation(t, roles) {
           page,
           `the Preparer's board to count ${total} cases`,
           (wanted) =>
-            new RegExp(`of ${wanted} cases`).test(document.querySelector(".staff-board .section-head")?.textContent ?? ""),
+            new RegExp(`of ${wanted} cases`).test(document.querySelector(".staff-board .board-head")?.textContent ?? ""),
           total,
           ARRIVAL_MS,
         );
@@ -1180,6 +1243,15 @@ async function runPermutation(t, roles) {
       boardTotal = before + result.casesCreated;
       await boardCounts(boardTotal);
       await shoot(page, "staff-board-eight-cases");
+      await fitsEveryWidth(page, "the work board");
+      await boardIsCompact(page, "available");
+      // A waiting tab is the board at its widest: a Phone column, and the
+      // Everyone / Mine menu in the filter row.
+      await showBoardTab(page, "preparation");
+      assert.ok((await page.locator(".board-row .board-phone-cell").count()) > 0, "no case is waiting for preparation");
+      await fitsEveryWidth(page, "the work board's Waiting for preparation tab");
+      await boardIsCompact(page, "preparation");
+      await showBoardTab(page, "available");
       await findOnBoard(page, seeded.preparation_ready.reference);
       evidence.story.seed = {
         casesCreated: result.casesCreated,
@@ -1214,7 +1286,7 @@ async function runPermutation(t, roles) {
         staff,
         "the board to count the new application",
         (wanted) =>
-          new RegExp(`of ${wanted} cases`).test(document.querySelector(".staff-board .section-head")?.textContent ?? ""),
+          new RegExp(`of ${wanted} cases`).test(document.querySelector(".staff-board .board-head")?.textContent ?? ""),
         boardTotal + 1,
         ARRIVAL_MS,
       );
@@ -1242,10 +1314,32 @@ async function runPermutation(t, roles) {
           .innerText()
       ).trim();
       assert.match(clientNumber, /^#\d{3,}$/);
-      const classRow = staff
-        .locator(".board-row")
-        .filter({ has: staff.locator("button.board-reference", { hasText: classReference }) });
+      const classRow = rowFor(staff, classReference);
       assert.equal((await classRow.locator(".client-number").innerText()).trim(), clientNumber);
+      // The row names the client and leaves the Application ID to the case page.
+      const classAnswers = (await caseById(fixture, classCase.id)).answers;
+      assert.equal(
+        (await classRow.locator("button.board-reference").innerText()).trim(),
+        `${classAnswers.tp_first_name} ${classAnswers.tp_last_name}`.trim(),
+      );
+      assert.equal((await classRow.innerText()).includes(classReference), false, "the row prints the Application ID");
+      // It was only just sent, so it isn't on the Unclaimed tab yet: the search
+      // shows its phone as a locked mask, with no number in the markup.
+      const classMask = classRow.locator(".board-phone-cell .phone-mask");
+      assert.deepEqual(
+        await classMask.evaluateAll((masks) =>
+          masks.map((mask) => ({
+            locked: mask.classList.contains("is-locked"),
+            id: mask.id || null,
+            focusable: mask.hasAttribute("tabindex"),
+          })),
+        ),
+        [{ locked: true, id: null, focusable: false }],
+        "the phone of a case still in intake is not a locked mask",
+      );
+      const classRowHtml = await classRow.evaluate((row) => row.outerHTML);
+      assert.doesNotMatch(classRowHtml, SAMPLE_PHONE, "a locked row carries the number");
+      assert.doesNotMatch(classRowHtml, /215\D{0,3}555\D?\d{4}/, "a locked row carries a full number");
       // The Fill names English (preferred) and Mandarin (allow-multiple-service-languages):
       // the cell shows letters, with the full names on hover and for screen readers.
       const languages = classRow.locator(".language-letters");
@@ -1263,7 +1357,7 @@ async function runPermutation(t, roles) {
       await waitFor(
         staff,
         "the board to leave its search results",
-        () => document.querySelector("h2#board-title")?.textContent.trim() === "Work board",
+        () => Boolean(document.querySelector(".staff-board .board-head")) && !document.querySelector(".staff-board h2"),
         undefined,
         ARRIVAL_MS,
       );
@@ -1277,10 +1371,10 @@ async function runPermutation(t, roles) {
         ([wanted, typed]) => {
           const found = [...document.querySelectorAll("button.board-reference")];
           return (
-            document.querySelector("#board-title")?.textContent.trim() === "Search results" &&
+            document.querySelector(".staff-board h2")?.textContent.trim() === "Search results" &&
             document.querySelector("#field-board-search")?.value === typed &&
             found.length === 1 &&
-            found[0].textContent.trim() === wanted
+            found[0].dataset.reference === wanted
           );
         },
         [classReference, digits],
@@ -1324,13 +1418,13 @@ async function runPermutation(t, roles) {
         await waitForCaseWorkspace(staff, classReference, ARRIVAL_MS);
         await watchAlerts(staff);
         const kept = await staff.evaluate(() => ({
-          title: document.querySelector("#case-title")?.textContent.trim() ?? null,
+          reference: document.querySelector("#case-reference")?.textContent.trim() ?? null,
           historyShown: document.getElementById("case-panel-history")?.hidden === false,
         }));
         const keptState = await readWindowState(staff, fixture.actor("preparer").userId);
         assert.deepEqual(
           { ...kept, selectedCaseId: keptState?.selectedCaseId, caseTab: keptState?.caseTab },
-          { title: classReference, historyShown: true, selectedCaseId: classCase.id, caseTab: "history" },
+          { reference: classReference, historyShown: true, selectedCaseId: classCase.id, caseTab: "history" },
           "the staff window did not keep its own case and tab",
         );
         evidence.windowIsolation.staffReload = "the Preparer's window kept its own case and tab";
@@ -1348,10 +1442,7 @@ async function runPermutation(t, roles) {
         // as an admin is what starts screening: the Site Coordinator's window.
         await use("siteCoordinator");
         await waitForText(staff, OFFICE_BOARD_HEADING, RENDER_MS);
-        const arrived = staff
-          .locator('tr.queue-row[data-kind="intake"]')
-          .filter({ hasText: classReference })
-          .first();
+        const arrived = rowFor(staff, classReference, { kind: "intake" });
         await arrived.waitFor({ state: "visible", timeout: RENDER_MS });
         assert.equal(
           await arrived.locator("[data-case-action]").count(),
@@ -1446,7 +1537,13 @@ async function runPermutation(t, roles) {
 
     await phase("the Preparer claims preparation and requests the sample mileage record", async () => {
       await use("preparer", classReference);
-      await waitForText(staff, "Preparation milestones", RENDER_MS);
+      // The milestones are the preparer's: they show once the case is claimed.
+      await waitForHeading(staff, "Case details");
+      assert.equal(
+        await staff.locator("#case-panel-overview").getByText("Preparation milestones").count(),
+        0,
+        "an unclaimed case shows the preparation milestones",
+      );
 
       // ---- The version-2 answers, before the claim (D5) ----------------
       // Every tab is in the page and the others are hidden, so the phone
@@ -1457,7 +1554,8 @@ async function runPermutation(t, roles) {
         const panel = document.querySelector("#case-panel-intake .answers-v2");
         return {
           title: panel?.querySelector("#answers-title")?.textContent.trim() ?? null,
-          steps: [...(panel?.querySelectorAll(".answers-step > h3") ?? [])].map((h) => h.textContent.trim()),
+          steps: [...(panel?.querySelectorAll(".answers-step > h3 .answers-title") ?? [])].map((h) => h.textContent.trim()),
+          open: panel?.querySelectorAll('[data-action="toggle-answers"][aria-expanded="true"]').length ?? null,
           parts: [...(panel?.querySelectorAll(".answers-sub > h4") ?? [])].map((h) => h.textContent.trim()),
           wording: panel?.querySelector(".wording-used")?.textContent.trim() ?? null,
           contact: document.querySelector("#case-panel-intake .contact-card")?.textContent ?? "",
@@ -1469,7 +1567,14 @@ async function runPermutation(t, roles) {
         answersRead.parts.includes("Mailing address"),
         `no sub-step heading: ${JSON.stringify(answersRead.parts)}`,
       );
+      assert.equal(answersRead.open, 0, "a section of the answers starts open");
       assert.equal(answersRead.wording, "Wording used: Standard");
+      // An opened section stays open while another tab is read.
+      await openAnswers(staff, "about");
+      await staff.locator("#answers-about").getByRole("heading", { name: "Mailing address", exact: true }).waitFor({ timeout: RENDER_MS });
+      await openCaseTab(staff, "history");
+      await openCaseTab(staff, "intake");
+      assert.equal(await staff.locator("#answers-about").isVisible(), true, "the open section folded across the tabs");
       assert.ok(answersRead.contact.includes(CONTACT_NOT_SHOWN), "the D5 sentence is missing");
       assert.doesNotMatch(await appText(), SAMPLE_PHONE, "a phone reached a volunteer who has not claimed the case");
       const locked = await staff.evaluate(() =>
@@ -1498,9 +1603,18 @@ async function runPermutation(t, roles) {
       await shootWithoutSidebar(staff, "staff-contact-hidden");
 
       await act(staff, "CLAIM_PREPARATION", {
-        detail: { label: "Preparer", value: ROLE_NAMES.preparer },
+        detail: { label: "Preparer", value: "You" },
       });
+      await waitFor(
+        staff,
+        "the milestones on the claimed case",
+        () => [...document.querySelectorAll("#case-panel-overview h3")].some((h) => h.textContent.trim() === "Preparation milestones"),
+        undefined,
+        RENDER_MS,
+      );
       await waitForBadge(client, "Being prepared");
+      await openCaseTab(staff, "overview");
+      await fitsEveryWidth(staff, "the volunteer's case page");
 
       // ---- After the claim: the phone, the best time, the draft --------
       await openCaseTab(staff, "intake");
@@ -2019,7 +2133,7 @@ async function runPermutation(t, roles) {
       assert.ok(cards.some((card) => card.slotId === "photo_id.tp"), "the photo ID card is missing");
       const rowOf = (slot) => `#case-panel-documents #doc-${slot.replace(/\./g, "-")}`;
       const groupOf = (slot) =>
-        staff.evaluate((selector) => document.querySelector(`${selector} .doc-group`)?.textContent.trim() ?? null, rowOf(slot));
+        staff.evaluate((selector) => document.querySelector(`${selector} .doc-mark`)?.textContent.trim() ?? null, rowOf(slot));
       await use("siteCoordinator", classReference);
       await waitForCaseWorkspace(staff, classReference);
       await openCaseTab(staff, "documents");
@@ -2028,29 +2142,27 @@ async function runPermutation(t, roles) {
         .waitFor({ state: "visible", timeout: RENDER_MS });
       assert.equal(await groupOf(childSsn), "Maybe needed");
       const moveCard = async (slot, group, word) => {
-        await waitForQuiet(staff);
-        await staff
-          .locator(`#case-panel-documents [data-action="move-card"][data-slot="${slot}"][data-group="${group}"]`)
-          .click({ timeout: CLICK_MS });
+        await chooseStatusAction(staff, slot, `[data-action="move-card"][data-slot="${slot}"][data-group="${group}"]`);
         await waitFor(
           staff,
           `the ${slot} card to read ${word}`,
-          ([selector, wanted]) => document.querySelector(`${selector} .doc-group`)?.textContent.trim() === wanted,
+          ([selector, wanted]) => document.querySelector(`${selector} .doc-mark`)?.textContent.trim() === wanted,
           [rowOf(slot), word],
           ARRIVAL_MS,
         );
       };
-      await moveCard(childSsn, "needed", "Needed (moved up by the office)");
+      await moveCard(childSsn, "needed", "Moved up by the office");
       assert.equal((await cardRow(fixture, classCase.id, childSsn))?.group_override, "needed");
-      await waitForQuiet(staff);
-      await staff
-        .locator('#case-panel-documents [data-action="mark-card"][data-slot="photo_id.tp"][data-status="none"]')
-        .click({ timeout: CLICK_MS });
+      // Every mark but the next step is in the row's status menu, whose button
+      // says the status. Its keyboard comes back to it.
+      await chooseStatusAction(staff, "photo_id.tp", '[data-action="mark-card"][data-slot="photo_id.tp"][data-status="none"]');
       await waitFor(
         staff,
-        "the photo ID card to read Don't have",
-        (selector) => /Don't have/.test(document.querySelector(`${selector}-status`)?.textContent ?? ""),
-        rowOf("photo_id.tp"),
+        "the photo ID card to read Don't have, with the keyboard on it",
+        (selector) =>
+          document.querySelector(selector)?.textContent.trim() === "Don't have" &&
+          document.activeElement === document.querySelector(selector),
+        "#menu-doc-photo_id-tp",
         ARRIVAL_MS,
       );
       assert.equal((await cardRow(fixture, classCase.id, "photo_id.tp"))?.status, "none");
@@ -2082,10 +2194,7 @@ async function runPermutation(t, roles) {
       // The contact goes through the queue's Log contact drawer; the resolution
       // below goes through the case page's Follow-up tab, so both stay covered.
       await openBoard(staff, OFFICE_BOARD_HEADING);
-      const callRow = staff
-        .locator('tr.queue-row[data-kind="call"]')
-        .filter({ hasText: classReference })
-        .first();
+      const callRow = rowFor(staff, classReference, { kind: "call" }).first();
       await callRow.waitFor({ state: "visible", timeout: RENDER_MS });
       await waitForQuiet(staff);
       assert.equal(
@@ -2153,9 +2262,9 @@ async function runPermutation(t, roles) {
         await pressUntilEffect(staff, {
           press: async () => {
             await waitForQuiet(staff);
-            await chooseSeg(contactForm, taskScope, "outcomeVoice", "no_answer");
-            await chooseSeg(contactForm, taskScope, "purpose", "request_documents");
-            await chooseSeg(contactForm, taskScope, "withWhom", "client");
+            await chooseContact(contactForm, taskScope, "outcomeVoice", "no_answer");
+            await chooseContact(contactForm, taskScope, "purpose", "request_documents");
+            await chooseContact(contactForm, taskScope, "withWhom", "client");
             await noteField.fill(CONTACT_NOTE, { timeout: CLICK_MS });
             await staff.locator(`[id="field-${taskScope}-submit"]`).click({ timeout: CLICK_MS });
           },
@@ -2326,37 +2435,37 @@ async function runPermutation(t, roles) {
       };
 
       // An empty queue's own buttons go with the empty state: "Show all
-      // languages" and "Show every task" leave the keyboard on the chip that
+      // languages" and "Show every task" leave the keyboard on the menu that
       // now shows that choice. A kind with rows, in a language with none of
       // that kind, empties the queue. The cell shows letters, so a row's
       // languages come from its data-languages, and a row counts under every
       // language it lists, as the filter does.
+      const languageMenu = (await staff.locator("#menu-filter-language").count()) > 0;
+      if (languageMenu) await openMenu(staff, "filter-language");
       const emptyPair = await staff.evaluate(() => {
         const rows = [...document.querySelectorAll("tr.queue-row")].map((row) => ({
           kind: row.dataset.kind,
           languages: (row.cells[3]?.querySelector(".language-letters")?.dataset.languages ?? "").split("|").filter(Boolean),
         }));
         const languages = [
-          ...document.querySelectorAll('[data-filter="language"]:not([data-value="all"])'),
-        ].map((chip) => chip.dataset.value);
+          ...document.querySelectorAll('#menu-filter-language-list [data-filter="language"]:not([data-value="all"])'),
+        ].map((item) => item.dataset.value);
         for (const kind of new Set(rows.map((row) => row.kind)))
           for (const language of languages)
             if (!rows.some((row) => row.kind === kind && row.languages.includes(language)))
               return { kind, language };
         return null;
       });
-      const chip = (filter, value) =>
-        `.filter-group [data-action="set-board-filter"][data-filter="${filter}"][data-value="${value}"]`;
+      if (languageMenu) {
+        await staff.keyboard.press("Escape");
+        await staff.locator("#menu-filter-language-list").waitFor({ state: "detached", timeout: RENDER_MS });
+      }
       const emptyButton = (filter) =>
         `.office-queue .empty-state [data-action="set-board-filter"][data-filter="${filter}"][data-value="all"]`;
       if (emptyPair) {
         const narrow = async () => {
-          await clickAction(staff, "set-board-filter", {
-            attributes: `[data-filter="language"][data-value="${emptyPair.language}"]`,
-          });
-          await clickAction(staff, "set-board-filter", {
-            attributes: `[data-filter="officeKind"][data-value="${emptyPair.kind}"]`,
-          });
+          await chooseFilter(staff, "language", emptyPair.language);
+          await chooseFilter(staff, "officeKind", emptyPair.kind);
           await staff
             .locator(emptyButton("language"))
             .waitFor({ state: "visible", timeout: RENDER_MS });
@@ -2366,9 +2475,9 @@ async function runPermutation(t, roles) {
         await staff.locator(emptyButton("language")).click({ timeout: CLICK_MS });
         await waitFor(
           staff,
-          'the keyboard on the "Any language" chip after "Show all languages"',
-          (wanted) => document.activeElement?.matches?.(wanted) ?? false,
-          chip("language", "all"),
+          'the keyboard on the "Any language" menu after "Show all languages"',
+          (wanted) => document.activeElement?.id === "menu-filter-language" && document.activeElement.textContent.trim() === wanted,
+          "Any language",
           RENDER_MS,
         );
         await narrow();
@@ -2376,15 +2485,13 @@ async function runPermutation(t, roles) {
         await staff.locator(emptyButton("officeKind")).click({ timeout: CLICK_MS });
         await waitFor(
           staff,
-          'the keyboard on the "All" chip after "Show every task"',
-          (wanted) => document.activeElement?.matches?.(wanted) ?? false,
-          chip("officeKind", "all"),
+          'the keyboard on the "All work" menu after "Show every task"',
+          (wanted) => document.activeElement?.id === "menu-filter-officeKind" && document.activeElement.textContent.trim() === wanted,
+          "All work",
           RENDER_MS,
         );
-        await clickAction(staff, "set-board-filter", {
-          attributes: '[data-filter="language"][data-value="all"]',
-        });
-        evidence.regressions.queueEmptyStateFocus = { ...emptyPair, focus: "on the chip" };
+        await chooseFilter(staff, "language", "all");
+        evidence.regressions.queueEmptyStateFocus = { ...emptyPair, focus: "on the filter's menu" };
       } else evidence.regressions.queueEmptyStateFocus = "no kind and language left the queue empty";
 
       // The resolution is on the office case page's Follow-up tab.
@@ -2501,7 +2608,7 @@ async function runPermutation(t, roles) {
             await pressUntilEffect(page, {
               press: async () => {
                 await waitForQuiet(page);
-                for (const [name, key] of choices) await chooseSeg(page, NEW, name, key);
+                for (const [name, key] of choices) await chooseContact(page, NEW, name, key);
                 await timeField.fill(contactedAt, { timeout: CLICK_MS });
                 await page.locator(`[id="field-${NEW}-note"]`).fill(note, { timeout: CLICK_MS });
                 await page.locator(`[id="field-${NEW}-submit"]`).click({ timeout: CLICK_MS });
@@ -2605,8 +2712,8 @@ async function runPermutation(t, roles) {
         // the voice outcomes are hidden and disabled, so the entry is Sent.
         await waitForQuiet(win1);
         const revisionBefore = Number((await caseById(fixture, classCase.id)).revision);
-        await chooseSeg(win1, NEW, "outcomeVoice", "no_answer");
-        await chooseSeg(win1, NEW, "method", "text");
+        await chooseContact(win1, NEW, "outcomeVoice", "no_answer");
+        await chooseContact(win1, NEW, "method", "text");
         assert.deepEqual(
           await outcomeGroups(win1, NEW),
           { voice: { hidden: true, disabled: true }, written: { hidden: false, disabled: false } },
@@ -2648,7 +2755,7 @@ async function runPermutation(t, roles) {
         const replied = await saveEdit(
           win1,
           alexId,
-          () => chooseSeg(win1, `contact-edit-${alexId}`, "outcomeWritten", "replied"),
+          () => chooseContact(win1, `contact-edit-${alexId}`, "outcomeWritten", "replied"),
           "— Client replied.",
           "Alex's edit",
         );
@@ -2716,9 +2823,8 @@ async function runPermutation(t, roles) {
           await loginTestUser({ page: shared, actor: switchAdminActor, fixture, heading: OFFICE_BOARD_HEADING });
           assert.equal(await readSignedInAs(shared), "Quinn Harper", "the switch window is signed in as someone else");
           await watchAlerts(shared);
-          // From the office's case pool, which lists every open case.
-          await clickAction(shared, "open-cases");
-          await waitForText(shared, "Case pool", RENDER_MS);
+          // From All cases, which lists every open case.
+          await openAllCases(shared);
           await openCaseByReference(shared, classReference);
           await openCaseTab(shared, "contacts");
           await openEdit(shared, alexId);
@@ -2803,7 +2909,7 @@ async function runPermutation(t, roles) {
         // The client phones in: no outcome is offered, and the line starts
         // with its time and then the client.
         await waitForQuiet(win2);
-        await chooseSeg(win2, NEW, "direction", "incoming");
+        await chooseContact(win2, NEW, "direction", "incoming");
         assert.deepEqual(
           await outcomeGroups(win2, NEW),
           { voice: { hidden: true, disabled: true }, written: { hidden: true, disabled: true } },
@@ -2962,7 +3068,7 @@ async function runPermutation(t, roles) {
       await use("reviewer", classReference);
       // The Reviewer's window was last on the Contacts tab; the claim is on Overview.
       await openCaseTab(staff, "overview");
-      await act(staff, "CLAIM_REVIEW", { detail: { label: "Reviewer", value: ROLE_NAMES.reviewer } });
+      await act(staff, "CLAIM_REVIEW", { detail: { label: "Reviewer", value: "You" } });
       await waitForBadge(staff, "Review in progress");
       // Corrections are asked for in a dialog; its form is the payload.
       await clickAction(staff, "open-request-corrections");
@@ -3217,14 +3323,10 @@ async function runPermutation(t, roles) {
         await pressUntilEffect(staff, {
           press: async () => {
             await waitForQuiet(staff);
-            await staff
-              .locator(`.board-row:has(button.board-reference:has-text("${short.reference}"))`)
-              .first()
-              .locator('[data-case-action="CLAIM_REVIEW"]')
-              .click({ timeout: CLICK_MS });
+            await rowFor(staff, short.reference).locator('[data-case-action="CLAIM_REVIEW"]').click({ timeout: CLICK_MS });
           },
           ready: HAS_DETAIL,
-          arg: { label: "Reviewer", value: ROLE_NAMES.reviewer },
+          arg: { label: "Reviewer", value: "You" },
           what: "the claimed review, in its own case workspace",
           safeToRepeat: await unmovedSince(short.id),
         }),
@@ -3543,8 +3645,7 @@ async function runPermutation(t, roles) {
           const expiring = await pressBlocked(office);
           const offeredAt = Date.now();
           const other = seeded.review_approved;
-          await clickAction(office, "open-cases");
-          await waitForText(office, "Case pool", RENDER_MS);
+          await openAllCases(office);
           await openCaseByReference(office, other.reference);
           await openCaseTab(office, "overview");
           await office.locator(`#case-panel-overview ${buttonSelector}`).waitFor({ state: "visible", timeout: ARRIVAL_MS });
@@ -3655,11 +3756,7 @@ async function runPermutation(t, roles) {
         .filter(Boolean)
         .join(" ");
       assert.ok(clientName, "the class case has no client name for the dialogs to show");
-      const queueRow = (kind, reference) =>
-        staff
-          .locator(`tr.queue-row[data-kind="${kind}"]`)
-          .filter({ has: staff.locator("button.board-reference", { hasText: reference }) })
-          .first();
+      const queueRow = (kind, reference) => rowFor(staff, reference, { kind }).first();
       const dialogTitled = (title) =>
         waitFor(
           staff,
@@ -3735,10 +3832,7 @@ async function runPermutation(t, roles) {
       // ---- The class case waits for the office to go over the return: only its Call the client row shows
       // Its Call the client row opens the go-over task, whose contact form
       // starts with the purpose already chosen.
-      const goOverRow = staff
-        .locator('tr.queue-row[data-kind="call"]')
-        .filter({ hasText: classReference })
-        .first();
+      const goOverRow = queueRow("call", classReference);
       await goOverRow.waitFor({ state: "visible", timeout: RENDER_MS });
       assert.equal(
         await queueRow("signing", classReference).count(),
@@ -3759,8 +3853,8 @@ async function runPermutation(t, roles) {
       const goOverTaskId = await goOverForm.getAttribute("data-followup-id");
       const goOverScope = `contact-task-${goOverTaskId}`;
       assert.equal(
-        await staff.locator(`[id="field-${goOverScope}-purpose-go_over_return"]`).isChecked(),
-        true,
+        await staff.locator(`[id="field-${goOverScope}-purpose"]`).inputValue(),
+        "go_over_return",
         "the go-over task's contact does not start with Go over tax return",
       );
       const GO_OVER_NOTE = "Went over the fictional return with the client.";
@@ -3769,8 +3863,8 @@ async function runPermutation(t, roles) {
         await pressUntilEffect(staff, {
           press: async () => {
             await waitForQuiet(staff);
-            await chooseSeg(goOverForm, goOverScope, "outcomeVoice", "reached");
-            await chooseSeg(goOverForm, goOverScope, "withWhom", "client");
+            await chooseContact(goOverForm, goOverScope, "outcomeVoice", "reached");
+            await chooseContact(goOverForm, goOverScope, "withWhom", "client");
             await (await fieldByLabel(goOverForm, "Note", "Log contact")).fill(GO_OVER_NOTE, { timeout: CLICK_MS });
             await staff.locator(`[id="field-${goOverScope}-submit"]`).click({ timeout: CLICK_MS });
           },
@@ -3835,7 +3929,7 @@ async function runPermutation(t, roles) {
         (wanted) =>
           [...document.querySelectorAll('tr.queue-row[data-kind="signing"]')].some(
             (row) =>
-              row.querySelector("button.board-reference")?.textContent.trim() === wanted &&
+              row.querySelector("button.board-reference")?.dataset.reference === wanted &&
               Boolean(row.querySelector('[data-action="open-mark-ready-to-efile"]')),
           ),
         classReference,
@@ -3864,7 +3958,7 @@ async function runPermutation(t, roles) {
         (wanted) =>
           !document.querySelector(".modal") &&
           [...document.querySelectorAll('tr.queue-row[data-kind="efiling"]')].some(
-            (row) => row.querySelector("button.board-reference")?.textContent.trim() === wanted,
+            (row) => row.querySelector("button.board-reference")?.dataset.reference === wanted,
           ),
         classReference,
         "the class case's row to move to E-filing",
@@ -3909,9 +4003,9 @@ async function runPermutation(t, roles) {
         "field-efiled-confirmed",
         (wanted) =>
           !document.querySelector(".modal") &&
-          [...document.querySelectorAll(".badge")].some((badge) => badge.textContent.trim() === wanted),
+          document.querySelector(".lifecycle-stage")?.textContent.trim() === wanted,
         "Both e-filed",
-        "the case page's Both e-filed badge",
+        "the case page's stage to read Both e-filed",
         () => staff.locator("#field-efiled-filing-combination-both_efile").check({ timeout: CLICK_MS }),
       );
       const efiled = await caseById(fixture, classCase.id);
@@ -3991,21 +4085,17 @@ async function runPermutation(t, roles) {
       const REJECT_CODE = "IND-031-04";
       const FIX_NOTE = "Site coordinator to correct the dependent's date of birth in TaxSlayer";
       const badgeIs = (wanted) =>
-        !document.querySelector(".modal") &&
-        [...document.querySelectorAll(".badge")].some((badge) => badge.textContent.trim() === wanted);
+        !document.querySelector(".modal") && document.querySelector(".lifecycle-stage")?.textContent.trim() === wanted;
       const poolTabShows = async (tab, reference) => {
-        await clickAction(staff, "open-cases");
-        await waitForText(staff, "Case pool", RENDER_MS);
-        await clickAction(staff, "set-board-filter", {
-          attributes: `[data-filter="poolPhase"][data-value="${tab}"]`,
-        });
+        await openAllCases(staff);
+        await choosePoolStage(staff, { phase: tab });
         await waitFor(
           staff,
-          `the pool's ${tab} tab to list ${reference}`,
-          ([tabName, wanted]) =>
-            document.querySelector(`[data-filter="poolPhase"][data-value="${tabName}"]`)?.getAttribute("aria-pressed") ===
-              "true" && [...document.querySelectorAll("tr.pool-row")].some((row) => row.textContent.includes(wanted)),
-          [tab, reference],
+          `All cases to list ${reference} under its ${tab} stages`,
+          ([wanted, label]) =>
+            document.querySelector("#menu-filter-poolStage.is-on")?.textContent.trim() === label &&
+            Boolean(document.querySelector(`tr.pool-row [data-reference="${wanted}"]`)),
+          [reference, poolPhaseName(tab)],
           RENDER_MS,
         );
       };
@@ -4131,7 +4221,7 @@ async function runPermutation(t, roles) {
         (wanted) =>
           [...document.querySelectorAll('tr.queue-row[data-kind="signing"]')].some(
             (row) =>
-              row.querySelector("button.board-reference")?.textContent.trim() === wanted &&
+              row.querySelector("button.board-reference")?.dataset.reference === wanted &&
               row.querySelector(".queue-needed")?.textContent.trim() === "Waiting for the client to sign again.",
           ),
         classReference,
@@ -4158,7 +4248,7 @@ async function runPermutation(t, roles) {
         (wanted) =>
           !document.querySelector(".modal") &&
           [...document.querySelectorAll('tr.queue-row[data-kind="efiling"]')].some(
-            (row) => row.querySelector("button.board-reference")?.textContent.trim() === wanted,
+            (row) => row.querySelector("button.board-reference")?.dataset.reference === wanted,
           ),
         classReference,
         "the class case's row to move to E-filing again",
@@ -4259,10 +4349,10 @@ async function runPermutation(t, roles) {
               refusalOnScreen: [...document.querySelectorAll('[role="alert"]')].some((node) =>
                 refuses.test(node.innerText.replace(/\s+/g, " ").trim()),
               ),
-              preparerShown: [...document.querySelectorAll(".detail-row")].some(
+              preparerShown: [...document.querySelectorAll(".staff-header .case-person")].some(
                 (row) =>
                   row.querySelector("span")?.textContent.trim() === "Preparer" &&
-                  row.querySelector("strong")?.textContent.trim() === preparer,
+                  row.querySelector("b")?.textContent.trim() === preparer,
               ),
               since: (window.__vitallyAlerts ?? []).slice(from),
             };
@@ -4270,7 +4360,8 @@ async function runPermutation(t, roles) {
           {
             from,
             refusal: { source: REFUSAL_NOTICE.source, flags: REFUSAL_NOTICE.flags },
-            preparer: ROLE_NAMES.preparer,
+            // Both windows are the Preparer's own.
+            preparer: "You",
           },
         );
       // The recorder writes words each time they appear, and words still on
@@ -5273,67 +5364,72 @@ async function runPermutation(t, roles) {
       // An office case is sent straight into screening.
       assert.equal((await caseById(fixture, assisted.id)).stage, "screening");
 
-      // The case pool, while the new case is still in intake with nobody
-      // preparing it: its phase tab, a narrowing filter, and clearing it.
-      await clickAction(staff, "open-cases");
-      await waitForText(staff, "Case pool", RENDER_MS);
-      await clickAction(staff, "set-board-filter", {
-        attributes: '[data-filter="poolPhase"][data-value="intake"]',
-      });
+      // Follow-ups and All cases fit every width, as the work board does.
+      await openBoard(staff, OFFICE_BOARD_HEADING);
+      await fitsEveryWidth(staff, "Follow-ups");
+      // All cases, while the new case is still in intake with nobody
+      // preparing it: its stages, a narrowing filter, and clearing them.
+      await openAllCases(staff);
+      await fitsEveryWidth(staff, "All cases");
+      await choosePoolStage(staff, { phase: "intake" });
       await waitFor(
         staff,
-        "the pool's Intake tab to show the assisted case",
+        "All cases to show the assisted case under Intake",
         (wanted) =>
-          document
-            .querySelector('[data-filter="poolPhase"][data-value="intake"]')
-            ?.getAttribute("aria-pressed") === "true" &&
-          [...document.querySelectorAll("tr.pool-row")].some((row) =>
-            row.textContent.includes(wanted),
-          ),
+          document.querySelector("#menu-filter-poolStage.is-on")?.textContent.trim() === "Intake" &&
+          Boolean(document.querySelector(`tr.pool-row [data-reference="${wanted}"]`)),
         assistedReference,
         RENDER_MS,
       );
-      await waitForQuiet(staff);
-      await staff
-        .locator('select[data-board-filter="poolPreparer"]')
-        .selectOption("unassigned", { timeout: CLICK_MS });
+      await chooseFilter(staff, "poolPreparer", "unassigned");
       await waitFor(
         staff,
         "the Unassigned filter to still show the assisted case",
         (wanted) =>
-          document.querySelector('select[data-board-filter="poolPreparer"]')?.value ===
-            "unassigned" &&
+          document.querySelector("#menu-filter-poolPreparer")?.textContent.trim() === "Unassigned" &&
           /Showing [1-9]\d* of \d+ cases/.test(
             document.querySelector('.case-pool [role="status"]')?.textContent ?? "",
           ) &&
-          [...document.querySelectorAll("tr.pool-row")].some((row) =>
-            row.textContent.includes(wanted),
-          ),
+          Boolean(document.querySelector(`tr.pool-row [data-reference="${wanted}"]`)),
         assistedReference,
         RENDER_MS,
       );
-      await clickAction(staff, "clear-pool-filters");
+      await clickAction(staff, "clear-filters");
       await waitFor(
         staff,
-        "the pool's filters to be cleared",
+        "All cases' filters to be cleared",
         () =>
-          document.querySelector('select[data-board-filter="poolPreparer"]')?.value === "all" &&
-          document.querySelector('[data-action="clear-pool-filters"]') === null,
+          document.querySelector("#menu-filter-poolPreparer")?.textContent.trim() === "Any preparer" &&
+          !document.querySelector("#menu-filter-poolStage.is-on") &&
+          document.querySelector("#clear-filters") === null,
         undefined,
         RENDER_MS,
       );
-      // "Clear filters" went with the filters; the keyboard went to the first
-      // filter, not out to the page.
+      // Clear went with the filters; the keyboard went to the first filter,
+      // not out to the page.
       await waitFor(
         staff,
-        "the keyboard on the Stage filter after Clear filters",
-        () => document.activeElement?.id === "field-poolStage",
+        "the keyboard on the stage menu after Clear",
+        () => document.activeElement?.id === "menu-filter-poolStage",
         undefined,
         RENDER_MS,
       );
       await shoot(staff, "office-case-pool");
-      // Back to the case from the pool's own row.
+      // Back to the case from the list's own row. The case remembers the list
+      // it was opened from, through a reload too.
       await openCaseByReference(staff, assistedReference);
+      await staff.reload();
+      await waitForCaseWorkspace(staff, assistedReference, ARRIVAL_MS);
+      await watchAlerts(staff);
+      assert.equal((await staff.locator("#case-back").innerText()).trim(), "All cases", "the back link after a reload");
+      await pressControl(staff, staff.locator("#case-back"), { selector: "#case-back", what: "the back link to All cases" });
+      await waitForHeading(staff, ALL_CASES_HEADING);
+      await openCaseByReference(staff, assistedReference);
+      for (const tab of await staff.locator(".case-tab").evaluateAll((tabs) => tabs.map((node) => node.dataset.value))) {
+        await openCaseTab(staff, tab);
+        await fitsEveryWidth(staff, `the case page's ${tab} tab`);
+      }
+      await openCaseTab(staff, "overview");
 
       await tickScreeningChecks(staff);
       await actForm(
@@ -5348,7 +5444,7 @@ async function runPermutation(t, roles) {
       await act(
         staff,
         "CLAIM_PREPARATION",
-        { detail: { label: "Preparer", value: ROLE_NAMES.preparer } },
+        { detail: { label: "Preparer", value: "You" } },
         onAssisted,
       );
       await actForm(
@@ -5415,7 +5511,7 @@ async function runPermutation(t, roles) {
         await waitForCaseWorkspace(tabTwo.page, other, ARRIVAL_MS);
         const place = async (page) => {
           const shown = await page.evaluate(() => ({
-            title: document.querySelector("#case-title")?.textContent.trim() ?? null,
+            reference: document.querySelector("#case-reference")?.textContent.trim() ?? null,
             tab: document.querySelector('.case-tab[aria-selected="true"]')?.dataset.value ?? null,
           }));
           const stored = await readWindowState(page, preparerActor.userId);
@@ -5423,12 +5519,12 @@ async function runPermutation(t, roles) {
         };
         assert.deepEqual(
           await place(tabOne.page),
-          { title: classReference, tab: "overview", selectedCaseId: classCase.id, caseTab: "overview" },
+          { reference: classReference, tab: "overview", selectedCaseId: classCase.id, caseTab: "overview" },
           "the first window followed the second one into its case",
         );
         assert.deepEqual(
           await place(tabTwo.page),
-          { title: other, tab: "history", selectedCaseId: seeded.review_ready.id, caseTab: "history" },
+          { reference: other, tab: "history", selectedCaseId: seeded.review_ready.id, caseTab: "history" },
           "the second window followed the first one into its case",
         );
         assertConsoleQuiet(tabOne, { name: "Preparer tab 1" });
@@ -5634,7 +5730,7 @@ async function runPermutation(t, roles) {
     // looking, with no reload. A board claim moves the claiming window to the
     // case, so a second window of the same account watches the row; it finds
     // the case by search, which spans every stage, so the row stays listed
-    // when the claim moves it off the Available tab.
+    // when the claim moves it off the Unclaimed tab.
     await phase("a claim unlocks the phone on the board in another window", async () => {
       // The first run's preparation_ready case was claimed in the race above,
       // so the unclaimed one is the second seed run's.
@@ -5650,7 +5746,7 @@ async function runPermutation(t, roles) {
       const rowMask = (page) =>
         page.evaluate((wanted) => {
           const row = [...document.querySelectorAll("tr.board-row")].find((tr) =>
-            tr.querySelector("button.board-reference")?.textContent.includes(wanted),
+            tr.querySelector("button.board-reference")?.dataset.reference === wanted,
           );
           const mask = row?.querySelector(".phone-mask");
           return row
@@ -5658,20 +5754,47 @@ async function runPermutation(t, roles) {
                 locked: mask?.classList.contains("is-locked") ?? null,
                 id: mask?.id || null,
                 focusable: mask?.hasAttribute("tabindex") ?? null,
+                cell: row.querySelector(".board-phone-cell")?.textContent.trim() ?? null,
                 html: row.outerHTML,
               }
             : null;
         }, target.reference);
 
-      // 1. Before the claim: locked, no id, no tab stop, no number.
+      // 1. Before the claim: no phone in the row, not even a masked one.
       const before = await rowMask(watcher.page);
       assert.ok(before, "the case is not on the watching window's board");
       assert.deepEqual(
-        { locked: before.locked, id: before.id, focusable: before.focusable },
-        { locked: true, id: null, focusable: false },
+        { cell: before.cell, locked: before.locked, id: before.id, focusable: before.focusable },
+        { cell: "—", locked: null, id: null, focusable: null },
       );
-      assert.doesNotMatch(before.html, SAMPLE_PHONE, "a locked row carries the number");
-      assert.doesNotMatch(before.html, /2155550\d\d\d/, "a locked row carries the stored number");
+      assert.doesNotMatch(before.html, SAMPLE_PHONE, "an unclaimed row carries the number");
+      assert.doesNotMatch(before.html, /2155550\d\d\d/, "an unclaimed row carries the stored number");
+
+      // A filter menu by the keyboard alone: Enter opens it on the choice that
+      // is on, the arrows move, Escape closes it and the keyboard is back on
+      // its button. Opened again, it is still open when the claim below
+      // redraws this window.
+      const menuNow = () =>
+        watcher.page.evaluate(() => ({
+          open: document.querySelector("#menu-filter-language")?.getAttribute("aria-expanded") ?? null,
+          focus: document.activeElement?.id ?? null,
+        }));
+      const keyboardOn = (id) =>
+        waitFor(watcher.page, `the keyboard on #${id}`, (wanted) => document.activeElement?.id === wanted, id, RENDER_MS);
+      await waitForQuiet(watcher.page);
+      await watcher.page.locator("#menu-filter-language").focus();
+      await watcher.page.keyboard.press("Enter");
+      await keyboardOn("menu-filter-language-0");
+      await watcher.page.keyboard.press("ArrowDown");
+      await keyboardOn("menu-filter-language-1");
+      await watcher.page.keyboard.press("Escape");
+      await keyboardOn("menu-filter-language");
+      assert.deepEqual(await menuNow(), { open: "false", focus: "menu-filter-language" }, "Escape left the menu open");
+      await watcher.page.keyboard.press("Enter");
+      await keyboardOn("menu-filter-language-0");
+      await watcher.page.keyboard.press("ArrowDown");
+      await keyboardOn("menu-filter-language-1");
+      const inMenu = await menuNow();
 
       // 2. The Preparer claims from the board in their other window.
       await use("preparer");
@@ -5683,7 +5806,7 @@ async function runPermutation(t, roles) {
         .click({ timeout: CLICK_MS });
       await waitForCaseWorkspace(staff, target.reference);
 
-      // 3. The watching window: the same row unlocks in place.
+      // 3. The watching window: the same row shows the phone in place.
       await waitFor(
         watcher.page,
         "the row's phone to unlock without a reload",
@@ -5699,6 +5822,10 @@ async function runPermutation(t, roles) {
         target.reference,
         "the watching window's search did not survive the redraw",
       );
+      // The menu that was open stayed open, with the keyboard where it was.
+      assert.deepEqual(await menuNow(), inMenu, "another window's claim closed the open menu or moved the keyboard");
+      await watcher.page.keyboard.press("Escape");
+      await keyboardOn("menu-filter-language");
 
       // 4. The claiming window, back on the board: revealable there too.
       await openBoard(staff);
@@ -5725,7 +5852,7 @@ async function runPermutation(t, roles) {
       await watcher.page.evaluate(
         (wanted) =>
           [...document.querySelectorAll("button.board-reference")]
-            .find((button) => button.textContent.includes(wanted))
+            .find((button) => button.dataset.reference === wanted)
             ?.focus(),
         target.reference,
       );
@@ -7615,11 +7742,17 @@ async function runPermutation(t, roles) {
         wanted,
         ARRIVAL_MS,
       );
-    const officeRow = (kind, reference) =>
-      staff
-        .locator(`tr.queue-row[data-kind="${kind}"]`)
-        .filter({ has: staff.locator("button.board-reference", { hasText: reference }) })
-        .first();
+    const officeRow = (kind, reference) => rowFor(staff, reference, { kind }).first();
+    const rowLeft = (kind, reference, what) =>
+      waitFor(
+        staff,
+        what,
+        ([rowKind, wanted]) =>
+          Boolean(document.querySelector("#office-queue-title")) &&
+          !document.querySelector(`tr.queue-row[data-kind="${rowKind}"] [data-reference="${wanted}"]`),
+        [kind, reference],
+        RENDER_MS,
+      );
     // Press a row's opener until its dialog is on screen. Opening one reads the
     // case and changes nothing, so pressing again is always safe.
     const openFromRow = async (kind, reference, action, ready) => {
@@ -7669,14 +7802,14 @@ async function runPermutation(t, roles) {
         }).then((outcome) => record(type, outcome)),
       );
     const modalGone = () => document.querySelector(".modal") === null;
-    const showPoolTab = async (value) => {
-      await clickAction(staff, "set-board-filter", { attributes: `[data-filter="poolPhase"][data-value="${value}"]` });
+    const showPoolPhase = async (phase) => {
+      await openAllCases(staff);
+      await choosePoolStage(staff, { phase });
       await waitFor(
         staff,
-        `the pool's ${value} tab to be shown`,
-        (wanted) =>
-          document.querySelector(`[data-filter="poolPhase"][data-value="${wanted}"]`)?.getAttribute("aria-pressed") === "true",
-        value,
+        `the stage menu to read ${poolPhaseName(phase)}`,
+        (label) => document.querySelector("#menu-filter-poolStage.is-on")?.textContent.trim() === label,
+        poolPhaseName(phase),
         RENDER_MS,
       );
     };
@@ -7685,7 +7818,8 @@ async function runPermutation(t, roles) {
         staff,
         what,
         ([wanted, expected]) =>
-          [...document.querySelectorAll("tr.pool-row")].some((row) => row.textContent.includes(wanted)) === expected,
+          Boolean(document.querySelector(".case-pool")) &&
+          Boolean(document.querySelector(`tr.pool-row [data-reference="${wanted}"]`)) === expected,
         [reference, shown],
         RENDER_MS,
       );
@@ -7721,9 +7855,7 @@ async function runPermutation(t, roles) {
       assert.equal(await stageOf(holdCase.id), "awaiting_documents");
 
       // The pool: Waiting on client, and the Follow-ups row.
-      await clickAction(staff, "open-cases");
-      await waitForText(staff, "Case pool", RENDER_MS);
-      await showPoolTab("signing");
+      await showPoolPhase("signing");
       await poolShows(reference, true, "the pool's Waiting on client tab to list the case");
       await openBoard(staff, OFFICE_BOARD_HEADING);
       await officeRow("documents", reference).waitFor({ state: "visible", timeout: RENDER_MS });
@@ -7776,9 +7908,7 @@ async function runPermutation(t, roles) {
         "Can't reach the client about documents.",
       );
       // A Hold needs attention.
-      await clickAction(staff, "open-cases");
-      await waitForText(staff, "Case pool", RENDER_MS);
-      await showPoolTab("attention");
+      await showPoolPhase("attention");
       await poolShows(reference, true, "the pool's Needs attention tab to list the Hold");
       // The client is told, and never sees the note.
       const holdMessage = describeStage("on_hold", hansLang, { stage: "on_hold", holdOrigin: "awaiting_documents" }).clientMessage;
@@ -7858,30 +7988,11 @@ async function runPermutation(t, roles) {
       });
       assert.equal(await stageOf(onHold.id), "closed");
       assert.equal((await one(fixture, "select closing_reason from public.cases where id=$1", [onHold.id])).closing_reason, "other");
-      await waitFor(
-        staff,
-        "the Hold row to leave the queue",
-        (wanted) => ![...document.querySelectorAll('tr.queue-row[data-kind="hold"]')].some((row) => row.textContent.includes(wanted)),
-        onHold.reference,
-        RENDER_MS,
-      );
+      await rowLeft("hold", onHold.reference, "the Hold row to leave the queue");
 
-      // The pool's Closed tab and its reason filter.
-      await clickAction(staff, "open-cases");
-      await waitForText(staff, "Case pool", RENDER_MS);
-      await showPoolTab("closed");
-      await staff.locator('select[data-board-filter="poolReason"]').waitFor({ state: "visible", timeout: RENDER_MS });
-      const chooseReason = async (reason) => {
-        await waitForQuiet(staff);
-        await staff.locator('select[data-board-filter="poolReason"]').selectOption(reason, { timeout: CLICK_MS });
-        await waitFor(
-          staff,
-          `the Closed reason filter to read ${reason}`,
-          (wanted) => document.querySelector('select[data-board-filter="poolReason"]')?.value === wanted,
-          reason,
-          RENDER_MS,
-        );
-      };
+      // All cases under Closed, and its reason filter.
+      await showPoolPhase("closed");
+      const chooseReason = (reason) => chooseFilter(staff, "poolReason", reason);
       await chooseReason("other");
       await poolShows(onHold.reference, true, "the Other filter to list the closed Hold");
       await poolShows(withdrawnSample.reference, false, "the Other filter to leave out the withdrawn sample");
@@ -7890,7 +8001,7 @@ async function runPermutation(t, roles) {
       await poolShows(onHold.reference, false, "the Withdrawn filter to leave out the closed Hold");
       await chooseReason("all");
       await poolShows(onHold.reference, true, "Any reason to list the closed Hold");
-      evidence.story.closeFromRow = "Other with a note, closed from a Hold row; the Closed tab filtered by reason";
+      evidence.story.closeFromRow = "Other with a note, closed from a Hold row; All cases under Closed filtered by reason";
     });
 
     await phase("a claimed case is withdrawn by the client, and the office is told", async () => {
@@ -7902,7 +8013,7 @@ async function runPermutation(t, roles) {
       await act(
         staff,
         "CLAIM_PREPARATION",
-        { detail: { label: "Preparer", value: ROLE_NAMES.preparer } },
+        { detail: { label: "Preparer", value: "You" } },
         { caseId: holdCase.id },
       );
       assert.equal(await stageOf(holdCase.id), "preparing");
@@ -7957,19 +8068,11 @@ async function runPermutation(t, roles) {
       await notice.waitFor({ state: "visible", timeout: RENDER_MS });
       const told = (await notice.locator(".queue-needed").innerText()).trim();
       assert.equal(told, `The client withdrew; tell ${ROLE_NAMES.preparer} to stop work.`);
-      await clickAction(staff, "open-cases");
-      await waitForText(staff, "Case pool", RENDER_MS);
-      await showPoolTab("closed");
-      await staff.locator('select[data-board-filter="poolReason"]').selectOption("withdrawn", { timeout: CLICK_MS });
+      await showPoolPhase("closed");
+      await chooseFilter(staff, "poolReason", "withdrawn");
       await poolShows(reference, true, "the Withdrawn filter to list the withdrawn case");
       assert.ok(
-        await staff.evaluate(
-          (wanted) =>
-            [...document.querySelectorAll("tr.pool-row")]
-              .find((row) => row.textContent.includes(wanted))
-              ?.textContent.includes("Closed · Withdrawn") ?? false,
-          reference,
-        ),
+        (await rowFor(staff, reference).innerText()).includes("Closed · Withdrawn"),
         "the pool row does not read Closed · Withdrawn",
       );
 
@@ -8004,13 +8107,7 @@ async function runPermutation(t, roles) {
         (await one(fixture, "select status from public.admin_followups where id=$1", [noticeId])).status,
         "open",
       );
-      await waitFor(
-        staff,
-        "the Withdrawn row to leave the queue",
-        (wanted) => ![...document.querySelectorAll('tr.queue-row[data-kind="withdrawn"]')].some((row) => row.textContent.includes(wanted)),
-        reference,
-        RENDER_MS,
-      );
+      await rowLeft("withdrawn", reference, "the Withdrawn row to leave the queue");
       // The client's page, in 简体, still reads the withdrawn message.
       await hansStatus(page, closedMessage, "the client's page to keep the withdrawn message in 简体");
       assert.ok(!(await pageText(page)).includes("unanswered"), "a hold note reached the client");
@@ -8101,7 +8198,10 @@ async function runPermutation(t, roles) {
       );
 
       // Close unsigned cases…: both samples are listed, ticked, with their stage and days.
+      // It belongs to the signing work, so it is offered only with Signing chosen.
       await openBoard(staff, OFFICE_BOARD_HEADING);
+      assert.equal(await staff.locator('[data-action="open-close-unsigned"]').count(), 0, "Close unsigned cases shows beside all work");
+      await chooseFilter(staff, "officeKind", "signing");
       await clickAction(staff, "open-close-unsigned");
       await staff.locator("#close-unsigned-form").waitFor({ state: "visible", timeout: RENDER_MS });
       const dialogRow = (id) => staff.locator(`#close-unsigned-form tr:has(#close-unsigned-${id})`);
@@ -8182,26 +8282,17 @@ async function runPermutation(t, roles) {
         ).message,
         "PCDC could not reach you, so this application was closed. Your return was not filed.",
       );
-      await clickAction(staff, "open-cases");
-      await waitForText(staff, "Case pool", RENDER_MS);
-      await showPoolTab("closed");
-      await staff.locator('select[data-board-filter="poolReason"]').waitFor({ state: "visible", timeout: RENDER_MS });
-      await waitForQuiet(staff);
-      await staff.locator('select[data-board-filter="poolReason"]').selectOption("dismissed", { timeout: CLICK_MS });
+      await showPoolPhase("closed");
+      await chooseFilter(staff, "poolReason", "dismissed");
       await poolShows(held.reference, true, "the Dismissed filter to list the closed sample");
       assert.ok(
-        await staff.evaluate(
-          (wanted) =>
-            [...document.querySelectorAll("tr.pool-row")]
-              .find((row) => row.textContent.includes(wanted))
-              ?.textContent.includes("Closed · Dismissed") ?? false,
-          held.reference,
-        ),
+        (await rowFor(staff, held.reference).innerText()).includes("Closed · Dismissed"),
         "the pool row does not read Closed · Dismissed",
       );
 
-      // No TaxSlayer notice for the season-end close.
+      // No TaxSlayer notice for the season-end close, in all of the queue.
       await openBoard(staff, OFFICE_BOARD_HEADING);
+      await chooseFilter(staff, "officeKind", "all");
       assert.equal(
         await staff
           .locator("tr.queue-row", {
@@ -8336,7 +8427,7 @@ async function runPermutation(t, roles) {
             `Jordan's board row for ${reference} to show ${wanted}`,
             ([ref, what]) => {
               const row = [...document.querySelectorAll("tr.board-row")].find((tr) =>
-                tr.querySelector("button.board-reference")?.textContent.includes(ref),
+                tr.querySelector("button.board-reference")?.dataset.reference === ref,
               );
               if (!row) return false;
               return what === "claim-review"
@@ -8349,12 +8440,10 @@ async function runPermutation(t, roles) {
 
         // Riley claims and hands the case to review, as Riley.
         await openCaseByReference(riley, reference);
-        // The case header says who is signed in.
-        assert.equal(
-          (await riley.locator(".staff-header .field-note").innerText()).trim(),
-          "Signed in as Riley Park.",
-        );
-        await act(riley, "CLAIM_PREPARATION", { detail: { label: "Preparer", value: "Riley Park" } }, { caseId });
+        // The side menu says who is signed in; the case header doesn't repeat it.
+        assert.equal(await readSignedInAs(riley), "Riley Park");
+        assert.equal(await riley.locator(".staff-header").getByText("Signed in as").count(), 0);
+        await act(riley, "CLAIM_PREPARATION", { detail: { label: "Preparer", value: "You" } }, { caseId });
         assert.equal((await caseById(fixture, caseId)).preparer_id, rileyAccount.personId);
         // Live updates: the claim reaches Jordan's board without a reload.
         await jordanRow("Riley Park");
@@ -8458,14 +8547,10 @@ async function runPermutation(t, roles) {
           await pressUntilEffect(jordan, {
             press: async () => {
               await waitForQuiet(jordan);
-              await jordan
-                .locator(`.board-row:has(button.board-reference:has-text("${reference}"))`)
-                .first()
-                .locator('[data-case-action="CLAIM_REVIEW"]')
-                .click({ timeout: CLICK_MS });
+              await rowFor(jordan, reference).locator('[data-case-action="CLAIM_REVIEW"]').click({ timeout: CLICK_MS });
             },
             ready: HAS_DETAIL,
-            arg: { label: "Reviewer", value: "Jordan Lee" },
+            arg: { label: "Reviewer", value: "You" },
             what: "Jordan's claimed review, in its own case workspace",
             safeToRepeat: await unmovedSince(caseId),
           }),
@@ -8486,17 +8571,14 @@ async function runPermutation(t, roles) {
           { badge: "Ready to exit" },
           { caseId },
         );
-        // Both staff windows are on this case's page now: each header names
+        // Both staff windows are on this case's page now: each side menu names
         // its own account, and neither page says "Acting as" anywhere,
         // hidden tabs included.
         for (const [page, name] of [
           [riley, "Riley Park"],
           [jordan, "Jordan Lee"],
         ]) {
-          assert.equal(
-            (await page.locator(".staff-header .field-note").innerText()).trim(),
-            `Signed in as ${name}.`,
-          );
+          assert.equal(await readSignedInAs(page), name);
           assert.equal(
             await page.evaluate(() => /acting as/i.test(document.querySelector("#app")?.textContent ?? "")),
             false,
@@ -8555,7 +8637,7 @@ async function runPermutation(t, roles) {
         assertConsoleQuiet(rileyWin, { name: "Riley's staff window", allow: REFUSAL_LINES });
         assertConsoleQuiet(jordanWin, { name: "Jordan's staff window", allow: REFUSAL_LINES });
         evidence.story.staffAccounts =
-          "Riley Park (prepare, review) and Jordan Lee (review) signed in through the real form in two engines; Signed in as, no demonstration controls; a leftover stored persona ignored; the no-access window on the no-access screen before and after a reload; Riley prepared and filled the shaded section in the editor, a field as tall as its cell; Jordan's board followed live, Riley's own review refused (SELF_REVIEW), Jordan claimed and approved; history, receipts and events name each";
+          "Riley Park (prepare, review) and Jordan Lee (review) signed in through the real form in two engines; each named in its side menu, no demonstration controls; a leftover stored persona ignored; the no-access window on the no-access screen before and after a reload; Riley prepared and filled the shaded section in the editor, a field as tall as its cell; Jordan's board followed live, Riley's own review refused (SELF_REVIEW), Jordan claimed and approved; history, receipts and events name each";
       } finally {
         await rileyWin.context.close();
         await jordanWin.context.close();
@@ -8648,7 +8730,7 @@ async function runPermutation(t, roles) {
           `the board row for ${ref} to show the labels ${JSON.stringify(wanted)}`,
           ([wantedRef, names]) => {
             const row = [...document.querySelectorAll("tr.board-row")].find((tr) =>
-              tr.querySelector("button.board-reference")?.textContent.includes(wantedRef),
+              tr.querySelector("button.board-reference")?.dataset.reference === wantedRef,
             );
             if (!row) return false;
             const seen = [...row.querySelectorAll(".board-labels .case-label")].map((n) => n.textContent.trim());
@@ -8711,8 +8793,7 @@ async function runPermutation(t, roles) {
 
         // 3. The site coordinator types a new name and creates it in green;
         // it lands on the case.
-        await clickAction(office, "open-cases");
-        await waitForText(office, "Case pool", RENDER_MS);
+        await openAllCases(office);
         await openCaseByReference(office, reference);
         await openMenu(office);
         await office.locator("#label-search").fill("Amended", { timeout: CLICK_MS });
@@ -8781,7 +8862,7 @@ async function runPermutation(t, roles) {
         assert.equal(await by.locator(".case-label-remove").count(), 0, "a bystander is offered a remove button");
         assert.ok(!(await by.locator("#app").innerText()).includes("+ Add a label"));
 
-        // 6. The case pool: City Tax narrows the list; Clear filters restores it.
+        // 6. All cases: City Tax narrows the list; Clear restores it.
         const cityTaxId = await labelId("City Tax");
         assert.ok(cityTaxId, "the story's workspace has no City Tax label");
         const added = await within(
@@ -8789,8 +8870,7 @@ async function runPermutation(t, roles) {
           fixture.database.setCaseLabel(officeAccount.client, caseId, cityTaxId, true),
         );
         assert.equal(added.error, null);
-        await clickAction(office, "open-cases");
-        await waitForText(office, "Case pool", RENDER_MS);
+        await openAllCases(office);
         const poolStatus = (page) =>
           page.evaluate(() => {
             const match = /Showing (\d+) of (\d+) cases/.exec(
@@ -8801,8 +8881,7 @@ async function runPermutation(t, roles) {
         await waitFor(
           office,
           "the pool to show the case",
-          (wanted) =>
-            [...document.querySelectorAll("tr.pool-row")].some((row) => row.textContent.includes(wanted)),
+          (wanted) => Boolean(document.querySelector(`tr.pool-row [data-reference="${wanted}"]`)),
           reference,
           RENDER_MS,
         );
@@ -8811,12 +8890,14 @@ async function runPermutation(t, roles) {
           before && before.shown === before.total && before.total > 1,
           `the pool starts unfiltered: ${JSON.stringify(before)}`,
         );
-        const filterOptions = await office.locator('select[data-board-filter="poolLabel"] option').allInnerTexts();
+        await clickAction(office, "toggle-menu", { attributes: '[data-menu="filter-poolLabel"]' });
+        const labelItems = office.locator("#menu-filter-poolLabel-list .menu-label");
+        await labelItems.first().waitFor({ timeout: RENDER_MS });
+        const filterOptions = (await labelItems.allInnerTexts()).map((text) => text.trim());
         assert.equal(filterOptions[0], "Any label");
         assert.equal(filterOptions[filterOptions.length - 1], "No label");
         assert.ok(filterOptions.includes("City Tax") && filterOptions.includes("Amended return"));
-        await waitForQuiet(office);
-        await office.locator('select[data-board-filter="poolLabel"]').selectOption({ label: "City Tax" }, { timeout: CLICK_MS });
+        await chooseFilter(office, "poolLabel", cityTaxId);
         await waitFor(
           office,
           "the pool narrowed to City Tax",
@@ -8829,7 +8910,7 @@ async function runPermutation(t, roles) {
               match &&
                 Number(match[1]) < total &&
                 Number(match[1]) === rows.length &&
-                rows.some((row) => row.textContent.includes(wanted)) &&
+                rows.some((row) => row.querySelector(`[data-reference="${wanted}"]`)) &&
                 rows.every((row) => row.querySelector(".board-labels")?.textContent.includes("City Tax")),
             );
           },
@@ -8838,7 +8919,7 @@ async function runPermutation(t, roles) {
         );
         await office.mouse.move(office.viewportSize().width - 10, 10);
         await shootWithoutSidebar(office, "case-labels-pool-city-tax");
-        await clickAction(office, "clear-pool-filters");
+        await clickAction(office, "clear-filters");
         await waitFor(
           office,
           "the pool's filters to be cleared",
@@ -8849,8 +8930,8 @@ async function runPermutation(t, roles) {
             return Boolean(
               match &&
                 Number(match[1]) === total &&
-                document.querySelector('select[data-board-filter="poolLabel"]')?.value === "all" &&
-                document.querySelector('[data-action="clear-pool-filters"]') === null,
+                document.querySelector("#menu-filter-poolLabel")?.textContent.trim() === "Any label" &&
+                document.querySelector("#clear-filters") === null,
             );
           },
           before.total,
@@ -8860,7 +8941,7 @@ async function runPermutation(t, roles) {
         assertConsoleQuiet(officeWin, { name: "Lena's staff window", allow: REFUSAL_LINES });
         assertConsoleQuiet(byWin, { name: "Noel's staff window", allow: REFUSAL_LINES });
         evidence.story.caseLabels =
-          "Kai (preparer) added and removed Multi-state and Noel's work board followed live with no reload; Lena (admin) created Amended in green from the menu's search and renamed it Amended return (Kai's window followed); Noel (a volunteer on neither side) saw the chip and no Add or remove control; the pool's Label filter narrowed to City Tax and Clear filters restored it";
+          "Kai (preparer) added and removed Multi-state and Noel's work board followed live with no reload; Lena (admin) created Amended in green from the menu's search and renamed it Amended return (Kai's window followed); Noel (a volunteer on neither side) saw the chip and no Add or remove control; All cases' Label filter narrowed to City Tax and Clear restored it";
       } finally {
         await prepWin.context.close();
         await officeWin.context.close();
@@ -9164,12 +9245,12 @@ async function runPressHold(t, engineName) {
     );
     await page.mouse.up();
     // The click came in the same task as the pointer going up, before the
-    // held redraw: it reached All cases, and Case pool is drawn.
+    // held redraw: it reached All cases, and the page is drawn.
     await waitFor(
       page,
-      "the released press on All cases to show Case pool",
-      () => document.querySelector("#main h1")?.textContent.trim() === "Case pool",
-      undefined,
+      "the released press on All cases to show the page",
+      (heading) => document.querySelector("#main h1")?.textContent.trim() === heading,
+      ALL_CASES_HEADING,
       RENDER_MS,
     );
     await waitFor(
@@ -9199,7 +9280,7 @@ async function runPressHold(t, engineName) {
       RENDER_MS,
     );
     await waitForQuiet(page);
-    assert.equal(await mainHeading(page), "Case pool", "a press let go off its control still did something");
+    assert.equal(await mainHeading(page), ALL_CASES_HEADING, "a press let go off its control still did something");
 
     assertConsoleQuiet(win, { name: `${engineName} staff window` });
   } finally {
@@ -9431,7 +9512,7 @@ test(
         ROLE_NAMES.siteCoordinator,
         ARRIVAL_MS,
       );
-      await waitForText(page, "Volunteers work on cases only once they are cleared.");
+      assert.equal((await page.locator("#main h1").innerText()).trim(), "Volunteers");
       for (const [name, role] of [
         [ROLE_NAMES.siteCoordinator, "Admin"],
         [ROLE_NAMES.preparer, "Preparer"],
@@ -10544,35 +10625,34 @@ test(
       assert.equal(await preparer.locator("#my-profile-shifts li").count(), 1, "the Preparer's shifts this week");
 
       // 7. Check-ins (change add-volunteer-check-in, design D11). The Preparer
-      // checks in from the strip on a 390 px phone, with the sidebar (an
-      // overlay at that width) closed.
+      // checks in from the page header on a 390 px phone, where the sidebar
+      // (an overlay at that width) closes by itself.
       await preparer.setViewportSize({ width: MOBILE_WIDTH, height: 844 });
-      if ((await preparer.locator('[data-action="toggle-sidebar"]').getAttribute("aria-expanded")) === "true") {
-        await preparer.locator('[data-action="toggle-sidebar"]').click({ timeout: CLICK_MS });
-        await waitFor(
-          preparer,
-          "the sidebar to be closed",
-          () => document.querySelector('[data-action="toggle-sidebar"]')?.getAttribute("aria-expanded") === "false",
-          undefined,
-          RENDER_MS,
-        );
-      }
+      await waitFor(
+        preparer,
+        "the sidebar to be closed",
+        () => document.querySelector('[data-action="toggle-sidebar"]')?.getAttribute("aria-expanded") === "false",
+        undefined,
+        RENDER_MS,
+      );
       await clickAction(preparer, "check-in");
       await waitFor(
         preparer,
-        "Checked in since on the strip",
-        () => (document.querySelector(".check-in-strip")?.textContent ?? "").startsWith("Checked in since"),
+        "Checked in since in the page header",
+        () => (document.querySelector(".check-in-control .check-in-since")?.textContent ?? "").startsWith("Checked in since"),
         undefined,
         ARRIVAL_MS,
       );
       await waitForQuiet(preparer);
+      const checkOutBox = await preparer.locator("#check-in-button").boundingBox();
+      assert.ok(checkOutBox && checkOutBox.height >= 44, `Check out is ${checkOutBox?.height}px high on a phone`);
       assert.ok(
         await preparer.evaluate(() => document.documentElement.scrollWidth <= innerWidth),
-        `the strip makes the page scroll sideways at ${MOBILE_WIDTH}px`,
+        `the check-in control makes the page scroll sideways at ${MOBILE_WIDTH}px`,
       );
       await mkdir(SHOTS, { recursive: true });
       await preparer.evaluate(() => window.scrollTo(0, 0));
-      await preparer.screenshot({ path: path.join(SHOTS, `check-in-strip-${MOBILE_WIDTH}.png`) });
+      await preparer.screenshot({ path: path.join(SHOTS, `check-in-control-${MOBILE_WIDTH}.png`) });
 
       // 8. Today's Schedule in the Site Coordinator's window: the Preparer's
       // check-in is a bar. The walk's day is today only on a weekend, and then
@@ -10612,12 +10692,12 @@ test(
       );
       await shootDay(admin, "check-in-bars");
 
-      // 9. The Preparer checks out, and the strip offers Check in again.
+      // 9. The Preparer checks out, and the header offers Check in again.
       await clickAction(preparer, "check-out");
       await waitFor(
         preparer,
-        "Check in on the strip again",
-        () => document.querySelector('.check-in-strip [data-action="check-in"]')?.textContent.trim() === "Check in",
+        "Check in in the page header again",
+        () => document.querySelector('.check-in-control [data-action="check-in"]')?.textContent.trim() === "Check in",
         undefined,
         ARRIVAL_MS,
       );
@@ -10947,7 +11027,7 @@ test(
 // the start lands: the starter gets Finish your setup, and the Preparer's
 // open window gets "This account has no access" when it regains focus. The starter then records
 // their own new-season roster entry (the fixture's setup helper, Ruling R7)
-// and their case pool is empty. Fictional people only.
+// and their All cases is empty. Fictional people only.
 test(
   "A site coordinator starts the next season",
   { timeout: 300_000 },
@@ -11099,7 +11179,7 @@ test(
 
       // 6. The starter records their own new-season roster entry (Admin, with
       //    VSC, IT&QR and SC, not new: the fixture's setup helper, Ruling R7),
-      //    regains focus, and the case pool has nothing this season: the
+      //    regains focus, and All cases has nothing this season: the
       //    closed case is last season's.
       await db.clearStaff(db.siteCoordinatorId, ["admin", "followup"], db.workspaceId, { siteCoordinator: true });
       await regainFocusUntil(
@@ -12072,7 +12152,7 @@ test(
       );
       const wake = await nadiaPage.evaluate(() => ({
         actions: [...document.querySelectorAll("#main [data-action]")].map((node) => node.dataset.action),
-        board: document.querySelectorAll(".staff-board, .board-row, #board-title").length,
+        board: document.querySelectorAll(".staff-board, .board-row").length,
         sidebar: document.querySelectorAll(".sidebar-account").length,
       }));
       assert.deepEqual(wake, { actions: ["sign-out"], board: 0, sidebar: 0 }, "her woken window shows more than no access");
@@ -12213,11 +12293,7 @@ test(
       // 3. Rowan opens the case from All cases: it says Rowan can review it,
       //    and offers no Claim review yet.
       await clickAction(page, "open-cases");
-      await page
-        .locator("button.board-reference")
-        .filter({ hasText: reference })
-        .first()
-        .waitFor({ timeout: ARRIVAL_MS });
+      await rowFor(page, reference).waitFor({ timeout: ARRIVAL_MS });
       await openCaseByReference(page, reference);
       await waitForText(page, HINT, RENDER_MS);
       assert.equal(await caseActionCount(page, "CLAIM_REVIEW"), 0, "Office offers Claim review");
@@ -12247,7 +12323,7 @@ test(
 
       // 5. Claim the review: Rowan is the reviewer and the stage is Reviewing.
       await clickCaseAction(page, "CLAIM_REVIEW");
-      await waitFor(page, "Rowan as the reviewer", HAS_DETAIL, { label: "Reviewer", value: "Rowan Pike" }, ARRIVAL_MS);
+      await waitFor(page, "Rowan as the reviewer", HAS_DETAIL, { label: "Reviewer", value: "You" }, ARRIVAL_MS);
       const claimed = await caseById(fixture, caseId);
       assert.deepEqual(
         { stage: claimed.stage, reviewer: claimed.reviewer_id },
@@ -12405,11 +12481,7 @@ test(
       await sideButton(page, "office").waitFor({ timeout: RENDER_MS });
 
       await clickAction(page, "open-cases");
-      await page
-        .locator("button.board-reference")
-        .filter({ hasText: reference })
-        .first()
-        .waitFor({ timeout: ARRIVAL_MS });
+      await rowFor(page, reference).waitFor({ timeout: ARRIVAL_MS });
       await openCaseByReference(page, reference);
       step("0 case open");
 

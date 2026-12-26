@@ -158,8 +158,8 @@ fictional staff account, append an entry to the `staff` list of `.vitally-roster
 (see [Rosters](#rosters)) with a fictional address and run the roster command again.
 
 **One window per account.** A demo usually has four windows: the office (`site-coordinator@`),
-the preparer (`preparer@`, "Signed in as Rowan Diaz (preparer)"), the reviewer (`reviewer@`) and
-the client (`client-a@`). A browser keeps one sign-in for this site, shared by all its tabs and
+the preparer (`preparer@`, "Rowan Diaz (preparer)" under My profile in the side menu), the
+reviewer (`reviewer@`) and the client (`client-a@`). A browser keeps one sign-in for this site, shared by all its tabs and
 windows, and all its private windows share another. So each account needs its own browser profile:
 on Windows, for example, Chrome, a Chrome Incognito window, Edge and an Edge InPrivate window.
 A new tab in the same profile opens as the account already signed in there, and signing out in one

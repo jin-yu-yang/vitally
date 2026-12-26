@@ -34,6 +34,7 @@ test("choices are stored per user and restored as they were", () => {
     openPanels: ["confirmed"],
     pendingCreateActionId: "action-1",
     boardFilters: { status: "available", assignment: "mine" },
+    caseFrom: "office-cases",
   });
   window.write("user-2", { screen: "applications", selectedCaseId: "case-z" });
 
@@ -43,6 +44,7 @@ test("choices are stored per user and restored as they were", () => {
     openPanels: ["confirmed"],
     pendingCreateActionId: "action-1",
     boardFilters: { status: "available", assignment: "mine" },
+    caseFrom: "office-cases",
   });
   assert.deepEqual(window.read("user-2"), {
     screen: "applications",
@@ -67,6 +69,7 @@ test("only known fields of the right shape survive a round trip", () => {
     openPanels: "confirmed",
     boardFilters: ["available"],
     selectedCaseId: 17,
+    caseFrom: ["office-cases"],
     access: "staff",
     answers: { firstName: "Mei" },
     authCode: "123456",

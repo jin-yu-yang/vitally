@@ -21,6 +21,8 @@ import {
 import { defaultTaxYear } from "./tax-year.mjs";
 import { canLabelCase, canManageLabels, labelNameTaken, LABEL_COLORS } from "./case-labels.mjs";
 import { formatAnswer, sendable } from "./intake-form.mjs";
+import { clearFilters, filterMenu, menu } from "./menu.mjs";
+import { caseLink } from "./case-names.mjs";
 import { exitFormSource, exitFormNote } from "./exit-form-source.mjs";
 import { cardsFor, CARD_SUBSTEPS } from "./document-cards.mjs";
 import { serverAnswersV2, variantOf } from "./intake-views.mjs";
@@ -39,8 +41,6 @@ import {
   formatTime,
   relativeDay,
   formatClientNumber,
-  clientNumberLabel,
-  clientNumberTag,
   languageCell,
   loadingLine,
   unloadedLine,
@@ -565,25 +565,6 @@ export function boardCounts(cases = [], filters, person = null, currentSeason = 
   );
 }
 
-const FILTER_GROUP_LABELS = Object.freeze({
-  status: "Status",
-  assignment: "Whose cases",
-  language: "Language",
-  service: "Service",
-});
-
-const filterChips = (name, options, current) =>
-  `<div class="filter-group" role="group" aria-label="${esc(named(FILTER_GROUP_LABELS, name, "Filter"))}">${options
-    .map(([value, label]) =>
-      button(
-        esc(label),
-        "set-board-filter",
-        current === value ? "chip selected" : "chip",
-        `data-filter="${esc(name)}" data-value="${esc(value)}" aria-pressed="${current === value}"`,
-      ),
-    )
-    .join("")}</div>`;
-
 // Service comes from the records themselves, so a workspace with one service
 // does not show filters for services nobody asked for. Languages use
 // `languageOptions`.
@@ -604,6 +585,8 @@ const SCOPES = Object.freeze([
   ["anyone", "Everyone"],
   ["mine", "Mine"],
 ]);
+// What Clear on the board turns off: never the tab or the search.
+const BOARD_FILTER_KEYS = Object.freeze(["language", "service", "assignment"]);
 const EMPTY_TAB = Object.freeze({
   available: "Nothing to claim right now. New work appears here once the office has checked its intake.",
   preparation: "Nothing is waiting for preparation.",
@@ -611,13 +594,18 @@ const EMPTY_TAB = Object.freeze({
 });
 
 // A tab is a filter button: the same hook as every other board choice, with
-// its count inside so a screen reader hears both.
+// its count inside so a screen reader hears both. "Waiting for" is apart: a
+// phone clips it, so the tab reads "Preparation" and is still named in full.
+const tabName = (label) =>
+  label.startsWith("Waiting for ")
+    ? `<span class="tab-label"><span class="tab-lead">Waiting for </span><span class="tab-name">${esc(label.slice("Waiting for ".length))}</span></span>`
+    : esc(label);
 function boardTabs(chosen, counts) {
   return `<div class="board-tabs" role="group" aria-label="Board tab">${BOARD_TABS.map(
     ([value, label]) => {
       const on = !chosen.search && chosen.status === value;
       return button(
-        `${esc(label)} <span class="tab-count">${esc(counts[value])}</span>`,
+        `${tabName(label)} <span class="tab-count">${esc(counts[value])}</span>`,
         "set-board-filter",
         on ? "tab selected" : "tab",
         `data-filter="status" data-value="${value}" aria-pressed="${on}"`,
@@ -626,12 +614,10 @@ function boardTabs(chosen, counts) {
   ).join("")}</div>`;
 }
 
+// Enter or the magnifier searches; the magnifier is the form's submit button.
 function searchForm(chosen, ui = {}) {
   const value = ui.searchDraft !== undefined ? ui.searchDraft : chosen.search;
-  return `<form id="board-search-form" class="board-search" role="search"><label class="sr-only" for="field-board-search">Find a client # or Application ID</label><input id="field-board-search" name="boardSearch" type="search" value="${esc(value)}" placeholder="Find a client # or Application ID" autocomplete="off"><button id="board-search-submit" class="btn secondary" type="submit">${icon("search")} Find</button>${when(
-    chosen.search,
-    button("Clear search", "set-board-filter", "text", 'data-filter="search" data-value=""'),
-  )}</form>`;
+  return `<form id="board-search-form" class="board-search" role="search"><label class="sr-only" for="field-board-search">Find a client # or Application ID</label><input id="field-board-search" name="boardSearch" type="search" value="${esc(value)}" placeholder="Client # or Application ID" autocomplete="off"><button id="board-search-submit" type="submit" aria-label="Find">${icon("search")}</button></form>`;
 }
 
 const who = (id, name, personId) =>
@@ -641,11 +627,22 @@ const who = (id, name, personId) =>
       ? `<strong class="you">You</strong>`
       : esc(name ?? UNKNOWN_PERSON);
 
-// Read-only label chips under a list row's reference; nothing for an unlabelled case.
+// Read-only label chips under a list row's client; nothing for an unlabelled case.
 export const rowLabels = (record) =>
   record?.labels?.length ? `<div class="board-labels">${record.labels.map((label) => labelChip(label)).join("")}</div>` : "";
 
-function boardRow(record, person, ui) {
+// Nobody has taken it, so nobody needs its phone yet.
+const isUnclaimed = (record) => phaseTab(record) === "available";
+
+// The Updated cell: the day under its column, "Updated today" on a phone.
+function updatedCell(record, now) {
+  if (!record.updatedAt) return "No updates yet";
+  const day = relativeDay(record.updatedAt, now);
+  const said = /^(Today|Yesterday)$/.test(day) ? day.toLowerCase() : day;
+  return `<span class="updated-day">${esc(day)}</span><span class="updated-said">Updated ${esc(said)}</span>`;
+}
+
+function boardRow(record, person, ui, phones) {
   const rights = staffEligibility(record, person);
   const busy = ui.busy ? "disabled" : "";
   const id = esc(record.id);
@@ -657,10 +654,11 @@ function boardRow(record, person, ui) {
     actions.push(caseButton(`${icon("check")} Claim review`, "CLAIM_REVIEW", "primary", `data-case-id="${id}" ${busy}`));
   else if (record?.stage === "review_ready") actions.push(explain(rights.claimReview));
   if (!rights.claimPreparation.allowed && !rights.claimReview.allowed)
-    actions.push(button("Open", "open-case", "secondary", `data-case-id="${id}"`));
+    actions.push(button("Open", "open-case", "secondary", `data-case-id="${id}" id="board-open-${id}"`));
   const own = mine(record, person?.id);
-  // The classes and data-labels let a phone show the row as a card (issue 147).
-  return `<tr class="board-row${own ? " own" : ""}"><th scope="row" class="board-client">${clientNumberTag(record)}<button class="board-reference" data-action="open-case" data-case-id="${id}">${esc(record.reference)}</button>${rowLabels(record)}</th><td class="board-stage">${stageBadge(record.stage, "en", { record })}</td><td class="board-phone-cell" data-label="Phone">${listPhone(record, person, "board-phone")}</td><td class="board-language" data-label="Language">${languageCell(languageSummary(clientLanguages(record?.answers)))}</td><td class="board-service" data-label="Service">${esc(serviceLabel(record?.answers?.service) || "—")}</td><td class="board-preparer" data-label="Preparer">${who(record.preparerId, record.preparerName, person?.id)}</td><td class="board-reviewer" data-label="Reviewer">${who(record.reviewerId, record.reviewerName, person?.id)}</td><td class="board-updated" data-label="Updated">${esc(record.updatedAt ? relativeDay(record.updatedAt, ui.now ?? Date.now()) : "No updates yet")}</td><td class="board-actions"><div class="board-row-actions">${actions.join("")}</div></td></tr>`;
+  // The classes and data-labels let a narrow list show the row as a card (issue 147), and a phone as a
+  // few short lines.
+  return `<tr class="board-row${own ? " own" : ""}"><th scope="row" class="board-client"><span class="board-name">${caseLink(record)}</span>${rowLabels(record)}</th><td class="board-stage">${stageBadge(record.stage, "en", { record })}</td>${when(phones, `<td class="board-phone-cell" data-label="Phone">${isUnclaimed(record) ? "—" : listPhone(record, person, "board-phone")}</td>`)}<td class="board-language" data-label="Language">${languageCell(languageSummary(clientLanguages(record?.answers)))}</td><td class="board-service" data-label="Service">${esc(serviceLabel(record?.answers?.service) || "—")}</td><td class="board-preparer" data-label="Preparer">${who(record.preparerId, record.preparerName, person?.id)}</td><td class="board-reviewer" data-label="Reviewer">${who(record.reviewerId, record.reviewerName, person?.id)}</td><td class="board-updated" data-label="Updated">${updatedCell(record, ui.now ?? Date.now())}</td><td class="board-actions"><div class="board-row-actions">${actions.join("")}</div></td></tr>`;
 }
 
 // Your own rows first, otherwise in the order the store returned them.
@@ -673,11 +671,11 @@ const yoursFirst = (records, personId) =>
  *
  * @param {object[]} cases  decorated Cases (see `decorateStaffCase`)
  * @param {object[]} people `listPeople()`, used to resolve `ui.personId`
- * @param {object}   ui     `{person|personId, filters, busy, now, searchDraft}`
+ * @param {object}   ui     `{person|personId, filters, openMenu, busy, now, searchDraft}`
  */
 export function renderStaffBoard(cases = [], people = [], ui = {}) {
   if (ui.list === "loading" || ui.list === "failed")
-    return `<section class="panel staff-board" aria-labelledby="board-title"><div class="section-head"><h2 id="board-title">Work board</h2></div>${
+    return `<section class="panel staff-board" aria-label="Cases">${
       ui.list === "loading" ? loadingLine("Loading cases…") : unloadedLine("The cases couldn't load.")
     }</section>`;
   const roster = Array.isArray(people) ? people : [];
@@ -686,34 +684,69 @@ export function renderStaffBoard(cases = [], people = [], ui = {}) {
   const shown = yoursFirst(filterCases(cases, chosen, person, ui.currentSeason ?? null), person?.id ?? null);
   const counts = boardCounts(cases, chosen, person, ui.currentSeason ?? null);
   const total = cases.length;
-  const narrowed = chosen.language !== "all" || chosen.service !== "all";
+  const languageOn = chosen.language !== "all";
+  const serviceOn = chosen.service !== "all";
+  const narrowed = languageOn || serviceOn;
+  // Everyone / Mine narrows only the two waiting tabs, so it shows only there.
+  const scoped = !chosen.search && chosen.status !== "available";
+  // Each choice counts the rows the list would have with it: the tab or the
+  // search, and the other filters, as they are.
+  const boardMenu = (key, name, options, more = {}) =>
+    filterMenu({
+      key,
+      name,
+      value: chosen[key],
+      open: ui.openMenu === `filter-${key}`,
+      options: options.map(([value, label]) => [
+        value,
+        label,
+        filterCases(cases, { ...chosen, [key]: value }, person, ui.currentSeason ?? null).length,
+      ]),
+      ...more,
+    });
+  const filters = `${boardMenu("language", "Language", languageOptions(cases, "Any language"))}${boardMenu(
+    "service",
+    "Service",
+    valueOptions(cases, "service", "Any service", serviceLabel),
+  )}${when(
+    scoped,
+    boardMenu("assignment", "Whose cases", SCOPES, { defaultValue: DEFAULT_BOARD_FILTERS.assignment, always: true }),
+  )}${clearFilters(BOARD_FILTER_KEYS, narrowed || (scoped && chosen.assignment === "mine"))}`;
   const emptyText = chosen.search
     ? `No case matches “${esc(chosen.search)}”.`
     : narrowed
       ? "Nothing on this tab matches these filters."
-      : chosen.status !== "available" && chosen.assignment === "mine"
+      : scoped && chosen.assignment === "mine"
         ? `Nothing of yours is ${chosen.status === "preparation" ? "waiting for preparation" : "waiting for review"}.`
         : EMPTY_TAB[chosen.status];
+  // The Unclaimed tab has no Phone column; search results do, for the claimed ones.
+  const phones = Boolean(chosen.search) || chosen.status !== "available";
   const body = shown.length
-    ? `<div class="board-table-wrap"><table class="board-table"><thead><tr><th scope="col">Client</th><th scope="col">Stage</th><th scope="col">Phone</th><th scope="col">Language</th><th scope="col">Service</th><th scope="col">Preparer</th><th scope="col">Reviewer</th><th scope="col">Updated</th><th scope="col"><span class="sr-only">Actions</span></th></tr></thead><tbody>${shown
-        .map((record) => boardRow(record, person, ui))
-        .join("")}</tbody></table></div>`
+    ? `<div class="board-list"><div class="board-table-wrap"><table class="board-table${phones ? "" : " no-phone"}"><thead><tr><th scope="col">Client</th><th scope="col">Stage</th>${when(phones, '<th scope="col">Phone</th>')}<th scope="col">Language</th><th scope="col">Service</th><th scope="col">Preparer</th><th scope="col">Reviewer</th><th scope="col">Updated</th><th scope="col"><span class="sr-only">Actions</span></th></tr></thead><tbody>${shown
+        .map((record) => boardRow(record, person, ui, phones))
+        .join("")}</tbody></table></div></div>`
     : emptyState({
         icon: "folder",
         text: emptyText,
-        actions: [when(narrowed || chosen.search, button("Clear filters", "clear-board-filters", "secondary"))],
+        // One filter each: Clear and Clear search are already beside the list.
+        actions: [
+          when(languageOn, button("Show all languages", "set-board-filter", "secondary", 'data-filter="language" data-value="all"')),
+          when(serviceOn, button("Show every service", "set-board-filter", "secondary", 'data-filter="service" data-value="all"')),
+        ],
       });
-  return `<section class="panel staff-board" aria-labelledby="board-title"><div class="section-head"><h2 id="board-title">${chosen.search ? "Search results" : "Work board"}</h2><span class="muted small" role="status">Showing ${esc(shown.length)} of ${esc(total)} ${total === 1 ? "case" : "cases"}</span></div>${searchForm(chosen, ui)}${boardTabs(chosen, counts)}<div class="board-filters">${when(
-    !chosen.search && chosen.status !== "available",
-    filterChips("assignment", SCOPES, chosen.assignment),
-  )}${filterChips("language", languageOptions(cases, "Any language"), chosen.language)}${filterChips(
-    "service",
-    valueOptions(cases, "service", "Any service", serviceLabel),
-    chosen.service,
+  return `<section class="panel staff-board" aria-label="Cases"><div class="board-head">${when(
+    chosen.search,
+    "<h2>Search results</h2>",
+  )}<span class="muted small" role="status">Showing ${esc(shown.length)} of ${esc(total)} ${total === 1 ? "case" : "cases"}</span>${when(
+    chosen.search,
+    button("Clear search", "set-board-filter", "text", 'data-filter="search" data-value=""'),
+  )}${searchForm(chosen, ui)}</div><div class="board-bar"><div class="board-tabs-box">${boardTabs(chosen, counts)}</div>${when(
+    filters,
+    `<div class="filter-menus" role="group" aria-label="Filters">${filters}</div>`,
   )}</div>${when(
     !person,
     `<p class="staff-reason" role="note">${icon("user")} ${esc(NO_LINKED_VOLUNTEER)} Until then this board is read-only.</p>`,
-  )}${body}<p class="field-note board-note">${icon("lock")} This board shows workflow only: no taxpayer names, no addresses and no document contents. Submitted, approved and closed cases are not on these tabs; find one by its Application ID. Phone numbers stay masked: on cases you work on, hover over or tab to a number to see it.</p></section>`;
+  )}${body}<p class="field-note board-note">Names are shown so you can recognize returning clients. Submitted, approved and closed cases are not on these tabs; find one by its client number or Application ID. Phone numbers stay masked: on cases you work on, hover over or tab to a number to see it.</p></section>`;
 }
 
 // ---------------------------------------------------------------------------
@@ -753,7 +786,7 @@ export function phoneMask(value, allowed, id = "") {
   return `<span class="phone-mask"${id ? ` id="${esc(id)}"` : ""} tabindex="0">${dots}<span class="phone-full">${esc(full)}</span>${icon("eye")}</span>`;
 }
 
-// A client phone in a list: the work board and the case pool (D5). The case
+// A client phone in a list: the work board and All cases (D5). The case
 // page's mask and its one rule, with a per-row id so a redraw puts focus back
 // on a revealed number. An empty phone is "—" like any other empty list cell,
 // not the contact card's "Not given".
@@ -836,10 +869,10 @@ const LIFECYCLE = Object.freeze([
   "accepted",
 ]);
 
-// The record, so that E-filed and Accepted carry the filing method's staff
-// name. A bare stage name still works (a list row, a test). On a phone (up to
-// 800 px) the stylesheet shows one line, "Step 4 of 10 · Preparing", with an
-// All steps button that opens the list (issue 147); `open` is that choice.
+// The case's progress: the stage, where it sits, a bar of ten parts, and the
+// list of steps that All steps opens (`open`). It takes the record, so that
+// E-filed and Accepted carry the filing method's staff name; a bare stage name
+// still works.
 export function lifecycleBar(subject, { open = false } = {}) {
   const record = typeof subject === "string" ? { stage: subject } : (subject ?? {});
   const stage = record.stage;
@@ -856,58 +889,71 @@ export function lifecycleBar(subject, { open = false } = {}) {
       ? (record.documentsOrigin ?? null)
       : (record.holdOrigin ?? null);
   const amendStep = correcting ? "preparing" : rejected ? "efiled" : heldOn;
-  const amendStage = correcting ? "corrections_required" : rejected ? "rejected" : stage;
   const closed = stage === "closed";
   const accepted = stage === "accepted";
   const steps = closed ? [...LIFECYCLE, "closed"] : LIFECYCLE;
   const at = steps.indexOf(amendStep ?? stage);
-  const list = `<ol id="case-lifecycle" class="lifecycle" aria-label="Where this case is">${steps.map((step, index) => {
-    // A case can be closed from any stage and nothing records which, so the
-    // steps before Closed are neutral (neither done nor still to come); the
-    // History tab shows the path it took. An accepted case has finished every
-    // step, so none is current.
+  // A case can be closed from any stage and nothing records which, so the
+  // steps before Closed are neutral (neither done nor still to come); the
+  // History tab shows the path it took. An accepted case has finished every
+  // step, so none is current.
+  const drawn = steps.map((step, index) => {
     const state = closed
       ? step === "closed" ? "current" : "neutral"
       : accepted
         ? "done"
         : at < 0 ? "todo" : index === at ? "current" : index < at ? "done" : "todo";
     const amend = !closed && amendStep !== null && step === amendStep;
-    const label = describeStage(amend ? amendStage : step, "en", record).label;
-    return `<li class="lifecycle-step ${state}${amend ? " amend" : ""}"${state === "current" ? ' aria-current="step"' : ""}><span class="lifecycle-dot"></span><span class="lifecycle-label">${esc(label)}</span></li>`;
-  }).join("")}</ol>`;
-  // The phone line names the current step and where it sits; a closed case
-  // (closable from any stage) and a stage off the bar name the stage only.
-  const shownStage = amendStep !== null && !closed ? amendStage : stage;
-  const where = describeStage(shownStage, "en", record).label;
-  const counted = !closed && at >= 0;
-  const line = counted ? `Step ${at + 1} of ${steps.length} · ${where}` : where;
-  return `<div class="lifecycle-wrap${open ? " is-open" : ""}"><div class="lifecycle-phone"><span class="lifecycle-now">${esc(line)}</span><button type="button" class="btn secondary" data-action="toggle-lifecycle" aria-expanded="${open}" aria-controls="case-lifecycle">All steps</button></div>${list}</div>`;
+    return { step, state, amend, mark: `${state}${amend ? " amend" : ""}` };
+  });
+  const nameOf = (name) => describeStage(name, "en", record).label;
+  const list = `<ol id="case-lifecycle" class="lifecycle" aria-label="Where this case is"${open ? "" : " hidden"}>${drawn
+    .map(
+      ({ step, state, amend, mark }) =>
+        `<li class="lifecycle-step ${mark}"${state === "current" ? ' aria-current="step"' : ""}><span class="lifecycle-dot"></span><span class="lifecycle-label">${esc(nameOf(amend ? stage : step))}</span></li>`,
+    )
+    .join("")}</ol>`;
+  const total = LIFECYCLE.length;
+  const bar = `<div class="lifecycle-bar" aria-hidden="true">${drawn
+    .slice(0, total)
+    .map(({ mark }) => `<i class="${mark}"></i>`)
+    .join("")}</div>`;
+  // The summary's line has a step's plain name: no filing method, and none of
+  // the note in "Filing in progress (preparing)".
+  const stepName = (name) => describeStage(name, "en").label.replace(/ \(.*\)$/, "");
+  // A stage off the bar with no known step (a draft, a Hold with no origin),
+  // and a closed case, name the stage only.
+  const where =
+    closed || at < 0
+      ? ""
+      : amendStep !== null
+        ? `On step ${at + 1} of ${total} · ${stepName(amendStep)}`
+        : `Step ${at + 1} of ${total}${at + 1 < total ? ` · Next: ${stepName(steps[at + 1])}` : ""}`;
+  return `<div class="lifecycle-now"><strong class="lifecycle-stage">${esc(nameOf(stage))}</strong>${when(
+    where,
+    `<span class="lifecycle-where">${esc(where)}</span>`,
+  )}<button type="button" class="btn text" data-action="toggle-lifecycle" aria-expanded="${open}" aria-controls="case-lifecycle">${open ? "Hide steps" : "All steps"}</button></div>${bar}${list}`;
 }
 
-const namePill = (role, id, name, personId) =>
-  `<span class="name-pill"><small>${role}</small> ${who(id, name, personId)}</span>`;
-
-// Who this window is: only a staff screen shows the case header, and a staff
-// account is its own person, so it reads "Signed in as" (add-staff-identity,
-// D9), or says the account has no volunteer behind it yet.
-const whoThisWindowIs = (person, principal) => {
-  const name = person?.name ?? principal?.personName;
-  return name ? `Signed in as ${name}.` : NO_LINKED_VOLUNTEER;
-};
+const casePerson = (role, id, name, personId) =>
+  `<span class="case-person"><span>${role}</span> <b>${who(id, name, personId)}</b></span>`;
 
 // The case's labels, and for those who may label it, the menu (change
 // add-case-labels). A closed case, or a viewer who cannot label it, reads the
 // chips alone.
-function labelRow(record, person, ui) {
+function caseLabels(record, person, ui) {
   const labels = record.labels ?? [];
   const editable = canLabelCase(record, person);
   const menu = editable && ui?.labelMenu?.caseId === record.id ? ui.labelMenu : null;
-  if (!labels.length && !editable) return "";
+  if (!labels.length && !editable) return { row: "", menu: "" };
   const chips = labels.map((label) => labelChip(label, editable ? { removeFor: record.id, disabled: Boolean(ui?.busy) } : {})).join("");
   const add = editable
     ? `<button type="button" class="btn text label-add" data-action="open-label-menu" data-case-id="${esc(record.id)}" aria-expanded="${menu ? "true" : "false"}">+ Add a label</button>`
     : "";
-  return `<div class="case-label-row">${chips}${add}</div>${menu ? labelMenu(record, person, ui.labels ?? [], menu, Boolean(ui.busy)) : ""}`;
+  return {
+    row: `<div class="case-label-row">${chips}${add}</div>`,
+    menu: menu ? labelMenu(record, person, ui.labels ?? [], menu, Boolean(ui.busy)) : "",
+  };
 }
 
 function labelForm(editing) {
@@ -952,33 +998,52 @@ function labelMenu(record, person, labels, menu, busy = false) {
   return `<div class="label-menu" role="group" aria-label="Labels"><div class="label-menu-head"><strong>Labels</strong><button type="button" class="btn text" data-action="close-label-menu" aria-label="Close the label menu">×</button></div>${body}</div>`;
 }
 
+/**
+ * The card under the case page's title: where the case stands, then who works
+ * on it, its labels and its Application ID on one line. `principal` names the
+ * account's volunteer while the people are still being read.
+ */
 export function caseHeader(record, person, principal = null, ui = {}) {
-  return `<section class="panel staff-header" aria-labelledby="case-title"><div class="case-title-row"><h2 id="case-title" tabindex="-1">${esc(record.reference ?? "This case")}</h2><div class="case-client-number">${esc(record.clientNumber == null ? clientNumberLabel(record) : `Client ${formatClientNumber(record.clientNumber)}`)}</div>${stageBadge(record.stage, "en", { record })}<span class="case-people">${namePill("Preparer", record.preparerId, record.preparerName, person?.id)}${namePill("Reviewer", record.reviewerId, record.reviewerName, person?.id)}</span></div>${labelRow(record, person, ui)}${lifecycleBar(record, { open: ui?.lifecycleOpen === true })}<p class="field-note">${esc(
-    whoThisWindowIs(person, principal),
-  )}</p></section>`;
+  const labels = caseLabels(record, person, ui);
+  return `<section class="panel staff-header" aria-label="Case progress">${lifecycleBar(record, {
+    open: ui?.lifecycleOpen === true,
+  })}<div class="case-meta">${casePerson("Preparer", record.preparerId, record.preparerName, person?.id)}${casePerson(
+    "Reviewer",
+    record.reviewerId,
+    record.reviewerName,
+    person?.id,
+  )}${labels.row}${when(
+    record.reference,
+    `<span class="case-id"><span class="sr-only">Application ID </span><span id="case-reference">${esc(record.reference)}</span></span>`,
+  )}</div>${labels.menu}${when(
+    !(person?.name ?? principal?.personName),
+    `<p class="field-note">${esc(NO_LINKED_VOLUNTEER)}</p>`,
+  )}</section>`;
 }
 
-/** The facts the old header listed, kept as rows the story and office read. */
-export function caseDetails(record) {
-  const described = describeStage(record.stage, "en", record);
-  return `<section class="panel case-details" aria-labelledby="details-title"><div class="section-head"><h2 id="details-title">Case details</h2></div>${detailRow("Stage", described.label)}${detailRow(
-    "Preparation version",
-    record.preparationVersion ? `Version ${record.preparationVersion}` : "Not prepared yet",
-  )}${detailRow("Intake checks", record.intakeVerified ? "Recorded" : "Not recorded yet")}${detailRow(
-    "Preparer",
-    record.preparerName ?? (record.preparerId ? UNKNOWN_PERSON : "Unassigned"),
-  )}${detailRow(
-    "Reviewer",
-    record.reviewerName ?? (record.reviewerId ? UNKNOWN_PERSON : "Unassigned"),
-  )}${when(
-    Array.isArray(record.participantNames),
-    detailRow("Prepared by (all versions)", record.participantNames?.join(", ") || "Nobody yet"),
-  )}${detailRow(
-    "Last reminded",
-    record.lastRemindedAt
-      ? `${formatTime(record.lastRemindedAt)}${record.lastRemindedByName ? ` by ${record.lastRemindedByName}` : ""}`
-      : "Not reminded yet",
-  )}${detailRow("Updated", record.updatedAt ? formatTime(record.updatedAt) : "No updates yet")}</section>`;
+/**
+ * The facts of a case that have happened; the card above has its stage and its
+ * people. The volunteer's page adds the preparation milestones and the review
+ * (`work`); the office's has the facts alone.
+ */
+export function caseDetails(record, { work = false } = {}) {
+  const preparedBy = record.participantNames?.join(", ");
+  const facts = [
+    ["Intake checks", record.intakeVerified ? "Recorded" : ""],
+    ["Updated", record.updatedAt ? formatTime(record.updatedAt) : ""],
+    ["Return version", record.preparationVersion || ""],
+    ["Prepared by", preparedBy],
+    [
+      "Last reminded",
+      record.lastRemindedAt
+        ? `${formatTime(record.lastRemindedAt)}${record.lastRemindedByName ? ` by ${record.lastRemindedByName}` : ""}`
+        : "",
+    ],
+  ].filter(([, value]) => value);
+  return `<section class="panel case-details" aria-labelledby="details-title"><div class="section-head"><h2 id="details-title">Case details</h2></div>${when(
+    facts.length,
+    `<dl class="case-facts">${facts.map(([label, value]) => `<div><dt>${esc(label)}</dt><dd>${esc(value)}</dd></div>`).join("")}</dl>`,
+  )}${when(work, `${milestonesPart(record)}${reviewPart(record)}`)}</section>`;
 }
 
 // ---------------------------------------------------------------------------
@@ -1050,8 +1115,8 @@ export function filingPanel(record) {
 }
 
 // The answers, read by step and sub-step.
-export function answersPanel(record, { person } = {}) {
-  return answersPanelV2(record, { showContact: canSeeContact(record, person) });
+export function answersPanel(record, { person, openPanels = [] } = {}) {
+  return answersPanelV2(record, { showContact: canSeeContact(record, person), openPanels });
 }
 
 const CONTACT_QUESTION_IDS = new Set(Object.keys(CONTACT_FIELDS));
@@ -1100,21 +1165,33 @@ function answerRows(question, value, options) {
     : { rows: [answerRow(wording(question, options), text)], notSure: 0 };
 }
 
+// One step of the answers: its body is hidden, so nothing in it takes the
+// keyboard, until `answers:<step id>` is in openPanels.
+function answersSection({ id: stepId, title, notSure, body, open }) {
+  const id = esc(stepId);
+  return `<section class="panel answers-step"><h3><button type="button" class="answers-toggle" id="answers-toggle-${id}" data-action="toggle-answers" data-step="${id}" aria-expanded="${open}" aria-controls="answers-${id}"><span class="answers-title">${esc(title)}</span> ${when(
+    notSure,
+    `<span class="answers-unsure">${notSure} not sure</span>`,
+  )}${icon("expand")}</button></h3><div id="answers-${id}" class="answers-body"${open ? "" : " hidden"}>${body}</div></section>`;
+}
+
 /**
- * A version-2 case's answers, read by step and sub-step (spec 2026-10-04 §10).
- * The contact questions show only when `showContact` (D5). Nothing here is
- * editable. "Not sure" is flagged with the words and an icon, and counted.
+ * A version-2 case's answers, read by step and sub-step (spec 2026-10-04 §10),
+ * each step a section that folds. The contact questions show only when
+ * `showContact` (D5). Nothing here is editable. "Not sure" is flagged with the
+ * words and an icon, and counted, in all and on its section's title.
  */
-export function answersPanelV2(record, { showContact = false } = {}) {
+export function answersPanelV2(record, { showContact = false, openPanels = [] } = {}) {
   // A choice the tax year doesn't offer reads as unanswered (offeredAnswers).
   const answers = offeredAnswers(serverAnswersV2(record));
   const variant = variantOf(answers);
   const options = { variant, lang: "en", answers };
   const substeps = substepsFor(2).filter((substep) => substep.kind === "questions");
-  let notSure = 0;
   const steps = stepsFor(2)
     .map((step) => {
-      const subs = substeps
+      const stepTitle = step.title?.en ?? "";
+      let notSure = 0;
+      const body = substeps
         .filter((substep) => substep.step.id === step.id)
         .map((substep) => {
           const rows = substepQuestions(substep.id)
@@ -1131,18 +1208,22 @@ export function answersPanelV2(record, { showContact = false } = {}) {
                 return question.required ? [answerRow(wording(question, options), "Not answered", "is-missing")] : [];
               return read.rows;
             });
-          return rows.length
-            ? `<div class="answers-sub"><h4>${esc(substepTitleOf(substep, { answers }))}</h4>${rows.join("")}</div>`
-            : "";
+          if (!rows.length) return "";
+          const title = substepTitleOf(substep, { answers });
+          return `<div class="answers-sub">${when(title !== stepTitle, `<h4>${esc(title)}</h4>`)}${rows.join("")}</div>`;
         })
         .join("");
-      return subs ? `<section class="answers-step"><h3>${esc(step.title?.en ?? "")}</h3>${subs}</section>` : "";
+      return { id: step.id, title: stepTitle, notSure, body, open: openPanels.includes(`answers:${step.id}`) };
     })
-    .join("");
+    .filter((step) => step.body);
+  const notSure = steps.reduce((sum, step) => sum + step.notSure, 0);
+  const allOpen = steps.length > 0 && steps.every((step) => step.open);
   const count = notSure
     ? `<p class="not-sure-count">${icon("help")} ${notSure} ${notSure === 1 ? "answer is" : "answers are"} "Not sure". Ask about them at the interview.</p>`
     : "";
-  return `<section class="panel answers-v2" aria-labelledby="answers-title"><div class="section-head"><h2 id="answers-title">What the client told us</h2></div><p class="wording-used">Wording used: ${variant === "senior" ? "Senior" : "Standard"}</p>${count}${steps}</section>`;
+  // One button with one id, so a redraw keeps the keyboard on it.
+  const fold = button(allOpen ? "Close all" : "Open all", allOpen ? "close-all-answers" : "open-all-answers", "text", 'id="answers-fold"');
+  return `<section class="answers-v2 staff-answers" aria-labelledby="answers-title"><div class="section-head"><h2 id="answers-title">What the client told us</h2>${fold}</div><p class="wording-used">Wording used: ${variant === "senior" ? "Senior" : "Standard"}</p>${count}${steps.map(answersSection).join("")}</section>`;
 }
 
 // ---------------------------------------------------------------------------
@@ -1334,7 +1415,7 @@ export function shadedPanel(record, rights, ui = {}) {
 // What the Intake answers tab holds, shared with the office page. The draft
 // prints the client's phones, so its buttons follow the contact rule.
 export function intakeAnswersTab(record, rights, ui = {}, person = null) {
-  return `${answersPanel(record, { person })}${when(canSeeContact(record, person), draftTools())}${shadedPanel(record, rights, ui)}${contactCard(record, rights, ui)}${materialsCard(record, rights, ui)}`;
+  return `${answersPanel(record, { person, openPanels: ui.openPanels })}${when(canSeeContact(record, person), draftTools())}${shadedPanel(record, rights, ui)}${contactCard(record, rights, ui)}${materialsCard(record, rights, ui)}`;
 }
 
 // ---------------------------------------------------------------------------
@@ -1351,47 +1432,83 @@ const CARD_STATUS = Object.freeze({
   verified: { word: "Verified by PCDC", icon: "check" },
 });
 
+// What the list says of a card's group. Most are needed, so that says nothing.
 function groupMark(card) {
-  if (card.group === "optional") return { word: "Optional", icon: "file", className: "is-optional" };
-  if (card.group === "needed")
-    return {
-      word: card.baseGroup === "maybe" ? "Needed (moved up by the office)" : "Needed",
-      icon: "pin",
-      className: "is-needed",
-    };
-  return { word: "Maybe needed", icon: "help", className: "is-maybe" };
+  if (card.group === "optional") return "Optional";
+  if (card.group !== "needed") return "Maybe needed";
+  return card.baseGroup === "maybe" ? "Moved up by the office" : "";
 }
 
-function checklistRow(card, { variant, markable, movable, off, answers }) {
+// The next step stays a button in the row; every other mark, both undo steps
+// and Move are in the status menu. The mark a card already has is left out.
+const NEXT_MARK = Object.freeze({ sent: ["received", "Mark received"], received: ["verified", "Mark verified"] });
+function otherMarks(card) {
+  const status = card.status;
+  const optional = card.group === "optional";
+  const confirmed = status === "received" || status === "verified";
+  if (optional && status !== "sent" && !confirmed) return [];
+  return [
+    status === "sent" && ["verified", "Mark verified"],
+    status === "received" && ["sent", "Undo received"],
+    status === "verified" && ["received", "Undo verified"],
+    !optional && status !== "later" && ["later", "Later"],
+    !optional && status !== "none" && ["none", "Don't have"],
+    status !== "not_done" && !confirmed && ["not_done", "Mark as not done"],
+  ].filter(Boolean);
+}
+
+// `rights` says who may mark and move. One of the two refused keeps its actions
+// in the menu, as text with the reason; both refused leaves the status as text.
+function checklistRow(card, { variant, rights, answers, ui }) {
   const id = `doc-${esc(dashedSlot(card.slotId))}`;
   const slot = esc(card.slotId);
-  const group = groupMark(card);
-  const optional = card.group === "optional";
+  const label = card.label?.en;
+  const owner = card.ownerLine?.office ?? card.ownerLine?.en;
+  const mark = groupMark(card);
   const asked = card.ask ? wording(findQuestion(2, card.ask), { variant, answers }) : "";
-  const why = asked ? `<p class="doc-why">Asked by: ${esc(asked)}</p>` : "";
   const status = CARD_STATUS[card.status] ?? CARD_STATUS.not_done;
-  const statusLine = optional && card.status === "not_done"
-    ? ""
-    : `<p class="doc-status is-${esc(card.status)}" id="${id}-status" tabindex="-1">${icon(status.icon)}<span class="sr-only">Status: </span>${esc(status.word)}</p>`;
-  const mark = (value, text) =>
-    button(esc(text), "mark-card", "secondary", `data-slot="${slot}" data-status="${value}"${off}`);
-  const marks =
-    markable && (!optional || ["sent", "received", "verified"].includes(card.status))
-      ? `${optional ? "" : mark("later", "Later")}${optional ? "" : mark("none", "Don't have")}${when(card.status === "sent", `${mark("received", "Mark received")}${mark("verified", "Mark verified")}`)}${when(card.status === "received", `${mark("verified", "Mark verified")}${mark("sent", "Undo received")}`)}${when(card.status === "verified", mark("received", "Undo verified"))}${when(!["not_done", "received", "verified"].includes(card.status), mark("not_done", "Mark as not done"))}`
-      : "";
+  const marking = rights?.markDocumentCard;
+  const moving = rights?.moveDocumentCard;
+  const next = NEXT_MARK[card.status];
+  const item = (decision, action, key, [value, text]) => ({
+    label: text,
+    action,
+    attrs: `data-slot="${slot}" data-${key}="${value}"`,
+    disabled: !decision?.allowed || Boolean(ui.busy),
+    reason: decision?.allowed ? "" : (decision?.reason ?? ""),
+  });
+  const marks = [...(next && !marking?.allowed ? [next] : []), ...otherMarks(card)].map((one) =>
+    item(marking, "mark-card", "status", one),
+  );
   const move =
-    movable && card.baseGroup === "maybe"
-      ? card.group === "maybe"
-        ? button("Move to Needed", "move-card", "secondary", `data-slot="${slot}" data-group="needed"${off}`)
-        : button("Move to Maybe needed", "move-card", "secondary", `data-slot="${slot}" data-group="maybe"${off}`)
-      : "";
-  return `<article class="doc-row" id="${id}" data-slot="${slot}" tabindex="-1"><div class="doc-row-head"><strong class="doc-label">${esc(card.label?.en)}</strong><span class="doc-group ${group.className}">${icon(group.icon)} ${esc(group.word)}</span></div><p class="doc-owner">${esc(card.ownerLine?.office ?? card.ownerLine?.en)}</p>${why}${statusLine}${when(["sent", "received", "verified"].includes(card.status) && card.reportedAt, `<p class="field-note">Client reported it ${esc(formatTime(card.reportedAt))}</p>`)}${when(marks || move, `<div class="doc-marks">${marks}${move}</div>`)}</article>`;
+    card.baseGroup !== "maybe"
+      ? []
+      : [item(moving, "move-card", "group", card.group === "maybe" ? ["needed", "Move to Needed"] : ["maybe", "Move to Maybe needed"])];
+  const items = marking?.allowed || moving?.allowed ? [...(marking ? marks : []), ...(moving ? move : [])] : [];
+  const statusHtml = items.length
+    ? menu({
+        id: `doc-${dashedSlot(card.slotId)}`,
+        label: status.word,
+        name: `Status of ${label}, ${owner}`,
+        open: ui.openMenu === `doc-${dashedSlot(card.slotId)}`,
+        className: `doc-menu is-${card.status}`,
+        items,
+      })
+    : when(
+        card.group !== "optional" || card.status !== "not_done",
+        `<p class="doc-status is-${esc(card.status)}" id="${id}-status" tabindex="-1">${icon(status.icon)}<span class="sr-only">Status: </span>${esc(status.word)}</p>`,
+      );
+  return `<article class="doc-row" id="${id}" data-slot="${slot}" tabindex="-1"><div class="doc-what"><strong class="doc-label">${esc(label)}</strong><p class="doc-owner">${esc(owner)}${when(mark, ` · <span class="doc-mark">${esc(mark)}</span>`)}</p>${when(asked, `<p class="doc-why">Asked by: ${esc(asked)}</p>`)}${when(["sent", "received", "verified"].includes(card.status) && card.reportedAt, `<p class="field-note">Client reported it ${esc(formatTime(card.reportedAt))}</p>`)}</div>${when(
+    next && marking?.allowed,
+    button(esc(next?.[1]), "mark-card", "secondary", `data-slot="${slot}" data-status="${next?.[0]}"${ui.busy ? " disabled" : ""}`),
+  )}${statusHtml}</article>`;
 }
 
 /**
  * The client's document cards, as the office reads them: every card in full,
  * whatever the service, grouped by sub-step. `rights` is
- * `staffEligibility(record, person)`; a refusal is said once at the top.
+ * `staffEligibility(record, person)`; a refusal is said once at the top. `ui` is
+ * `{ busy, openMenu }`.
  */
 export function documentChecklist(record, rights, ui = {}) {
   const answers = serverAnswersV2(record);
@@ -1400,9 +1517,6 @@ export function documentChecklist(record, rights, ui = {}) {
     reportedAt: (record.documentCards ?? []).find((item) => item.slotId === card.slotId)?.reportedAt ?? null,
   }));
   const variant = variantOf(answers);
-  const markable = Boolean(rights?.markDocumentCard?.allowed);
-  const movable = Boolean(rights?.moveDocumentCard?.allowed);
-  const off = ui?.busy ? " disabled" : "";
   const reasons = [
     ...new Set(
       [rights?.markDocumentCard, rights?.moveDocumentCard]
@@ -1414,7 +1528,7 @@ export function documentChecklist(record, rights, ui = {}) {
     const mine = cards.filter((card) => card.substep === name);
     if (!mine.length) return "";
     const title = findSubstep(`documents.${name}`)?.title?.general?.en ?? name;
-    return `<h3>${esc(title)}</h3><div class="doc-rows">${mine.map((card) => checklistRow(card, { variant, markable, movable, off, answers })).join("")}</div>`;
+    return `<h3>${esc(title)}</h3><div class="doc-rows">${mine.map((card) => checklistRow(card, { variant, rights, answers, ui: ui ?? {} })).join("")}</div>`;
   }).join("");
   return `<section class="panel doc-checklist" aria-labelledby="doc-checklist-title"><div class="section-head"><h2 id="doc-checklist-title">Document checklist</h2></div><p class="field-note">From the client's answers. Same-day clients bring these to the visit.</p>${reasons
     .map((reason) => explain({ reason }))
@@ -1636,17 +1750,12 @@ export function nextStep(record, rights, ui = {}) {
   )}</p>${body}</section>`;
 }
 
-// The preparation milestones, not the stage sentence or blockers "Your next
-// step" already shows: which version is current and who has prepared it.
-function preparationPanel(record) {
-  return `<section class="panel" aria-labelledby="preparation-title"><div class="section-head"><h2 id="preparation-title">Preparation milestones</h2></div><p class="field-note">${esc(TAXSLAYER_NOTE)} Nothing here signs or files a return.</p>${detailRow(
-    "Preparation version",
-    record.preparationVersion ? `Version ${record.preparationVersion}` : "Not prepared yet",
-  )}${when(
-    Array.isArray(record.participantNames),
-    detailRow("Prepared by (all versions)", record.participantNames?.join(", ") || "Nobody yet"),
-  )}</section>`;
-}
+// While a return is being prepared or corrected, where that is done. The facts
+// above it in Case details have the version and who prepared it.
+const milestonesPart = (record) =>
+  PREPARATION_WORK_STAGES.includes(record.stage)
+    ? `<div class="case-part"><h3 id="milestones-title">Preparation milestones</h3><p class="field-note">${esc(TAXSLAYER_NOTE)} Nothing here signs or files a return.</p></div>`
+    : "";
 
 // ---------------------------------------------------------------------------
 // The preparer and reviewer questionnaires (design D7, D9, D10)
@@ -1955,12 +2064,11 @@ function reviewAttempts(record) {
     (record.preparerQuestionnaires ?? []).find(
       (q) => Number(q?.preparationVersion) === Number(attempt?.preparationVersion),
     ) ?? null;
-  if (!attempts.length)
-    return emptyLine("No review attempt has been opened on this case yet.");
+  if (!attempts.length) return "";
   return `<ol class="review-list">${attempts
     .map(
       (attempt) =>
-        `<li class="review-attempt"><div class="section-head"><h3>Version ${esc(attempt?.preparationVersion)}</h3><span class="badge ${attempt?.status === "approved" ? "green" : attempt?.status === "corrections_requested" ? "amber" : "teal"}"><i></i>${esc(named(REVIEW_STATUS, attempt?.status, "Review"))}</span></div>${detailRow(
+        `<li class="review-attempt"><div class="section-head"><h4>Version ${esc(attempt?.preparationVersion)}</h4><span class="badge ${attempt?.status === "approved" ? "green" : attempt?.status === "corrections_requested" ? "amber" : "teal"}"><i></i>${esc(named(REVIEW_STATUS, attempt?.status, "Review"))}</span></div>${detailRow(
           "Reviewer",
           attempt?.reviewerName ?? (attempt?.reviewerId ? UNKNOWN_PERSON : "Unassigned"),
         )}${when(attempt?.findings, detailRow("Corrections asked for", attempt?.findings))}${when(
@@ -1978,17 +2086,44 @@ function reviewAttempts(record) {
         )}${when(
           attempt?.clientContactNote,
           detailRow("Conversation note", attempt?.clientContactNote),
-        )}<h4>Preparer's answers</h4>${preparerAnswers(preparerFor(attempt))}${when(
+        )}<h5>Preparer's answers</h5>${preparerAnswers(preparerFor(attempt))}${when(
           attempt?.status === "approved",
-          `<h4>Reviewer's answers</h4>${reviewerAnswers(reviewerQuestionnaireOf(record, attempt))}${exitFormTool(record, attempt)}`,
+          `<h5>Reviewer's answers</h5>${reviewerAnswers(reviewerQuestionnaireOf(record, attempt))}${exitFormTool(record, attempt)}`,
         )}<small>Opened ${esc(formatTime(attempt?.createdAt))}${when(attempt?.decidedAt, ` · decided ${esc(formatTime(attempt?.decidedAt))}`)}</small></li>`,
     )
     .join("")}</ol>`;
 }
 
-// Every review attempt on this case. The decision is in "Your next step".
-function reviewPanel(record) {
-  return `<section class="panel" aria-labelledby="review-title"><div class="section-head"><h2 id="review-title">Independent review</h2></div><p class="field-note">A reviewer never reviews a case they prepared, at any version.</p>${reviewAttempts(record)}</section>`;
+// The review's part of Case details: who a waiting case needs, the answers sent
+// for a version no reviewer has opened yet (or that none were recorded), and
+// every attempt. The decision is in "Your next step".
+function reviewPart(record) {
+  const waiting = when(
+    record.stage === "review_ready",
+    `<p>${esc("Waiting for a reviewer. It can't be someone who prepared this return.")}</p>`,
+  );
+  const opened = new Set((record.reviews ?? []).map((attempt) => Number(attempt?.preparationVersion)));
+  const unopened = (record.preparerQuestionnaires ?? [])
+    .filter((q) => !opened.has(Number(q?.preparationVersion)))
+    .map((q) => ({ version: q.preparationVersion, answers: q }));
+  const current = Number(record.preparationVersion);
+  if (
+    record.stage === "review_ready" &&
+    !opened.has(current) &&
+    !unopened.some(({ version }) => Number(version) === current)
+  )
+    unopened.push({ version: record.preparationVersion, answers: null });
+  const sent = when(
+    unopened.length,
+    `<ol class="review-list">${unopened
+      .map(
+        ({ version, answers }) =>
+          `<li class="review-attempt"><h4>Version ${esc(version)}</h4><h5>Preparer's answers</h5>${preparerAnswers(answers)}</li>`,
+      )
+      .join("")}</ol>`,
+  );
+  const body = `${waiting}${reviewAttempts(record)}${sent}`;
+  return body ? `<div class="case-part"><h3 id="review-title">Review</h3>${body}</div>` : "";
 }
 
 /**
@@ -2059,7 +2194,7 @@ export const mayEditContact = (contact, person) =>
 
 // Which outcome group a method and direction show: "voice", "written", or
 // null (in person, and every incoming contact, is "reached" with no choice).
-// app.mjs asks the same question when a radio changes, so the first draw and
+// app.mjs asks the same question when a dropdown changes, so the first draw and
 // the page after a change agree.
 export function outcomeGroup(method, direction) {
   const outcomes = outcomesFor(method, direction);
@@ -2075,16 +2210,16 @@ const byContactTime = (a, b) =>
   Date.parse(a?.contactedAt) - Date.parse(b?.contactedAt) ||
   Date.parse(a?.loggedAt) - Date.parse(b?.loggedAt);
 
-// One button group: a fieldset of real radios, each label drawn as a segment.
-// The radios stay in the tab order and the accessibility tree; only the dot
-// is hidden (styles.css, .seg).
-function segGroup(legend, name, options, chosen, scope, attrs = "") {
-  return `<fieldset class="seg-group"${attrs}><legend>${esc(legend)}</legend><div class="seg-options">${options
-    .map(([key, label]) => {
-      const id = fieldId(`${name}-${key}`, scope);
-      return `<label class="seg" for="${id}"><input type="radio" id="${id}" name="${name}" value="${esc(key)}" required${chosen === key ? " checked" : ""}><span>${esc(label)}</span></label>`;
-    })
-    .join("")}</div></fieldset>`;
+// One dropdown. A choice nobody has made yet starts on a Choose that cannot be
+// picked: `required` refuses it, so nothing is recorded that nobody chose.
+function contactSelect(label, name, options, chosen, scope) {
+  const id = fieldId(name, scope);
+  return `<label class="field" for="${id}"><span>${esc(label)}</span><select id="${id}" name="${name}" required>${when(
+    !chosen,
+    '<option value="" disabled selected>Choose</option>',
+  )}${options
+    .map(([key, text]) => `<option value="${esc(key)}"${chosen === key ? " selected" : ""}>${esc(text)}</option>`)
+    .join("")}</select></label>`;
 }
 
 /**
@@ -2092,8 +2227,8 @@ function segGroup(legend, name, options, chosen, scope, attrs = "") {
  * task on the case page's Follow-up tab, and in the office drawer. Given
  * `contact`, the same form edits that entry, prefilled. Field ids are scoped
  * per form, so a draft survives a redraw and two forms never share an id.
- * Both outcome groups are drawn; the one the method does not use is hidden
- * and disabled, so it is neither required nor sent.
+ * Both outcome dropdowns are drawn, each in its own fieldset; the one the
+ * method does not use is hidden and disabled, so it is neither required nor sent.
  *
  * @param {object} record the decorated staff case
  * @param {object|null} person the persona
@@ -2119,14 +2254,13 @@ export function logContactForm(
   const withWhom = contact?.withWhom ?? null;
   const busy = view.busy ? " disabled" : "";
   const outcomes = (key, name, options) =>
-    segGroup(
+    `<fieldset data-outcome-group="${key}"${shown === key ? "" : " hidden disabled"}>${contactSelect(
       "Outcome",
       name,
       options,
       shown === key ? (contact?.outcome ?? null) : null,
       scope,
-      ` data-outcome-group="${key}"${shown === key ? "" : " hidden disabled"}`,
-    );
+    )}</fieldset>`;
   const attrs = `data-case-id="${esc(record?.id ?? "")}"${
     followupId ? ` data-followup-id="${esc(followupId)}"` : ""
   }${contact ? ` data-contact-id="${esc(contact.id)}" aria-label="Edit this contact"` : ""}`;
@@ -2145,13 +2279,19 @@ export function logContactForm(
     : view.locked
       ? rolesChangedLine()
       : `<button type="submit" class="btn primary" id="${submitId}"${busy}>Log contact</button>`;
-  return `<form class="staff-form contact-form" ${attrs}>${heading}${segGroup(
+  return `<form class="staff-form contact-form" ${attrs}>${heading}<div class="contact-grid">${contactSelect(
     "Direction",
     "direction",
     CONTACT_DIRECTIONS,
     direction,
     scope,
-  )}${segGroup("Method", "method", CONTACT_METHODS, method, scope)}${segGroup(
+  )}${contactSelect("Method", "method", CONTACT_METHODS, method, scope)}${contactSelect(
+    "With",
+    "withWhom",
+    CONTACT_WITH,
+    withWhom,
+    scope,
+  )}${contactSelect(
     "Purpose",
     "purpose",
     CONTACT_PURPOSES,
@@ -2161,18 +2301,18 @@ export function logContactForm(
     "written",
     "outcomeWritten",
     WRITTEN_OUTCOMES,
-  )}${segGroup("With", "withWhom", CONTACT_WITH, withWhom, scope)}<label class="field" for="${nameId}" data-other-name${
-    withWhom === "other" ? "" : " hidden"
-  }><span>Name</span><input id="${nameId}" name="otherName" type="text" value="${esc(
-    contact?.otherName ?? "",
-  )}" maxlength="80"></label>${input(
+  )}${input(
     "Contact time",
     "contactedAt",
     time,
     "datetime-local",
     "required",
     scope,
-  )}${textarea("Note", "note", contact?.note ?? "", 'maxlength="1000" rows="2"', scope)}${buttons}</form>`;
+  )}<label class="field" for="${nameId}" data-other-name${
+    withWhom === "other" ? "" : " hidden"
+  }><span>Name</span><input id="${nameId}" name="otherName" type="text" value="${esc(
+    contact?.otherName ?? "",
+  )}" maxlength="80"></label>${textarea("Note", "note", contact?.note ?? "", 'maxlength="1000" rows="1"', scope)}${buttons}</div></form>`;
 }
 
 // One entry in the Contacts tab: its line, Copy, Edit for the logger or an
@@ -2380,8 +2520,8 @@ export function historyPanel(record, staffShaped, taxYear) {
 }
 
 /**
- * One case: a header, then five tabs (spec section 6). Overview holds the next
- * step and the facts; the other tabs hold the rest. Every panel is rendered, so
+ * One case: a header card, then its tabs. Overview holds the next step and the
+ * facts; the other tabs hold the rest. Every panel is rendered, so
  * each control keeps its hook whichever tab is showing.
  *
  * @param {object} caseRecord a decorated staff Case (`decorateStaffCase`)
@@ -2402,7 +2542,7 @@ export function renderStaffCase(caseRecord, person, ui = {}) {
       "overview",
       "Overview",
       staffShaped
-        ? `${nextStep(record, rights, view)}${filingPanel(record)}${caseDetails(record)}${preparationPanel(record)}${reviewPanel(record)}`
+        ? `${nextStep(record, rights, view)}${caseDetails(record, { work: true })}${filingPanel(record)}`
         : `${caseDetails(record)}${notLoaded}`,
     ],
     [
@@ -2410,7 +2550,7 @@ export function renderStaffCase(caseRecord, person, ui = {}) {
       "Intake answers",
       // An applicant's record or a board row carries no materials and offers
       // no action: it keeps the answers alone.
-      staffShaped ? intakeAnswersTab(record, rights, view, person) : answersPanel(record, { person }),
+      staffShaped ? intakeAnswersTab(record, rights, view, person) : answersPanel(record, { person, openPanels: view.openPanels }),
     ],
     [
       "documents",

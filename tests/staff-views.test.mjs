@@ -1,5 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
 import {
   renderStaffCase,
   renderStaffBoard,
@@ -272,7 +273,7 @@ test("available work is exactly the two unclaimed states", () => {
     "closed",
   ])
     assert.equal(isAvailableWork({ stage }), false, stage);
-  // The Available tab is where unclaimed preparation shows up on the board.
+  // The Unclaimed tab is where unclaimed preparation shows up on the board.
   assert.ok(shows(board({ person: ALEX }), "VT-AAAA-1111"));
 });
 
@@ -289,7 +290,7 @@ test("the board shows one tab at a time, and search reaches every stage", () => 
   const ids = (filters, person = ALEX) =>
     filterCases(BOARD, filters, person).map((record) => record.id);
 
-  assert.deepEqual(ids({}), ["case-1"], "Available is the default tab");
+  assert.deepEqual(ids({}), ["case-1"], "Unclaimed is the default tab");
   assert.deepEqual(ids({ status: "preparation" }), ["case-2"]);
   assert.deepEqual(ids({ status: "review" }), ["case-3", "case-4"]);
   // Mine / Everyone narrows only the two waiting tabs.
@@ -356,7 +357,7 @@ test("the board's Language cell lists every language, preferred first, and the f
   assert.deepEqual(ids({ language: "Mandarin" }), ["b", "m"]);
   assert.deepEqual(ids({ language: "Cantonese" }), ["b"]);
   assert.deepEqual(ids({ language: "Other" }), ["e"]);
-  const html = renderStaffBoard(cases, PEOPLE, { person: ALEX, filters: { status: "available" } });
+  const html = renderStaffBoard(cases, PEOPLE, { person: ALEX, filters: { status: "available" }, openMenu: "filter-language" });
   assert.match(html, /<span class="language-letters" title="Cantonese \(preferred\), Mandarin" data-languages="Cantonese\|Mandarin"><span aria-hidden="true">C, M<\/span>/);
   assert.match(html, /title="English \(preferred\), Other: Vietnamese" data-languages="English\|Other"><span aria-hidden="true">E, O<\/span>/);
   for (const label of ["Cantonese", "English", "Mandarin", "Other"])
@@ -371,23 +372,24 @@ test("answer codes display and filter by their labels", () => {
   assert.deepEqual(ids({ service: "Drop-off" }), ["v2"]);
   assert.deepEqual(ids({ language: "Cantonese" }), ["v2"]);
   assert.deepEqual(ids({ service: "Online" }), ["v3"]);
-  const html = renderStaffBoard(both, PEOPLE, { person: ALEX, filters: { status: "available" } });
-  assert.ok(!html.includes("drop_off") && !html.includes("cantonese"));
-  assert.equal([...html.matchAll(/data-filter="service" data-value="Drop-off"/g)].length, 1);
-  assert.equal([...html.matchAll(/data-filter="language" data-value="Cantonese"/g)].length, 1);
+  for (const [key, label] of [["service", "Drop-off"], ["language", "Cantonese"]]) {
+    const html = renderStaffBoard(both, PEOPLE, { person: ALEX, filters: { status: "available" }, openMenu: `filter-${key}` });
+    assert.ok(!html.includes("drop_off") && !html.includes("cantonese"));
+    assert.equal([...html.matchAll(new RegExp(`data-filter="${key}" data-value="${label}"`, "g"))].length, 1);
+  }
   const shown = renderStaffBoard(both, PEOPLE, { person: ALEX, filters: { status: "available", service: "Drop-off" } });
   assert.match(shown, /VT-V2/);
   assert.doesNotMatch(shown, /VT-V3/);
 });
 
-test("the board names the workflow and no taxpayer", () => {
+test("the board names the client and the workflow, and nothing else from the answers", () => {
   const html = board({ person: ALEX, filters: { status: "review" } });
   assert.match(html, /Drop-off/);
   assert.match(html, /Cantonese/);
   assert.match(html, new RegExp(describeStage("review_ready").label));
   // Alex prepared case-3, so the review claim is refused in place, with why.
   assert.match(html, /VT-CCCC-3333[\s\S]*prepared this case/i);
-  const withIdentifiers = renderStaffBoard(
+  const withAnswers = renderStaffBoard(
     [
       boardCase({
         answers: {
@@ -395,6 +397,8 @@ test("the board names the workflow and no taxpayer", () => {
           language: "english",
           tp_first_name: "Mei",
           tp_last_name: "Chen",
+          sp_first_name: "Bo",
+          tp_dob: "1960-05-12",
           addr_street: "123 Arch Street",
           addr_zip: "19107",
         },
@@ -403,10 +407,11 @@ test("the board names the workflow and no taxpayer", () => {
     PEOPLE,
     { person: ALEX },
   );
-  for (const identifier of ["Mei", "Chen", "Arch Street", "19107"])
-    assert.ok(!withIdentifiers.includes(identifier), identifier);
-  assert.doesNotMatch(withIdentifiers, /\$/);
-  assert.doesNotMatch(withIdentifiers, /refund|routing|deposit/i);
+  assert.match(withAnswers, />Mei Chen<\/button>/);
+  for (const identifier of ["Bo<", "1960", "Arch Street", "19107"])
+    assert.ok(!withAnswers.includes(identifier), identifier);
+  assert.doesNotMatch(withAnswers, /\$/);
+  assert.doesNotMatch(withAnswers, /refund|routing|deposit/i);
 });
 
 test("the board draws tabs with counts, a search box and one table", () => {
@@ -417,7 +422,7 @@ test("the board draws tabs with counts, a search box and one table", () => {
     assert.match(
       html,
       new RegExp(
-        `data-action="set-board-filter" data-filter="status" data-value="${value}" aria-pressed="${value === "review"}"[^>]*>[^<]*<span class="tab-count">${count}</span>`,
+        `data-action="set-board-filter" data-filter="status" data-value="${value}" aria-pressed="${value === "review"}"[^>]*>(?:[^<]|</?span(?: class="tab-(?:label|lead|name)")?>)*<span class="tab-count">${count}</span>`,
       ),
     );
   assert.match(html, /Showing 2 of 5 cases/);
@@ -426,8 +431,10 @@ test("the board draws tabs with counts, a search box and one table", () => {
   assert.match(html, /<table class="board-table">/);
   assert.equal((html.match(/<tr class="board-row/g) ?? []).length, 2);
   // Mine / Everyone shows on the waiting tabs only.
-  assert.match(html, /data-filter="assignment" data-value="mine"/);
-  assert.doesNotMatch(board({ person: ALEX }), /data-filter="assignment"/);
+  assert.match(html, /id="menu-filter-assignment"[^>]*aria-label="Whose cases: Everyone"/);
+  assert.match(board({ person: ALEX, filters: { status: "preparation" } }), /menu-filter-assignment/);
+  assert.doesNotMatch(board({ person: ALEX }), /menu-filter-assignment/);
+  assert.doesNotMatch(board({ person: ALEX, filters: { status: "review", search: "VT-" } }), /menu-filter-assignment/);
   // The current persona reads as "You", and their rows are marked and first.
   assert.match(html, /<tr class="board-row own">[\s\S]*?VT-CCCC-3333/);
   assert.match(html, /<strong class="you">You<\/strong>/);
@@ -462,20 +469,21 @@ test("the search box shows the in-progress draft over the saved search", () => {
   assert.match(noDraft, /<input id="field-board-search" name="boardSearch" type="search" value="VT-AAAA"/);
   // The submit button carries a stable id so the wiring layer can restore
   // focus to the field after a search or a clear.
-  assert.match(noDraft, /<button id="board-search-submit" class="btn secondary" type="submit">/);
+  assert.match(noDraft, /<button id="board-search-submit" type="submit" aria-label="Find">/);
 });
 
 test("search results replace the tab, and empty states say what to do", () => {
   const found = board({ person: ALEX, filters: { status: "review", search: "eeee" } });
-  assert.match(found, /Search results/);
+  assert.match(found, /<h2>Search results<\/h2>/);
   assert.match(found, /Showing 1 of 5 cases/);
   assert.ok(shows(found, "VT-EEEE-5555"), "a closed case is reachable by search");
-  assert.match(found, /aria-pressed="false"[^>]*>Waiting for review/);
+  assert.match(found, /aria-pressed="false"[^>]*><span class="tab-label"><span class="tab-lead">Waiting for <\/span><span class="tab-name">review<\/span>/);
   assert.match(found, /data-action="set-board-filter" data-filter="search" data-value=""/);
 
   const none = board({ person: ALEX, filters: { search: "ZZZZ" } });
   assert.match(none, /No case matches “ZZZZ”\./);
-  assert.match(none, /data-action="clear-board-filters"/);
+  // Clear search is beside the results' heading, so the empty state doesn't repeat it.
+  assert.equal(none.match(/>Clear search</g).length, 1);
 
   const quiet = renderStaffBoard([], PEOPLE, { person: ALEX });
   assert.match(quiet, /Nothing to claim right now/);
@@ -483,9 +491,53 @@ test("search results replace the tab, and empty states say what to do", () => {
   assert.match(mineOnly, /Nothing of yours is waiting for preparation\./);
   const narrowed = board({ person: ALEX, filters: { language: "Polish" } });
   assert.match(narrowed, /Nothing on this tab matches these filters\./);
-  assert.match(narrowed, /data-action="clear-board-filters"/);
+  // Clear is beside the menus, once; the empty state undoes one filter at a time.
+  assert.equal(narrowed.match(/>Clear</g).length, 1);
+  assert.match(narrowed, /class="btn secondary" data-action="set-board-filter" data-filter="language" data-value="all">Show all languages</);
+  assert.doesNotMatch(narrowed, /Show every service/);
+  assert.match(board({ person: ALEX, filters: { service: "Online" } }), /data-filter="service" data-value="all">Show every service</);
+  assert.match(board({ person: ALEX, filters: { search: "ZZZZ", language: "Polish" } }), />Show all languages</);
+  assert.doesNotMatch(quiet, />Clear|Show all|Show every/);
   // The finished-case hint is always there.
-  assert.match(quiet, /find one by its Application ID/);
+  assert.match(quiet, /find one by its client number or Application ID/);
+});
+
+const boardChoice = (html, key, value) =>
+  Number(html.match(new RegExp(`data-filter="${key}" data-value="${value}"[^>]*>.*?class="menu-count">(\\d+)<`))[1]);
+
+test("the board's menus count the rows each choice would leave", () => {
+  const cases = [
+    boardCase({ id: "a", answers: { service: "Online", language: "Cantonese" } }),
+    boardCase({ id: "b", answers: { service: "Drop-off", language: "Cantonese" } }),
+    boardCase({ id: "c", answers: { service: "Online", language: "Mandarin" } }),
+    boardCase({ id: "d", stage: "preparing", preparerId: "alex", answers: { service: "Online", language: "Mandarin" } }),
+    boardCase({ id: "e", stage: "preparing", preparerId: "morgan", answers: { service: "Online", language: "Cantonese" } }),
+  ];
+  const at = (filters, menu) => renderStaffBoard(cases, PEOPLE, { person: ALEX, filters, openMenu: `filter-${menu}` });
+  // The chosen tab, and the other filter.
+  assert.equal(boardChoice(at({}, "language"), "language", "Cantonese"), 2);
+  assert.equal(boardChoice(at({ service: "Online" }, "language"), "language", "Cantonese"), 1);
+  assert.equal(boardChoice(at({ service: "Online" }, "language"), "language", "all"), 2);
+  assert.equal(boardChoice(at({ language: "Mandarin" }, "service"), "service", "Drop-off"), 0);
+  const waiting = { status: "preparation" };
+  assert.equal(boardChoice(at(waiting, "assignment"), "assignment", "anyone"), 2);
+  assert.equal(boardChoice(at(waiting, "assignment"), "assignment", "mine"), 1);
+  assert.equal(boardChoice(at({ ...waiting, language: "Cantonese" }, "assignment"), "assignment", "mine"), 0);
+  assert.equal(boardChoice(at({ ...waiting, assignment: "mine" }, "language"), "language", "Cantonese"), 0);
+  // In search results, the rows the search found.
+  assert.equal(boardChoice(at({ search: "VT-" }, "language"), "language", "Cantonese"), 3);
+});
+
+test("Service is a menu only with two services, and Clear resets the board's three filters", () => {
+  assert.match(board({ person: ALEX }), /id="menu-filter-service"/);
+  const one = renderStaffBoard([boardCase(), boardCase({ id: "x" })], PEOPLE, { person: ALEX });
+  assert.doesNotMatch(one, /menu-filter-service|menu-filter-language|aria-label="Filters"|>Clear</);
+  const mineOn = board({ person: ALEX, filters: { status: "review", assignment: "mine" } });
+  assert.match(mineOn, /id="menu-filter-assignment" class="menu-button is-on"/);
+  assert.match(mineOn, /data-action="clear-filters" id="clear-filters" data-keys="language,service,assignment">Clear</);
+  // Mine changes nothing on Unclaimed, so there is nothing there to clear.
+  assert.doesNotMatch(board({ person: ALEX, filters: { assignment: "mine" } }), />Clear</);
+  assert.doesNotMatch(board({ person: ALEX }), />Clear</);
 });
 
 test("reminders are shown on the case page, not the board", () => {
@@ -498,8 +550,8 @@ test("reminders are shown on the case page, not the board", () => {
     }),
     ALEX,
   );
-  assert.match(reminded, /Last reminded<\/span><strong>Sep 11[^<]*by Sam/);
-  assert.match(renderStaffCase(staffCase(), ALEX), /Last reminded<\/span><strong>Not reminded yet/);
+  assert.match(reminded, /<dt>Last reminded<\/dt><dd>Sep 11[^<]*by Sam<\/dd>/);
+  assert.doesNotMatch(renderStaffCase(staffCase(), ALEX), /Last reminded|Not reminded yet/);
   // Sending a reminder is the office's own screen, not this one.
   assert.doesNotMatch(reminded, /data-case-action="REMIND"/);
 });
@@ -1042,7 +1094,7 @@ test("findings, notes and names are escaped on the way out", () => {
           id: 'case"1',
           reference: nasty,
           stage: "preparation_ready",
-          answers: { service: nasty, language: nasty },
+          answers: { service: nasty, language: nasty, tp_first_name: nasty },
           updatedAt: "2026-09-12T16:30:00.000Z",
         },
         PEOPLE,
@@ -1446,12 +1498,13 @@ test("the Filing panel renders nothing before E-filed, and reads a client-shaped
   assert.match(bare, /Waiting for an answer/);
 });
 
-test("the staff case page puts the Filing panel after the next step", () => {
+test("the staff Overview is the next step, then Case details, then Filing", () => {
   const html = renderStaffCase(
     staffCase({ stage: "rejected", filingAttempts: ATTEMPTS }),
     ALEX,
   );
-  assert.ok(html.indexOf('id="next-step-title"') < html.indexOf(">Filing</h2>"));
+  const at = ['id="next-step-title"', 'id="details-title"', ">Filing</h2>"].map((mark) => html.indexOf(mark));
+  assert.ok(at[0] > 0 && at[0] < at[1] && at[1] < at[2], String(at));
   assert.match(html, /Site coordinator to correct the SSN/);
 });
 
@@ -1470,35 +1523,112 @@ test("the filing actions have their history sentences", () => {
   assert.equal(EVENT_SENTENCES.RETURN_TO_SIGNING, "returned the case to signing");
 });
 
-test("the case header names the case, its stage and its people", () => {
+test("the case header card holds the stage, the people and the Application ID", () => {
   const html = caseHeader(staffCase({ stage: "reviewing", preparerId: "alex", reviewerId: "morgan" }), MORGAN);
-  assert.match(html, /<h2 id="case-title" tabindex="-1">VT-AB2C-DE3F<\/h2>/);
-  assert.match(html, /class="badge prep"/);
+  assert.match(html, /^<section class="panel staff-header" aria-label="Case progress">/);
+  assert.match(html, /<strong class="lifecycle-stage">Review in progress<\/strong>/);
   assert.match(html, /<ol id="case-lifecycle" class="lifecycle"/);
-  assert.match(html, /Preparer<\/small> Alex/);
-  assert.match(html, /Reviewer<\/small> <strong class="you">You<\/strong>/);
-  assert.match(html, /Signed in as Morgan\./);
+  assert.match(html, /Preparer<\/span> <b>Alex<\/b>/);
+  assert.match(html, /Reviewer<\/span> <b><strong class="you">You<\/strong><\/b>/);
+  assert.match(html, /Application ID <\/span><span id="case-reference">VT-AB2C-DE3F<\/span>/);
+  // The title is the page's own (views.mjs), and the side menu names the person.
+  assert.doesNotMatch(html, /<h[1-3]|case-title|Signed in as/);
   assert.match(caseHeader(staffCase(), null), /This account isn(?:'|&#39;)t linked to a volunteer yet\. Ask your site coordinator\./);
 });
 
-test("a staff account's case header says who is signed in", () => {
+test("the case header says an account has no volunteer only when it has no person", () => {
   const riley = { id: "riley", name: "Riley Park", capabilities: ["prepare"] };
   const staff = caseHeader(staffCase(), riley, { access: "staff", personId: "riley", personName: "Riley Park" });
-  assert.match(staff, /Signed in as Riley Park\./);
-  assert.doesNotMatch(staff, /Acting as/);
-  // The principal's own name stands in when the roster has not loaded yet.
-  assert.match(
+  assert.doesNotMatch(staff, /Riley Park|Acting as|linked to a volunteer/);
+  // The principal's own name says there is one when the roster has not loaded yet.
+  assert.doesNotMatch(
     caseHeader(staffCase(), null, { access: "staff", personId: "riley", personName: "Riley Park" }),
-    /Signed in as Riley Park\./,
+    /linked to a volunteer/,
   );
 });
 
-test("case details keep the rows the story and the office read", () => {
-  const html = caseDetails(staffCase({ intakeVerified: true, lastRemindedAt: "2026-09-11T14:00:00.000Z", lastRemindedByPersonId: "sam" }));
-  for (const label of ["Stage", "Preparation version", "Intake checks", "Preparer", "Reviewer", "Last reminded", "Updated"])
-    assert.match(html, new RegExp(`<div class="detail-row"><span>${label}</span>`), label);
-  assert.match(html, /<span>Intake checks<\/span><strong>Recorded<\/strong>/);
-  assert.match(html, /<span>Preparer<\/span><strong>Alex<\/strong>/);
+const factsOf = (html) => [...html.matchAll(/<dt>([^<]*)<\/dt><dd>([^<]*)<\/dd>/g)].map((m) => [m[1], m[2]]);
+
+test("case details list the facts that have happened, and no fact the header card shows", () => {
+  const html = caseDetails(staffCase({ intakeVerified: true, preparationVersion: 2, lastRemindedAt: "2026-09-11T14:00:00.000Z", lastRemindedByPersonId: "sam" }));
+  const facts = factsOf(html);
+  assert.deepEqual(facts.map(([label]) => label), ["Intake checks", "Updated", "Return version", "Prepared by", "Last reminded"]);
+  assert.equal(facts[0][1], "Recorded");
+  assert.equal(facts[2][1], "2");
+  assert.equal(facts[3][1], "Alex");
+  assert.match(facts[4][1], /^Sep 11.* by Sam$/);
+  assert.match(html, /<section class="panel case-details" aria-labelledby="details-title">/);
+  // The facts alone: the office's page has no milestones and no review.
+  assert.doesNotMatch(html, /<h3/);
+  assert.match(caseDetails(staffCase({ participants: ["<b>"] })), /<dd>Unknown person<\/dd>/);
+});
+
+test("case details of a case nobody has started name no version, no milestone and no review", () => {
+  const html = renderStaffCase(
+    staffCase({ stage: "preparation_ready", intakeVerified: false, preparationVersion: 0, preparerId: null, reviewerId: null, participants: [], reviews: [] }),
+    ALEX,
+  );
+  const details = html.slice(html.indexOf('id="details-title"'), html.indexOf('id="case-panel-intake"'));
+  assert.deepEqual(factsOf(details).map(([label]) => label), ["Updated"]);
+  assert.doesNotMatch(details, /<h3|Not prepared yet|Not recorded yet|Nobody yet|Not reminded yet|No review attempt|TaxSlayer/);
+});
+
+test("while a return is prepared or corrected, Case details says it is prepared in TaxSlayer", () => {
+  for (const stage of ["preparing", "corrections_required"])
+    assert.match(
+      caseDetails(staffCase({ stage }), { work: true }),
+      /<h3 id="milestones-title">Preparation milestones<\/h3><p class="field-note">ViTally records the milestone only\. The return itself is prepared by hand in TaxSlayer\. Nothing here signs or files a return\.<\/p>/,
+      stage,
+    );
+  for (const stage of ["preparation_ready", "review_ready", "reviewing", "accepted"])
+    assert.doesNotMatch(caseDetails(staffCase({ stage }), { work: true }), /TaxSlayer\. Nothing here/, stage);
+});
+
+test("a case waiting for a reviewer says so, and who it can't be", () => {
+  const waiting = (over) => caseDetails(staffCase({ stage: "review_ready", preparationVersion: 1, reviews: [], ...over }), { work: true });
+  const html = waiting({});
+  assert.match(html, /<h3 id="review-title">Review<\/h3><p>Waiting for a reviewer\. It can&#39;t be someone who prepared this return\.<\/p>/);
+  // A resubmitted return waits again, and its earlier attempt stays.
+  const again = waiting({ preparationVersion: 2, reviews: [{ id: "r0", preparationVersion: 1, status: "corrections_requested", findings: "Fix it.", reviewerId: "morgan" }] });
+  assert.match(again, /Waiting for a reviewer\./);
+  assert.match(again, /Fix it\./);
+  assert.doesNotMatch(caseDetails(staffCase({ stage: "reviewing" }), { work: true }), /Waiting for a reviewer/);
+});
+
+test("a version waiting for a reviewer without a questionnaire says none was recorded", () => {
+  const waiting = (over) => caseDetails(staffCase({ stage: "review_ready", preparationVersion: 1, reviews: [], ...over }), { work: true });
+  const line = "No questionnaire was recorded for this version.";
+  const count = (html) => html.split(line).length - 1;
+  assert.match(
+    waiting({}),
+    /<h4>Version 1<\/h4><h5>Preparer's answers<\/h5><p class="muted">No questionnaire was recorded for this version\.<\/p>/,
+  );
+  // A resubmitted version, beside its earlier attempt, which has its answers.
+  const again = waiting({
+    preparationVersion: 2,
+    reviews: [reviewRow({ preparationVersion: 1, status: "corrections_requested" })],
+    preparerQuestionnaires: [prepQ()],
+  });
+  assert.equal(count(again), 1);
+  assert.match(again, /<h4>Version 2<\/h4><h5>Preparer's answers<\/h5><p class="muted">No questionnaire/);
+  // Said once: not when the version has its answers, nor again beside its own attempt.
+  assert.equal(count(waiting({ preparerQuestionnaires: [prepQ()] })), 0);
+  assert.equal(count(waiting({ reviews: [reviewRow({ preparationVersion: 1 })] })), 1);
+});
+
+test("the preparer's answers show once they are sent, before a reviewer opens an attempt", () => {
+  const html = caseDetails(
+    staffCase({ stage: "review_ready", preparationVersion: 1, reviews: [], preparerQuestionnaires: [prepQ()] }),
+    { work: true },
+  );
+  assert.match(html, /<h4>Version 1<\/h4>/);
+  assert.equal((html.match(/<h5>Preparer's answers<\/h5>/g) ?? []).length, 1);
+  // With its attempt open, they show in the attempt and nowhere else.
+  const open = caseDetails(
+    staffCase({ stage: "reviewing", preparationVersion: 1, reviews: [reviewRow({ preparationVersion: 1 })], preparerQuestionnaires: [prepQ()] }),
+    { work: true },
+  );
+  assert.equal((open.match(/<h5>Preparer's answers<\/h5>/g) ?? []).length, 1);
 });
 
 // ---------------------------------------------------------------------------
@@ -1561,12 +1691,11 @@ test("your next step offers the one action that fits, or says who the case waits
   );
 });
 
-test("the staff case page is five tabs, with each action in exactly one place", () => {
+test("the staff case page is its tabs, with each action in exactly one place", () => {
   const html = renderStaffCase(staffCase({ stage: "reviewing", preparerId: "alex", reviewerId: "morgan", participants: ["alex"], reviews: [{ id: "r1", status: "open", preparationVersion: 1 }] }), MORGAN, { caseTab: "documents" });
-  assert.match(html, /<h2 id="case-title" tabindex="-1">/);
   for (const [key] of CASE_TABS) assert.match(html, new RegExp(`id="case-panel-${key}"`));
   assert.match(html, /id="case-tab-documents" aria-controls="case-panel-documents" aria-selected="true"/);
-  assert.match(html, /id="case-panel-overview"[^>]*hidden>[\s\S]*Your next step[\s\S]*Case details[\s\S]*Preparation milestones[\s\S]*Independent review/);
+  assert.match(html, /id="case-panel-overview"[^>]*hidden>[\s\S]*Your next step[\s\S]*Case details[\s\S]*<h3 id="review-title">Review<\/h3>/);
   assert.equal((html.match(/data-case-action="APPROVE_REVIEW"/g) ?? []).length, 1);
   assert.match(html, /id="case-panel-intake"[^>]*>[\s\S]*What the client told us/);
   assert.match(html, /id="case-panel-history"[^>]*>[\s\S]*History/);
@@ -1674,18 +1803,20 @@ test("searching a client number through the board finds a case on no tab", () =>
   assert.ok(!html.includes("VT-NNNN-0094"));
 });
 
-test("a board row shows the client number before the reference, a draft says none yet", () => {
+test("a board row shows the client number, then the name, and never the reference in its text", () => {
   const rows = [
-    boardCase({ id: "n-1", reference: "VT-NNNN-0093", stage: "preparation_ready", clientNumber: 93, season: 2025 }),
+    boardCase({ id: "n-1", reference: "VT-NNNN-0093", stage: "preparation_ready", clientNumber: 93, season: 2025, answers: { tp_first_name: "Wei", tp_last_name: "Chen" } }),
     boardCase({ id: "n-2", reference: "VT-NNNN-0095", stage: "draft", clientNumber: null }),
   ];
   const html = renderStaffBoard(rows, PEOPLE, { person: ALEX, filters: { search: "VT-NNNN" } });
   assert.match(html, /<th scope="col">Client<\/th>/);
   assert.match(
     html,
-    /<span class="client-number">#093<\/span><button class="board-reference" data-action="open-case" data-case-id="n-1">VT-NNNN-0093<\/button>/,
+    /<span class="client-number">#093<\/span><button class="board-reference" data-action="open-case" data-case-id="n-1" data-reference="VT-NNNN-0093">Wei Chen<\/button>/,
   );
-  assert.match(html, /No number yet/);
+  assert.match(html, /No number yet<\/span><button[^>]*data-reference="VT-NNNN-0095">No name yet<\/button>/);
+  const rowsText = html.slice(html.indexOf("<tbody>"), html.indexOf("</tbody>")).replace(/<[^>]*>/g, " ");
+  assert.doesNotMatch(rowsText, /VT-/);
 });
 
 // The masked phone on the work board (D5, DESIGN.md §8): the case page's
@@ -1716,18 +1847,31 @@ test("listPhone: a dash with no phone, the mask with a per-row id otherwise", ()
   assert.doesNotMatch(theirs, /id="/);
 });
 
-test("the board's Phone column comes right after Stage", () => {
+test("the board's Phone column comes right after Stage, and Unclaimed has none", () => {
   const html = phoneBoard(ALEX);
   const headers = [...html.matchAll(/<th scope="col">([^<]*)<\/th>/g)].map((match) => match[1]);
   assert.deepEqual(headers.slice(0, 8), ["Client", "Stage", "Phone", "Language", "Service", "Preparer", "Reviewer", "Updated"]);
-  const row = boardRowOf(html, "VT-PHON-0001");
+  const row = boardRowOf(html, "VT-PHON-0002");
   assert.ok(row.indexOf('class="badge') < row.indexOf("phone-mask"), "the phone is not after the stage");
   assert.ok(row.indexOf("phone-mask") < row.indexOf("English"), "the phone is not before the language");
+  const at = (status) => renderStaffBoard(PHONE_BOARD, PEOPLE, { person: OLIVE, filters: { status } });
+  assert.doesNotMatch(at("available"), /Phone<\/th>|board-phone|data-label="Phone"|0123/);
+  assert.match(at("preparation"), /<th scope="col">Stage<\/th><th scope="col">Phone<\/th>/);
 });
 
-test("an available case and someone else's case show the locked phone", () => {
-  for (const [person, reference] of [[ALEX, "VT-PHON-0001"], [MORGAN, "VT-PHON-0002"]]) {
-    const row = boardRowOf(phoneBoard(person), reference);
+test("a search shows an unclaimed case with no phone, not even masked, whoever looks", () => {
+  for (const person of [ALEX, MORGAN, OLIVE]) {
+    const row = boardRowOf(phoneBoard(person), "VT-PHON-0001");
+    assert.match(row, /<td class="board-phone-cell" data-label="Phone">—<\/td>/);
+    assert.doesNotMatch(row, /0123|phone-mask/, person.name);
+  }
+});
+
+test("someone else's case, and one waiting for a reviewer, show the locked phone", () => {
+  const waiting = boardCase({ id: "review-1", reference: "VT-PHON-0006", stage: "review_ready", preparerId: "alex", phone: PHONE });
+  for (const [person, reference] of [[MORGAN, "VT-PHON-0002"], [MORGAN, "VT-PHON-0006"]]) {
+    const html = renderStaffBoard([...PHONE_BOARD, waiting], PEOPLE, { person, filters: { search: "VT-PHON" } });
+    const row = boardRowOf(html, reference);
     assert.match(row, /<span class="phone-mask is-locked" title="Claim this case to see the full number">/);
     assert.match(row, /\(•••\) •••-0123/);
     assert.doesNotMatch(row, /tabindex/);
@@ -1736,10 +1880,9 @@ test("an available case and someone else's case show the locked phone", () => {
   }
 });
 
-test("the viewer's own case, and any case for office staff, show the revealable phone", () => {
+test("the viewer's own case, and any claimed case for office staff, show the revealable phone", () => {
   for (const [person, reference, id] of [
     [ALEX, "VT-PHON-0002", "mine-1"],
-    [OLIVE, "VT-PHON-0001", "open-1"],
     [OLIVE, "VT-PHON-0002", "mine-1"],
   ]) {
     const row = boardRowOf(phoneBoard(person), reference);
@@ -1766,26 +1909,37 @@ test("in a board row the case link comes before the phone", () => {
   assert.ok(row.indexOf('class="board-reference"') < row.indexOf("phone-mask"));
 });
 
-test("the board's note keeps workflow only and says phones stay masked", () => {
-  const html = phoneBoard(ALEX);
-  assert.match(html, /This board shows workflow only: no taxpayer names, no addresses and no document contents\./);
-  assert.match(html, /Phone numbers stay masked: on cases you work on, hover over or tab to a number to see it\./);
+test("the board's note says why names show, how to find the rest, and that phones stay masked", () => {
+  assert.ok(
+    phoneBoard(ALEX).includes(
+      ">Names are shown so you can recognize returning clients. Submitted, approved and closed cases are not on these tabs; find one by its client number or Application ID. Phone numbers stay masked: on cases you work on, hover over or tab to a number to see it.</p>",
+    ),
+  );
+});
+
+test("the page's own title is the board's only heading, until a search", () => {
+  const html = board({ person: ALEX });
+  assert.match(html, /^<section class="panel staff-board" aria-label="Cases">/);
+  assert.doesNotMatch(html, /<h2/);
+  assert.doesNotMatch(html, /Clear search/);
+  assert.match(renderStaffBoard([], PEOPLE, { person: ALEX, list: "loading" }), /^<section class="panel staff-board" aria-label="Cases"><p/);
 });
 
 test("the board search box asks for a client number or an Application ID", () => {
   const html = board({ person: ALEX });
   assert.match(html, /<label class="sr-only" for="field-board-search">Find a client # or Application ID<\/label>/);
-  assert.match(html, /id="field-board-search"[^>]*placeholder="Find a client # or Application ID"/);
+  assert.match(html, /id="field-board-search"[^>]*placeholder="Client # or Application ID"/);
+  // The magnifier inside the box is the button; it has no visible word.
+  const find = html.match(/<button id="board-search-submit"[^>]*>([^]*?)<\/button>/);
+  assert.match(find[0], /type="submit" aria-label="Find"/);
+  // The keyboard reaches the box first; the stylesheet draws the magnifier at its left.
+  assert.ok(html.indexOf('id="field-board-search"') < html.indexOf('id="board-search-submit"'));
+  assert.equal(find[1].replace(/<[^>]*>/g, "").trim(), "");
 });
 
-test("the case header shows the client number above the heading, after it in reading order", () => {
+test("the case header leaves the client number to the page's title", () => {
   const html = caseHeader(staffCase({ clientNumber: 93, season: 2025 }), MORGAN);
-  // The heading comes first in the DOM so heading navigation lands on it and
-  // reads the number next; CSS lifts the number above it on screen.
-  assert.match(html, /<div class="case-title-row"><h2 id="case-title" tabindex="-1">VT-AB2C-DE3F<\/h2><div class="case-client-number">Client #093<\/div>/);
-  assert.doesNotMatch(html, /case-client-number[\s\S]*<h2 id="case-title"/);
-  const draft = caseHeader(staffCase({ stage: "draft", clientNumber: null }), MORGAN);
-  assert.match(draft, /<div class="case-client-number">No number yet<\/div>/);
+  assert.doesNotMatch(html, /#093/);
 });
 
 test("a submit entry names the client number the server assigned", () => {
@@ -1830,7 +1984,7 @@ const without = (record, ...ids) => ({
   ...record,
   answers: Object.fromEntries(Object.entries(record.answers).filter(([id]) => !ids.includes(id))),
 });
-const v2Panel = (record, person = SAM) => answersPanel(record, { person });
+const v2Panel = (record, person = SAM, openPanels = []) => answersPanel(record, { person, openPanels });
 const D5_SENTENCE =
   "Contact details are shown to the office, and to the preparer and reviewer once the case is claimed.";
 
@@ -1886,16 +2040,116 @@ test("htmlRow is detailRow's markup without escaping the value", () => {
   assert.equal(htmlRow("A & B", "x"), '<div class="detail-row"><span>A &amp; B</span><strong>x</strong></div>');
 });
 
+// The folding sections: their button, and each part's sub-heading and rows as
+// "classes|question|answer|" (icons and tags out).
+const rowText = (html) => html.replace(/<svg[\s\S]*?<\/svg>/g, "").replace(/<[^>]+>/g, "|").replace(/\|+/g, "|");
+const answerSections = (html) =>
+  html
+    .split('<section class="panel answers-step">')
+    .slice(1)
+    .map((section) => {
+      const [, head, bodyTag, body] = /^<h3>(<button[\s\S]*?<\/button>)<\/h3>(<div[^>]*>)([\s\S]*?)<\/section>/.exec(section);
+      return {
+        head,
+        bodyTag,
+        title: /<span class="answers-title">([^<]*)/.exec(head)[1],
+        step: /data-step="([^"]*)"/.exec(head)[1],
+        unsure: /<span class="answers-unsure">([^<]*)/.exec(head)?.[1] ?? null,
+        parts: body
+          .split('<div class="answers-sub">')
+          .slice(1)
+          .map((part) => ({
+            title: /<h4>([^<]*)/.exec(part)?.[1] ?? null,
+            rows: part
+              .split(/(?=<div class="detail-row)/)
+              .filter((row) => row.startsWith('<div class="detail-row'))
+              .map((row) => /class="([^"]*)"/.exec(row)[1] + rowText(row)),
+          })),
+      };
+    });
+
+// Every kind of row: two "Not sure" income answers and one in the household, a
+// required answer missing, both members, the phones.
+const everyRowCase = () =>
+  without(
+    v2Case({
+      married: true,
+      answers: {
+        inc_tips: "not_sure",
+        inc_wages: "not_sure",
+        has_household_members: "yes",
+        hh: [
+          { member_id: "a".repeat(32), first_name: "Lin", last_name: "Chen", dob: "2015-03-14", relationship: "son_daughter", us_citizen: "not_sure", fulltime_student: "yes" },
+          { member_id: "b".repeat(32), first_name: "Bo", last_name: "Chen", dob: "2017-03-14", relationship: "son_daughter", us_citizen: "yes", fulltime_student: "yes" },
+        ],
+      },
+    }),
+    "tp_occupation",
+  );
+
+// The fixture is what the panel showed before its steps folded
+// (change streamline-work-lists-and-case-page).
+test("folding the answers keeps every question, answer and wording, in the same order", () => withTaxYear(2025, () => {
+  const before = JSON.parse(readFileSync(new URL("./fixtures/staff-answers-rows.json", import.meta.url), "utf8"));
+  const now = answerSections(v2Panel(everyRowCase()));
+  assert.ok(before.flatMap((step) => step.parts.flatMap((part) => part.rows)).length > 60);
+  assert.deepEqual(
+    now.map(({ title, parts }) => ({ step: title, parts })),
+    // Only a sub-heading that repeats its section's title is gone.
+    before.map(({ step, parts }) => ({
+      step,
+      parts: parts.map((part) => ({ title: part.title === step ? null : part.title, rows: part.rows })),
+    })),
+  );
+}));
+
+test("the answers open folded: each step is a button in a heading, and its body is hidden", () => {
+  const html = v2Panel(everyRowCase());
+  const sections = answerSections(html);
+  assert.deepEqual(sections.map((section) => section.step), ["before", "about", "household", "income", "expenses", "refund"]);
+  for (const { step, head, bodyTag } of sections) {
+    assert.match(head, new RegExp(`^<button type="button" [^>]*id="answers-toggle-${step}"[^>]*data-action="toggle-answers" data-step="${step}" aria-expanded="false" aria-controls="answers-${step}">`));
+    assert.equal(bodyTag, `<div id="answers-${step}" class="answers-body" hidden>`);
+  }
+  assert.match(html, /<button type="button" class="btn text" data-action="open-all-answers" id="answers-fold">Open all<\/button>/);
+});
+
+test("only the opened answer sections are open, on both case pages", () => {
+  const record = everyRowCase();
+  const opened = (html) => answerSections(html).filter(({ bodyTag }) => !bodyTag.includes(" hidden")).map(({ step }) => step);
+  const page = renderStaffCase(record, SAM, { openPanels: ["edit-contact", "answers:income"] });
+  assert.deepEqual(opened(page), ["income"]);
+  assert.match(page, /data-step="income" aria-expanded="true" aria-controls="answers-income"/);
+  assert.match(page, /data-step="about" aria-expanded="false"/);
+  // An applicant's record or a board row shows the answers alone, and folds too.
+  const { participants, reviews, ...row } = record;
+  assert.deepEqual(opened(renderStaffCase(row, SAM, { openPanels: ["answers:about"] })), ["about"]);
+  // With every section open, the one button folds them.
+  const all = v2Panel(record, SAM, answerSections(page).map(({ step }) => `answers:${step}`));
+  assert.match(all, /data-action="close-all-answers" id="answers-fold">Close all<\/button>/);
+  assert.doesNotMatch(all, /open-all-answers|<div id="answers-[^>]* hidden>/);
+});
+
+test("a section's title counts its own Not sure answers", () => withTaxYear(2025, () => {
+  const html = v2Panel(everyRowCase());
+  assert.deepEqual(
+    answerSections(html).map(({ step, unsure }) => [step, unsure]),
+    [["before", null], ["about", null], ["household", "1 not sure"], ["income", "2 not sure"], ["expenses", null], ["refund", null]],
+  );
+  assert.match(html, /3 answers are "Not sure"\. Ask about them at the interview\./);
+}));
+
 test("a version-2 answers panel groups the answers by step and sub-step", () => {
   const html = v2Panel(v2Case({ answers: { tp_dob: "1961-04-12" } }));
   assert.match(html, /<h2 id="answers-title">What the client told us<\/h2>/);
   assert.match(html, /Wording used: Standard/);
   // Question steps only: the Documents and Review steps have no answer rows.
-  const steps = [...html.matchAll(/<section class="answers-step"><h3>([^<]*)<\/h3>/g)].map((m) => m[1]);
+  const steps = answerSections(html).map((section) => section.title);
   assert.deepEqual(steps.slice(0, 3), ["Before you start", "About you", "Household"]);
   assert.equal(steps.includes("Documents"), false);
   assert.equal(steps.includes("Review & submit"), false);
-  assert.match(html, /<h3>About you<\/h3><div class="answers-sub"><h4>About you<\/h4>/);
+  // The part with its section's own title starts without a sub-heading.
+  assert.doesNotMatch(html, /<h4>About you<\/h4>/);
   assert.match(html, /<h4>Mailing address<\/h4>/);
   assert.match(html, /Date of birth<\/span><strong>Apr 12, 1961<\/strong>/);
   // A household member, one row each.
@@ -2183,7 +2437,25 @@ const rowOf = (html, slot) => {
   assert.ok(start >= 0, `a row for ${slot}`);
   return html.slice(start, html.indexOf("</article>", start));
 };
-const MARK_ACTIONS = /data-action="(mark-card|move-card)"/g;
+const MARK_ACTIONS = /data-action="(mark-card|move-card|toggle-menu)"/g;
+// One card's row, with its status menu open. `actions` is every control that
+// acts, "group or status: words", the visible button apart from the menu's.
+const docId = (slot) => `doc-${slot.replace(/\./g, "-")}`;
+const openRow = (record, slot, person = SAM, ui = {}) => {
+  const row = rowOf(checklist(record, person, { ...ui, openMenu: docId(slot) }), slot);
+  const at = row.indexOf('<div class="menu ');
+  const cut = at < 0 ? row.length : at;
+  const actions = (html) =>
+    [...html.matchAll(/<button[^>]*data-action="(mark|move)-card"[^>]*data-(?:status|group)="([^"]*)"[^>]*>([\s\S]*?)<\/button>/g)].map(
+      ([, kind, value, words]) => `${kind} ${value}: ${words.replace(/<[^>]*>/g, "").replace("&#39;", "'")}`,
+    );
+  return {
+    row,
+    label: /data-action="toggle-menu"[^>]*><span>([^<]*)/.exec(row)?.[1].replace("&#39;", "'") ?? null,
+    button: actions(row.slice(0, cut)),
+    menu: actions(row.slice(cut)),
+  };
+};
 
 test("the checklist groups the client's cards under sub-step titles, in order", () => {
   const html = checklist(checklistCase());
@@ -2200,22 +2472,96 @@ test("the checklist groups the client's cards under sub-step titles, in order", 
   assert.ok(at("bank.household") < at("other.household"));
 });
 
-test("a marked card shows its status and the three marks", () => {
-  const row = rowOf(checklist(checklistCase()), "w2.household");
+// What each status offered before the menu, less the mark the card already has.
+test("each status keeps every action: the next step as a button, the rest in its menu", () => {
+  const card = (slotId, status, groupOverride = null) => checklistCase({ documentCards: [{ slotId, status, groupOverride }] });
+  const at = (slot, status, group) => {
+    const { label, button, menu } = openRow(card(slot, status, group), slot);
+    return [label, button, menu];
+  };
+  const LATER = "mark later: Later";
+  const NONE = "mark none: Don't have";
+  const RECEIVED = "mark received: Mark received";
+  const VERIFIED = "mark verified: Mark verified";
+  const NOT_DONE = "mark not_done: Mark as not done";
+  const slot = "w2.household";
+  assert.deepEqual(at(slot, null), ["Not done", [], [LATER, NONE]]);
+  assert.deepEqual(at(slot, "later"), ["Later", [], [NONE, NOT_DONE]]);
+  assert.deepEqual(at(slot, "none"), ["Don't have", [], [LATER, NOT_DONE]]);
+  assert.deepEqual(at(slot, "sent"), ["Uploaded · to check", [RECEIVED], [VERIFIED, LATER, NONE, NOT_DONE]]);
+  assert.deepEqual(at(slot, "received"), ["Received by PCDC", [VERIFIED], ["mark sent: Undo received", LATER, NONE]]);
+  assert.deepEqual(at(slot, "verified"), ["Verified by PCDC", [], ["mark received: Undo verified", LATER, NONE]]);
+  // Move comes last, in every status.
+  const maybe = `ssn.hh.${HH2}`;
+  for (const status of [null, "later", "none", "sent", "received", "verified"]) {
+    assert.equal(at(maybe, status)[2].at(-1), "move needed: Move to Needed", `${status}`);
+    assert.equal(at(maybe, status, "needed")[2].at(-1), "move maybe: Move to Maybe needed", `${status}, moved up`);
+  }
+  // The optional card has no Later, Don't have or Move.
+  const other = "other.household";
+  assert.deepEqual(at(other, "sent"), ["Uploaded · to check", [RECEIVED], [VERIFIED, NOT_DONE]]);
+  assert.deepEqual(at(other, "received"), ["Received by PCDC", [VERIFIED], ["mark sent: Undo received"]]);
+  assert.deepEqual(at(other, "verified"), ["Verified by PCDC", [], ["mark received: Undo verified"]]);
+});
+
+test("a closed status menu holds no action, and is named for its document and owner", () => {
+  const html = checklist(checklistCase());
+  assert.doesNotMatch(html, /role="menu"/);
+  const row = rowOf(html, `ssn.hh.${HH1}`);
+  assert.match(row, new RegExp(`id="menu-doc-ssn-hh-${HH1}"[^>]*data-menu="doc-ssn-hh-${HH1}"[^>]*aria-expanded="false" aria-label="Status of Social Security card or ITIN letter, Sam Rivera: Not done"`));
+  // Only the asked-for menu opens.
+  const open = checklist(checklistCase(), SAM, { openMenu: "doc-w2-household" });
+  assert.equal(open.match(/role="menu"/g).length, 1);
+  assert.match(rowOf(open, "w2.household"), /role="menu"/);
+});
+
+test("a refused action stays in the menu as text with its reason, and does nothing", () => {
+  const slot = `ssn.hh.${HH2}`;
+  const record = checklistCase({ documentCards: [{ slotId: slot, status: "sent" }] });
+  const refusal = { allowed: false, reason: "Only the office moves <this> one." };
+  const row = (rights) => rowOf(documentChecklist(record, rights, { openMenu: docId(slot) }), slot);
+  const noMove = row({ markDocumentCard: { allowed: true, reason: "" }, moveDocumentCard: refusal });
+  assert.match(noMove, /role="menuitem" aria-disabled="true"[^>]*><span class="menu-label">Move to Needed<small>Only the office moves &lt;this&gt; one\.<\/small>/);
+  assert.doesNotMatch(noMove, /move-card/);
+  assert.match(noMove, />Mark received<\/button>/);
+  const noMarks = row({ markDocumentCard: refusal, moveDocumentCard: { allowed: true, reason: "" } });
+  assert.doesNotMatch(noMarks, /mark-card/);
+  for (const words of ["Mark received", "Mark verified", "Later", "Don&#39;t have", "Mark as not done"])
+    assert.match(noMarks, new RegExp(`aria-disabled="true"[^>]*><span class="menu-label">${words}<small>Only the office`));
+  assert.match(noMarks, /data-action="move-card"/);
+});
+
+test("the list marks a document only when it is maybe needed, optional or moved up", () => {
+  const html = checklist(checklistCase());
+  const marks = (slot) => [...rowOf(html, slot).matchAll(/<span class="doc-mark">([^<]*)/g)].map((m) => m[1]);
+  assert.deepEqual(marks("w2.household"), []);
+  assert.deepEqual(marks(`ssn.hh.${HH1}`), ["Moved up by the office"]);
+  assert.deepEqual(marks(`ssn.hh.${HH2}`), ["Maybe needed"]);
+  assert.deepEqual(marks("other.household"), ["Optional"]);
+  assert.doesNotMatch(html, />\s*Needed</);
+});
+
+test("someone who may not set documents reads each status as text", () => {
+  const html = checklist(checklistCase({ preparerId: "someone-else" }), ALEX, { openMenu: "doc-w2-household" });
+  assert.doesNotMatch(html, /<button|role="menu"/);
+  assert.match(rowOf(html, "w2.household"), /<p class="doc-status is-later" id="doc-w2-household-status" tabindex="-1">[^]*Later<\/p>/);
+  assert.match(rowOf(html, "w2.household"), /Asked by: /);
+});
+
+test("a marked card shows its status and the other marks", () => {
+  const { row } = openRow(checklistCase(), "w2.household");
   assert.match(row, /id="doc-w2-household" data-slot="w2\.household" tabindex="-1"/);
   assert.match(row, /<strong class="doc-label">[^<]*W-2/);
   assert.match(row, /<p class="doc-owner">Client<\/p>/);
-  assert.match(row, /<p class="doc-status is-later" id="doc-w2-household-status" tabindex="-1">[^]*Later<\/p>/);
-  assert.match(row, /data-action="mark-card" data-slot="w2\.household" data-status="later"[^>]*>Later</);
-  assert.match(row, /data-status="none"[^>]*>Don(?:'|&#39;)t have</);
-  assert.match(row, /data-status="not_done"[^>]*>Mark as not done</);
-  assert.match(row, /Needed/);
+  assert.match(row, /<div class="menu doc-menu is-later"><button type="button" id="menu-doc-w2-household"[^>]*><span>Later<\/span>/);
+  assert.match(row, /data-action="mark-card" data-slot="w2\.household" data-status="none"[^>]*><span class="menu-label">Don(?:'|&#39;)t have</);
+  assert.match(row, /data-status="not_done"[^>]*><span class="menu-label">Mark as not done</);
   assert.doesNotMatch(row, /move-card/);
 });
 
 test("a card with no mark offers Later and Don't have, and no Mark as not done", () => {
-  const row = rowOf(checklist(checklistCase()), "photo_id.tp");
-  assert.match(row, /doc-status is-not_done[^>]*>[^]*Not done<\/p>/);
+  const { row } = openRow(checklistCase(), "photo_id.tp");
+  assert.match(row, /doc-menu is-not_done[^>]*>[^]*<span>Not done<\/span>/);
   assert.match(row, /data-status="later"/);
   assert.match(row, /data-status="none"/);
   assert.doesNotMatch(row, /data-status="not_done"/);
@@ -2224,21 +2570,20 @@ test("a card with no mark offers Later and Don't have, and no Mark as not done",
 });
 
 test("Maybe cards move up and back; a moved-up card says who moved it", () => {
-  const html = checklist(checklistCase());
-  const up = rowOf(html, `ssn.hh.${HH1}`);
-  assert.match(up, /Needed \(moved up by the office\)/);
-  assert.match(up, new RegExp(`data-action="move-card" data-slot="ssn\\.hh\\.${HH1}" data-group="maybe"[^>]*>Move to Maybe needed<`));
-  const maybe = rowOf(html, `ssn.hh.${HH2}`);
+  const up = openRow(checklistCase(), `ssn.hh.${HH1}`).row;
+  assert.match(up, /Moved up by the office/);
+  assert.match(up, new RegExp(`data-action="move-card" data-slot="ssn\\.hh\\.${HH1}" data-group="maybe"[^>]*><span class="menu-label">Move to Maybe needed<`));
+  const maybe = openRow(checklistCase(), `ssn.hh.${HH2}`).row;
   assert.match(maybe, /Maybe needed/);
-  assert.doesNotMatch(maybe, /moved up/);
-  assert.match(maybe, new RegExp(`data-action="move-card" data-slot="ssn\\.hh\\.${HH2}" data-group="needed"[^>]*>Move to Needed<`));
+  assert.doesNotMatch(maybe, /moved up/i);
+  assert.match(maybe, new RegExp(`data-action="move-card" data-slot="ssn\\.hh\\.${HH2}" data-group="needed"[^>]*><span class="menu-label">Move to Needed<`));
   assert.match(up, /Sam Rivera/);
 });
 
 test("the optional card has no marks, no status and no move", () => {
   const row = rowOf(checklist(checklistCase()), "other.household");
   assert.match(row, /Optional/);
-  assert.doesNotMatch(row, /doc-status|mark-card|move-card/);
+  assert.doesNotMatch(row, /doc-status|doc-menu|mark-card|move-card/);
 });
 
 test("the reason line names the question that asked for the card", () => {
@@ -2253,7 +2598,7 @@ test("the owner lines speak to the office; a household member keeps their name",
   const html = checklist(checklistCase());
   assert.match(rowOf(html, "w2.household"), /<p class="doc-owner">Client<\/p>/);
   assert.match(rowOf(html, "bank.household"), /<p class="doc-owner">Household<\/p>/);
-  assert.match(rowOf(html, `ssn.hh.${HH1}`), /<p class="doc-owner">Sam [^<]*<\/p>/);
+  assert.match(rowOf(html, `ssn.hh.${HH1}`), /<p class="doc-owner">Sam [^<]*</);
   assert.doesNotMatch(html, /<p class="doc-owner">(You|Your spouse|For you|For you and your spouse|For your household)<\/p>/);
   const married = checklist(checklistCase({ answers: { ...checklistCase().answers, marital_status: "married" } }));
   assert.match(rowOf(married, "w2.household"), /<p class="doc-owner">Client and spouse<\/p>/);
@@ -2270,12 +2615,12 @@ test("Alex sees marks and moves only on a case he prepares; Morgan only as its r
   assert.ok(forAlex.indexOf(refused) < forAlex.indexOf("<h3>"), "at the top of the checklist");
   assert.match(forAlex, /doc-row/, "the cards are still shown to read");
   const prepared = checklistCase({ preparerId: "alex" });
-  const mine = checklist(prepared, ALEX);
+  const mine = checklist(prepared, ALEX, { openMenu: docId(`ssn.hh.${HH2}`) });
   assert.match(mine, /data-action="mark-card"/);
   assert.match(mine, /data-action="move-card"/);
   assert.doesNotMatch(mine, /staff-reason/);
   const reviewed = checklistCase({ preparerId: "someone-else", reviewerId: "morgan" });
-  assert.match(checklist(reviewed, MORGAN), /data-action="move-card"/);
+  assert.match(checklist(reviewed, MORGAN, { openMenu: docId(`ssn.hh.${HH2}`) }), /data-action="move-card"/);
   assert.doesNotMatch(checklist(unclaimed, MORGAN), MARK_ACTIONS);
 });
 
@@ -2296,20 +2641,33 @@ test("document marks and moves follow one rule under two names", () => {
 });
 
 test("every mark and move is disabled while busy", () => {
-  const html = checklist(checklistCase(), SAM, { busy: true });
-  const buttons = html.match(/<button[^>]*data-action="(?:mark-card|move-card)"[^>]*>/g) ?? [];
-  assert.ok(buttons.length > 4);
-  for (const one of buttons) assert.match(one, /\sdisabled/);
-  const idle = checklist(checklistCase(), SAM, { busy: false });
-  for (const one of idle.match(/<button[^>]*data-action="(?:mark-card|move-card)"[^>]*>/g) ?? [])
-    assert.doesNotMatch(one, /\sdisabled/);
+  const slot = `ssn.hh.${HH2}`;
+  const record = checklistCase({ documentCards: [{ slotId: slot, status: "sent" }] });
+  const controls = (busy) => {
+    const { row } = openRow(record, slot, SAM, { busy });
+    return {
+      button: row.match(/<button[^>]*data-status="received"[^>]*>/)[0],
+      items: row.match(/<button[^>]*role="menuitem"[^>]*>/g),
+    };
+  };
+  const busy = controls(true);
+  assert.match(busy.button, /\sdisabled/);
+  assert.equal(busy.items.length, 5);
+  for (const item of busy.items) {
+    assert.match(item, /aria-disabled="true"/);
+    assert.doesNotMatch(item, /data-action/);
+  }
+  const idle = controls(false);
+  assert.doesNotMatch(idle.button, /\sdisabled/);
+  assert.equal(idle.items.length, 5);
+  for (const item of idle.items) assert.match(item, /data-action="(?:mark|move)-card"/);
 });
 
 test("same-day clients still show the full cards, with marks, to staff", () => {
   const record = checklistCase({ answers: { ...checklistCase().answers, service: "same_day" } });
-  const html = checklist(record);
+  const html = checklist(record, SAM, { openMenu: "doc-w2-household" });
   assert.match(html, /data-action="mark-card"/);
-  assert.match(html, /doc-status/);
+  assert.match(html, /doc-menu/);
   assert.doesNotMatch(html, /bring-list/);
 });
 
@@ -2366,6 +2724,7 @@ test("staff see an unmarried client's who answers as Yes/No, with the wording th
 test("the work board while its cases load, and when they couldn't", () => {
   const loading = renderStaffBoard([], PEOPLE, { person: ALEX, list: "loading" });
   assert.match(loading, /Loading cases…/);
+  assert.doesNotMatch(loading, /<h2/);
   assert.doesNotMatch(loading, /Nothing to claim right now|data-filter="status"|Showing 0/);
   const failed = renderStaffBoard([], PEOPLE, { person: ALEX, list: "failed" });
   assert.match(failed, /The cases couldn&#39;t load\./);
@@ -2390,12 +2749,19 @@ const tabOf = (html, key) => {
   const from = html.indexOf(`id="case-panel-${key}"`);
   return html.slice(from, html.indexOf('role="tabpanel"', from + 1));
 };
-const fieldsetOf = (html, legend) =>
-  html.match(new RegExp(`<fieldset[^>]*><legend>${legend}</legend>[\\s\\S]*?</fieldset>`))?.[0] ?? "";
-const radios = (fieldset) =>
-  [...fieldset.matchAll(/<input type="radio"[^>]*value="([a-z_]+)"[^>]*><span>([^<]+)<\/span>/g)].map((m) => [m[1], m[2]]);
-const checkedIn = (html) =>
-  [...html.matchAll(/name="([a-zA-Z]+)" value="([a-z_]+)"[^>]*checked/g)].map((m) => `${m[1]}=${m[2]}`);
+// The Log contact form's dropdowns: one select, its choices, and what each
+// select on the form is drawn with ("" is Choose).
+const selectOf = (html, name) =>
+  html.match(new RegExp(`<select [^>]*name="${name}"[^>]*>[^]*?</select>`))?.[0] ?? "";
+const CHOOSE = ["", "Choose"];
+const optionsOf = (html, name) =>
+  [...selectOf(html, name).matchAll(/<option value="([a-z_]*)"[^>]*>([^<]+)<\/option>/g)].map((m) => [m[1], m[2]]);
+const chosenIn = (html) =>
+  [...html.matchAll(/<select [^>]*name="([a-zA-Z]+)"[^]*?<\/select>/g)].map(
+    (m) => `${m[1]}=${m[0].match(/<option value="([a-z_]*)"[^>]* selected>/)?.[1]}`,
+  );
+const outcomeSet = (html, group) =>
+  html.match(new RegExp(`<fieldset data-outcome-group="${group}"[^>]*>[^]*?</fieldset>`))?.[0] ?? "";
 
 test("the case tabs include Contacts before History", () => {
   const html = renderStaffCase(staffCase(), ALEX);
@@ -2506,39 +2872,45 @@ test("an empty log", () => {
   assert.match(nobody, /This account isn(?:'|&#39;)t linked to a volunteer yet\. Ask your site coordinator\./);
 });
 
-test("the form's button groups and defaults", () => {
+test("the form's dropdowns and defaults", () => {
   const html = logContactForm(staffCase(), ALEX, { now: NOW_1745 });
   assert.match(html, /^<form class="staff-form contact-form" data-case-id="case-a">/);
   assert.match(html, /<h3>Log contact<\/h3>/);
-  assert.deepEqual(radios(fieldsetOf(html, "Direction")), [["outgoing", "We contacted"], ["incoming", "The client contacted us"]]);
-  assert.deepEqual(radios(fieldsetOf(html, "Method")), [
+  // The same keys and words as the button groups these replaced.
+  assert.deepEqual(optionsOf(html, "direction"), [["outgoing", "We contacted"], ["incoming", "The client contacted us"]]);
+  assert.deepEqual(optionsOf(html, "method"), [
     ["phone", "Phone"], ["text", "Text"], ["email", "Email"], ["in_person", "In person"], ["video", "Video"],
   ]);
-  assert.deepEqual(radios(fieldsetOf(html, "Purpose")), [
-    ["go_over_return", "Go over tax return"], ["ask_question", "Ask a question"], ["request_documents", "Request documents"],
+  assert.deepEqual(optionsOf(html, "purpose"), [
+    CHOOSE, ["go_over_return", "Go over tax return"], ["ask_question", "Ask a question"], ["request_documents", "Request documents"],
     ["schedule_appointment", "Schedule an appointment"], ["other", "Other"],
   ]);
-  assert.deepEqual(radios(fieldsetOf(html, "With")), [["client", "Client"], ["spouse", "Spouse"], ["other", "Other"]]);
-  const voice = html.match(/<fieldset[^>]*data-outcome-group="voice"[^>]*>[\s\S]*?<\/fieldset>/)?.[0] ?? "";
-  const written = html.match(/<fieldset[^>]*data-outcome-group="written"[^>]*>[\s\S]*?<\/fieldset>/)?.[0] ?? "";
-  assert.match(voice, /<legend>Outcome<\/legend>/);
-  assert.match(written, /<legend>Outcome<\/legend>/);
-  assert.deepEqual(radios(voice), [["reached", "Reached"], ["no_answer", "No answer"], ["left_voicemail", "Left voicemail"], ["wrong_number", "Wrong or invalid number"]]);
-  assert.deepEqual(radios(written), [["sent", "Sent"], ["replied", "Client replied"], ["failed", "Failed to deliver"]]);
-  assert.match(voice, /^<fieldset class="seg-group" data-outcome-group="voice">/, "phone shows the voice outcomes");
-  assert.match(written, /^<fieldset class="seg-group" data-outcome-group="written" hidden disabled>/);
-  // Real radios with real labels, required, ids scoped to this form.
-  assert.match(html, /<label class="seg" for="field-contact-new-direction-outgoing"><input type="radio" id="field-contact-new-direction-outgoing" name="direction" value="outgoing" required checked><span>We contacted<\/span><\/label>/);
-  for (const name of ["direction", "method", "purpose", "outcomeVoice", "outcomeWritten", "withWhom"])
-    assert.match(html, new RegExp(`name="${name}" value="[a-z_]+" required`), name);
-  // Only "We contacted" and "Phone" are chosen.
-  assert.deepEqual(checkedIn(html), ["direction=outgoing", "method=phone"]);
+  assert.deepEqual(optionsOf(html, "withWhom"), [CHOOSE, ["client", "Client"], ["spouse", "Spouse"], ["other", "Other"]]);
+  assert.deepEqual(optionsOf(html, "outcomeVoice"), [CHOOSE, ["reached", "Reached"], ["no_answer", "No answer"], ["left_voicemail", "Left voicemail"], ["wrong_number", "Wrong or invalid number"]]);
+  assert.deepEqual(optionsOf(html, "outcomeWritten"), [CHOOSE, ["sent", "Sent"], ["replied", "Client replied"], ["failed", "Failed to deliver"]]);
+  // Phone shows the voice outcomes; the other set is hidden and disabled.
+  assert.match(outcomeSet(html, "voice"), /^<fieldset data-outcome-group="voice"><label [^>]*><span>Outcome<\/span><select [^>]*name="outcomeVoice"/);
+  assert.match(outcomeSet(html, "written"), /^<fieldset data-outcome-group="written" hidden disabled><label [^>]*><span>Outcome<\/span><select [^>]*name="outcomeWritten"/);
+  // Each has a visible label and an id scoped to this form, and is required.
+  for (const [name, label] of [
+    ["direction", "Direction"], ["method", "Method"], ["withWhom", "With"], ["purpose", "Purpose"],
+    ["outcomeVoice", "Outcome"], ["outcomeWritten", "Outcome"],
+  ])
+    assert.ok(
+      html.includes(`<label class="field" for="field-contact-new-${name}"><span>${label}</span><select id="field-contact-new-${name}" name="${name}" required>`),
+      name,
+    );
+  // Only "We contacted" and "Phone" are chosen; the rest wait on a Choose
+  // that cannot be picked, so nothing is recorded that nobody chose.
+  assert.deepEqual(chosenIn(html), ["direction=outgoing", "method=phone", "withWhom=", "purpose=", "outcomeVoice=", "outcomeWritten="]);
+  assert.equal(html.match(/<option value="" disabled selected>Choose<\/option>/g).length, 4);
+  assert.doesNotMatch(html, /type="radio"|class="seg/);
   assert.match(html, /<input id="field-contact-new-contactedAt" name="contactedAt" type="datetime-local" value="2026-10-17T17:45" required>/);
   assert.equal(nowInput(NOW_1745), "2026-10-17T17:45");
   assert.match(html, /<span>Contact time<\/span>/);
   assert.match(html, /<label class="field" for="field-contact-new-otherName" data-other-name hidden><span>Name<\/span><input id="field-contact-new-otherName" name="otherName" type="text" value="" maxlength="80"><\/label>/);
   assert.match(html, /<span>Note<\/span><textarea id="field-contact-new-note" name="note" maxlength="1000"/);
-  assert.match(html, /<button type="submit" class="btn primary" id="field-contact-new-submit">Log contact<\/button><\/form>$/);
+  assert.match(html, /<button type="submit" class="btn primary" id="field-contact-new-submit">Log contact<\/button><\/div><\/form>$/);
   assert.doesNotMatch(html, /data-case-action/, "the log is not a case action");
 
   // Linked to a task: the task's own scope and id.
@@ -2553,7 +2925,7 @@ test("the form's button groups and defaults", () => {
   }).contacts[0];
   const edit = logContactForm(staffCase(), ALEX, { now: NOW_1745 }, { contact: entry });
   assert.match(edit, /^<form class="staff-form contact-form" data-case-id="case-a" data-contact-id="c1" aria-label="Edit this contact">/);
-  assert.deepEqual(checkedIn(edit), ["direction=outgoing", "method=text", "purpose=ask_question", "outcomeWritten=sent", "withWhom=other"]);
+  assert.deepEqual(chosenIn(edit), ["direction=outgoing", "method=text", "withWhom=other", "purpose=ask_question", "outcomeVoice=", "outcomeWritten=sent"]);
   assert.match(edit, /data-outcome-group="voice" hidden disabled/);
   assert.match(edit, /data-outcome-group="written">/);
   assert.match(edit, /value="2026-10-17T15:45" required/);
@@ -2570,6 +2942,20 @@ test("the form's button groups and defaults", () => {
   }
   // Busy: the button waits.
   assert.match(logContactForm(staffCase(), ALEX, { busy: true }), /<button type="submit" class="btn primary" id="field-contact-new-submit" disabled>Log contact/);
+});
+
+test("the form has the same fields for a new contact, a task's and an edit", () => {
+  const shape = (html, scope) =>
+    (html.match(/<(select|input|textarea) [^>]*>/g) ?? []).map((tag) =>
+      tag.replaceAll(`field-${scope}-`, "field-").replace(/ value="[^"]*"/, ""),
+    );
+  const fresh = shape(logContactForm(staffCase(), ALEX, { now: NOW_1745 }), "contact-new");
+  assert.equal(fresh.length, 9);
+  assert.deepEqual(shape(logContactForm(staffCase(), SAM, {}, { followupId: "task-1" }), "contact-task-task-1"), fresh);
+  assert.deepEqual(shape(logContactForm(staffCase(), ALEX, {}, { contact: contactEntry() }), "contact-edit-c1"), fresh);
+  // A task's purpose is chosen already.
+  const task = logContactForm(staffCase(), SAM, {}, { followupId: "task-1", purpose: "go_over_return" });
+  assert.ok(chosenIn(task).includes("purpose=go_over_return"));
 });
 
 test("a note is text, not markup", () => {
@@ -2644,7 +3030,8 @@ test("switching method after picking an outcome sends only the shown group", () 
   // the written group, shown and required, is the one that counts.
   const text = logContactForm(staffCase(), ALEX, {}, { contact: { ...contactEntry({ method: "text", outcome: "sent" }) } });
   assert.match(text, /data-outcome-group="voice" hidden disabled/);
-  assert.match(text, /<fieldset class="seg-group" data-outcome-group="written"><legend>Outcome<\/legend>[^]*?name="outcomeWritten" value="sent" required/);
+  assert.match(text, /<fieldset data-outcome-group="written"><label [^>]*><span>Outcome<\/span><select [^>]*name="outcomeWritten" required>/);
+  assert.match(outcomeSet(text, "written"), /<option value="sent" selected>Sent<\/option>/);
   const sent = contactEntryFromForm({
     direction: "outgoing", method: "text", purpose: "ask_question", withWhom: "client",
     outcomeVoice: "no_answer", outcomeWritten: "replied", contactedAt: "2026-10-17T15:45", note: "",
@@ -2919,7 +3306,7 @@ test("review panel shows answers per version", () => {
     reviewerQuestionnaires: [revQ()],
   });
   const html = renderStaffCase(record, MORGAN);
-  assert.equal((html.match(/<h4>Preparer's answers<\/h4>/g) ?? []).length, 2);
+  assert.equal((html.match(/<h5>Preparer's answers<\/h5>/g) ?? []).length, 2);
   assert.match(html, /<span>How it was confirmed<\/span><strong>In person<\/strong>/);
   assert.match(html, /<span>How it was confirmed<\/span><strong>Phone<\/strong>/);
   assert.match(html, /<span>Exit Form, Federal<\/span><strong>E-file, refund 120\.00 by direct deposit<\/strong>/);
@@ -3060,11 +3447,11 @@ test("legacy pending approval still shows the conversation form", () => {
 });
 
 test("logContactForm: purpose preselects on a new entry, never overrides an edit", () => {
-  const checked = (html) => [...html.matchAll(/name="purpose" value="([a-z_]+)" required checked/g)].map((m) => m[1]);
-  assert.deepEqual(checked(logContactForm(staffCase(), SAM, {}, { followupId: "t", purpose: "go_over_return" })), ["go_over_return"]);
-  assert.deepEqual(checked(logContactForm(staffCase(), SAM, {})), []);
+  const chosen = (html) => chosenIn(html).filter((one) => one.startsWith("purpose="));
+  assert.deepEqual(chosen(logContactForm(staffCase(), SAM, {}, { followupId: "t", purpose: "go_over_return" })), ["purpose=go_over_return"]);
+  assert.deepEqual(chosen(logContactForm(staffCase(), SAM, {})), ["purpose="]);
   const entry = staffCase({ contacts: [contactEntry({ purpose: "ask_question" })] }).contacts[0];
-  assert.deepEqual(checked(logContactForm(staffCase(), SAM, {}, { contact: entry, purpose: "go_over_return" })), ["ask_question"]);
+  assert.deepEqual(chosen(logContactForm(staffCase(), SAM, {}, { contact: entry, purpose: "go_over_return" })), ["purpose=ask_question"]);
 });
 
 test("old VERIFY_INTAKE event renders", () => {
@@ -3090,7 +3477,7 @@ test("the case page header names Accepted by the filing method", () => {
     staffCase({ stage: "accepted", federalMethod: "paper", stateMethod: "paper", federalResult: "given_to_client", stateResult: "given_to_client" }),
     SAM,
   );
-  assert.match(html, /<i><\/i>Paper<\/span>/);
+  assert.match(html, /<strong class="lifecycle-stage">Paper<\/strong>/);
   assert.doesNotMatch(html, /Mailed/);
 });
 
@@ -3469,11 +3856,11 @@ test("the label form has six color radios, the typed name and the error", () => 
   assert.doesNotMatch(html, /class="staff-form"/);
 });
 
-test("a work board row shows its labels as read-only chips under the reference", () => {
+test("a work board row shows its labels as read-only chips under the name", () => {
   const labelled = boardCase({ id: "case-mfs", reference: "VT-MFSS-0001", stage: "preparation_ready", answers: { service: "Online", language: "English" }, labels: [{ id: "l1", name: "MFS", color: "red" }] });
   const html = renderStaffBoard([labelled, boardCase({ id: "case-plain", reference: "VT-PLAN-0002", stage: "preparation_ready", answers: { service: "Online", language: "English" } })], PEOPLE, { person: ALEX, filters: { status: "available" } });
   const [, mfsRow, plainRow] = html.split('<tr class="board-row');
-  assert.match(mfsRow, /VT-MFSS-0001<\/button>[\s\S]*class="case-label"[^>]*>MFS</);
+  assert.match(mfsRow, /VT-MFSS-0001">No name yet<\/button>[\s\S]*class="case-label"[^>]*>MFS</);
   assert.doesNotMatch(mfsRow, /case-label-remove/);
   assert.doesNotMatch(plainRow, /case-label/);
 });
@@ -3507,28 +3894,65 @@ test("issue 147: a board row names its cells and labels the small ones, so a pho
   assert.match(row, /<td class="board-actions">/);
 });
 
-test("issue 147: the lifecycle's phone line names the current step and where it sits, with All steps", () => {
-  const line = (stage, over = {}) => lifecycleBar({ stage, ...over }).match(/<span class="lifecycle-now">([^<]*)</)?.[1];
-  // It agrees with the list: the current step's position and its label.
-  const html = lifecycleBar("preparing");
-  const steps = [...html.matchAll(/class="lifecycle-step ([a-z ]+)"[^>]*><span class="lifecycle-dot"><\/span><span class="lifecycle-label">([^<]*)</g)];
-  const at = steps.findIndex((m) => m[1] === "current");
-  assert.equal(line("preparing"), `Step ${at + 1} of ${steps.length} · ${steps[at][2]}`);
-  // Corrections show on the step they return to, with their own name.
-  assert.match(line("corrections_required"), /^Step \d+ of \d+ · Corrections in progress$/);
-  // A closed case names the stage only: it can be closed from any stage.
-  assert.equal(line("closed"), "Closed");
-  // A stage off the bar names the stage only.
-  assert.doesNotMatch(line("draft"), /^Step/);
+test("a board row keeps its number and name together, and says when it was updated both ways", () => {
+  const now = new Date(2026, 8, 14, 12, 0).getTime();
+  const cell = (updatedAt) => {
+    const html = renderStaffBoard([boardCase({ updatedAt })], PEOPLE, { person: ALEX, now });
+    assert.match(html, /<th scope="row" class="board-client"><span class="board-name"><span class="client-number[^>]*>[^<]*<\/span><button class="board-reference"[^>]*>[^<]*<\/button><\/span>/);
+    return /data-label="Updated">(.*?)<\/td>/.exec(html)[1];
+  };
+  const both = (day, said) => `<span class="updated-day">${day}</span><span class="updated-said">Updated ${said}</span>`;
+  assert.equal(cell(new Date(2026, 8, 14, 9, 0).toISOString()), both("Today", "today"));
+  assert.equal(cell(new Date(2026, 8, 13, 9, 0).toISOString()), both("Yesterday", "yesterday"));
+  assert.equal(cell(new Date(2026, 8, 12, 9, 0).toISOString()), both("2 days ago", "2 days ago"));
+  assert.equal(cell(new Date(2026, 7, 5, 9, 0).toISOString()), both("Aug 5", "Aug 5"));
+  assert.equal(cell(null), "No updates yet");
+});
 
+test("the progress summary names the stage, the step and the next one, with All steps", () => {
+  const summary = (stage, over = {}) => {
+    const html = lifecycleBar({ stage, ...over });
+    return [
+      html.match(/<strong class="lifecycle-stage">([^<]*)</)?.[1],
+      html.match(/<span class="lifecycle-where">([^<]*)</)?.[1] ?? "",
+      [...html.matchAll(/<i class="([a-z ]+)">/g)].map((m) => m[1]).join(" "),
+    ];
+  };
+  const parts = (...runs) => runs.flatMap(([state, count]) => Array(count).fill(state)).join(" ");
+  assert.deepEqual(summary("preparation_ready"), [
+    "Pending intake / filing",
+    "Step 3 of 10 · Next: Filing in progress",
+    parts(["done", 2], ["current", 1], ["todo", 7]),
+  ]);
+  assert.deepEqual(summary("accepted"), ["Accepted", "Step 10 of 10", parts(["done", 10])]);
+  // A stage off the ten steps comes first, and the step it belongs to second.
+  assert.deepEqual(summary("corrections_required"), [
+    "Corrections in progress",
+    "On step 4 of 10 · Filing in progress",
+    parts(["done", 3], ["current amend", 1], ["todo", 6]),
+  ]);
+  assert.deepEqual(summary("awaiting_documents", { documentsOrigin: "screening" }).slice(0, 2), [
+    "Waiting for documents",
+    "On step 2 of 10 · Screening in progress",
+  ]);
+  assert.deepEqual(summary("on_hold", { holdOrigin: "review_approved" }).slice(0, 2), ["Hold", "On step 7 of 10 · Ready to exit"]);
+  assert.deepEqual(summary("rejected", { federalMethod: "efile", stateMethod: "efile" }).slice(0, 2), ["Rejected", "On step 9 of 10 · E-filed"]);
+  // With no known origin, a draft or a closed case, the stage alone.
+  assert.deepEqual(summary("on_hold"), ["Hold", "", parts(["todo", 10])]);
+  assert.equal(summary("draft")[1], "");
+  assert.deepEqual(summary("closed", { closingReason: "withdrawn" }), ["Closed · Withdrawn", "", parts(["neutral", 10])]);
+  // The bar repeats the words beside it, so a screen reader skips it.
+  assert.match(lifecycleBar("preparing"), /<div class="lifecycle-bar" aria-hidden="true">/);
+});
+
+test("All steps opens the list of steps, and reads Hide steps while it is open", () => {
   const shut = lifecycleBar("preparing");
-  assert.match(shut, /<div class="lifecycle-wrap">/);
-  assert.match(shut, /<button type="button" class="btn secondary" data-action="toggle-lifecycle" aria-expanded="false" aria-controls="case-lifecycle">All steps<\/button>/);
+  assert.match(shut, /data-action="toggle-lifecycle" aria-expanded="false" aria-controls="case-lifecycle">All steps<\/button>/);
+  assert.match(shut, /<ol id="case-lifecycle" class="lifecycle" aria-label="Where this case is" hidden>/);
   const open = lifecycleBar("preparing", { open: true });
-  assert.match(open, /<div class="lifecycle-wrap is-open">/);
-  assert.match(open, /aria-expanded="true"/);
-  // The full list is always in the page; the stylesheet hides it on a phone until opened.
-  assert.match(shut, /<ol id="case-lifecycle" class="lifecycle"/);
+  assert.match(open, /data-action="toggle-lifecycle" aria-expanded="true" aria-controls="case-lifecycle">Hide steps<\/button>/);
+  assert.match(open, /<ol id="case-lifecycle" class="lifecycle" aria-label="Where this case is">/);
+  assert.match(caseHeader(staffCase(), ALEX, null, { lifecycleOpen: true }), />Hide steps</);
 });
 
 // A choice the tax year doesn't offer counts as unanswered (add-13614c-rev-10-2026,

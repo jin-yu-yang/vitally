@@ -71,9 +71,9 @@ import {
 import * as views from "./views.mjs";
 import * as client from "./client-views.mjs";
 import { staffPausedScreen, clientPausedScreen } from "./paused-views.mjs";
-import { POOL_FILTER_KEYS } from "./pool-views.mjs";
 import { createSidebarPeek, peekZone, toggleLabel } from "./sidebar-peek.mjs";
 import { createRedrawHold } from "./redraw-hold.mjs";
+import { findItem, nextItem } from "./menu.mjs";
 import { createGesture, dragIgnores, dragResult, gestureLive } from "./schedule-drag.mjs";
 import { STORAGE_KEY, createLanguageRequests, isLang, loadHantWithin, viewLang } from "./language.mjs";
 import { createHantLoader, hantReady } from "./hant.mjs";
@@ -152,6 +152,8 @@ if (!config) {
     cooldownSeconds: config.authResendCooldownSeconds,
   });
   const store = createStore(supabase);
+  // Where the side menu lies over the page (styles.css uses the same width).
+  const narrow = window.matchMedia("(max-width: 800px)");
   const controller = createController({
     store,
     auth,
@@ -164,6 +166,7 @@ if (!config) {
     languages: [...(navigator.languages ?? [navigator.language])],
     demoTools: demoToolsFromConfig(config),
     reload: () => location.reload(),
+    narrow: () => narrow.matches,
   });
   // The screen language now, for text this file writes itself.
   const screenLang = () => viewLang(controller.getState());
@@ -336,11 +339,15 @@ if (!config) {
         ? state.screen
         : `${state.screen}|${state.selectedCaseId}|${controller.currentSubstep()}`;
     const wasV2 = v2OnPage();
+    // A page chosen in a peek over a narrow window: the peek goes with it.
+    if (focus && narrow.matches) peek.collapsed();
     // A full rebuild replaces the fields, so remember where the keyboard was.
     // `describeFocus` decides what can be read; nothing it does may throw here,
     // because this runs before the page is replaced.
     const active = document.activeElement;
     const keyboard = active?.closest?.("#app") ? describeFocus(active) : null;
+    const menuBefore = describeOpenMenu(active);
+    const docRow = active?.closest?.(".doc-row")?.id;
     const scrollX = window.scrollX;
     const scrollY = window.scrollY;
     root.innerHTML = views.page(state, screenFor(state));
@@ -348,6 +355,7 @@ if (!config) {
     const lang = viewLang(state);
     document.documentElement.lang = lang;
     document.title = t("frame.title", { taxYear: screenTaxYear(state) }, lang);
+    placeMenu(menuBefore);
     // The page behind an open dialog is inert; the dialog and the live
     // regions are not (screen-states). Every render, because a realtime
     // redraw replaces everything it applied to.
@@ -409,7 +417,9 @@ if (!config) {
     } else if (focus) {
       root.querySelector("#main")?.focus();
       window.scrollTo(0, 0);
-    } else if (keyboard) restoreField(keyboard);
+    } else if (keyboard && !restoreMenuItem(menuBefore)) {
+      if (!restoreField(keyboard) && docRow && !findField(keyboard)) focusDocRow(docRow);
+    }
     // A held upload read that has just appeared takes the keyboard, to its
     // heading (Task 3 draws it); a redraw of the same read leaves it be.
     const review = state.shadedReview ?? null;
@@ -427,6 +437,101 @@ if (!config) {
       notify("info", t("toast.back_online", {}, lang));
     drawnConnection = state.connection;
     preloadFonts(state);
+  }
+
+  // ---- the open menu (menu.mjs) --------------------------------------------
+  // The controller owns which menu is open; the keyboard, the press outside
+  // and the list's place in the window are here.
+
+  const openList = () => root.querySelector('.menu-list[role="menu"]');
+  const menuItems = (list) => [...list.querySelectorAll('[role^="menuitem"]')];
+  // What an item is, for finding it again after a redraw (findItem).
+  const describeItem = (item) => ({
+    id: item.id,
+    radio: item.getAttribute("role") === "menuitemradio",
+    key: JSON.stringify({ ...item.dataset }),
+    // The words without a refused action's reason.
+    label: item.querySelector(".menu-label")?.firstChild?.textContent ?? "",
+  });
+
+  // Before a redraw: the open list, how far it is scrolled, and the item that
+  // has the keyboard, if one has.
+  function describeOpenMenu(active) {
+    const list = openList();
+    if (!list) return null;
+    const item = list.contains(active) ? active : null;
+    return { id: list.id, scrollTop: list.scrollTop, item: item && describeItem(item) };
+  }
+
+  // The list starts under its button. One that would leave the window on the
+  // right is moved left, and never past the left edge.
+  function placeMenu(before = null) {
+    const list = openList();
+    if (!list) return;
+    list.style.left = "";
+    const box = list.getBoundingClientRect();
+    const over = box.right - (document.documentElement.clientWidth - 8);
+    if (over > 0) list.style.left = `${-Math.min(over, box.left - 8)}px`;
+    if (before?.id === list.id) list.scrollTop = before.scrollTop;
+  }
+
+  // Answers whether the keyboard is back in the menu it was in. When its choice
+  // has gone, it goes to the ticked one or the first. When its action has gone,
+  // it goes to the menu's button: another action could undo a colleague's work.
+  function restoreMenuItem(before) {
+    const list = openList();
+    if (!before?.item || list?.id !== before.id) return false;
+    const items = menuItems(list);
+    const same = items[findItem(before.item, items.map(describeItem))];
+    if (same) same.focus();
+    else if (before.item.radio) focusMenuItem();
+    else list.parentElement.querySelector(".menu-button").focus();
+    return true;
+  }
+
+  // The keyboard was on a document row (its id) and its control has gone: to
+  // the row's status menu, which only opens, or else to the row. Never to
+  // another action.
+  function focusDocRow(id) {
+    (document.getElementById(`menu-${id}`) ?? document.getElementById(id))?.focus();
+  }
+
+  function focusMenuItem() {
+    const list = openList();
+    if (list) (list.querySelector('[aria-checked="true"]') ?? menuItems(list)[0])?.focus();
+  }
+
+  const menuButton = (id) => root.querySelector(`#menu-${CSS.escape(id ?? "")}`);
+
+  function closeMenu() {
+    const id = controller.getState().openMenu;
+    controller.setOpenMenu(null);
+    const button = menuButton(id);
+    // A filter left with nothing to choose between goes when its menu closes.
+    if (button) button.focus();
+    else focusFilterButton([]);
+  }
+
+  // Closed without a redraw, because the key or press that closed it is still
+  // at work: a redraw now would replace what was pressed.
+  function closeMenuInPlace() {
+    const list = openList();
+    if (!list) return;
+    menuButton(controller.getState().openMenu)?.setAttribute("aria-expanded", "false");
+    list.remove();
+    quiet = true;
+    try {
+      controller.setOpenMenu(null);
+    } finally {
+      quiet = false;
+    }
+  }
+
+  // After a filter is chosen or cleared: the first of these menus that is
+  // still drawn (a filter with nothing left to choose is not), else the page.
+  function focusFilterButton(keys) {
+    const found = keys.map((key) => menuButton(`filter-${key}`)).find(Boolean);
+    (found ?? root.querySelector(".filter-menus .menu-button") ?? root.querySelector("#main"))?.focus();
   }
 
   // After every render, so cheap: each case's Intake answers tab and each Exit
@@ -533,11 +638,14 @@ if (!config) {
     for (const field of form.querySelectorAll("[id]")) formDrafts.delete(field.id);
   }
 
-  // A dialog's form put away unsent takes its ticks with it: opened again, it
-  // shows what is saved. (Its typed text is kept, as it always was.)
+  // A dialog's form put away unsent takes its ticks with it, and Log contact's
+  // dropdown choices: opened again, it shows what is saved. (Its typed text is
+  // kept, as it always was.)
   function clearFormTicks(form) {
     if (!form) return;
-    for (const field of form.querySelectorAll("input[type=checkbox][id], input[type=radio][id]"))
+    for (const field of form.querySelectorAll(
+      "input[type=checkbox][id], input[type=radio][id], .contact-form select[id]",
+    ))
       formDrafts.delete(field.id);
   }
 
@@ -1209,12 +1317,13 @@ if (!config) {
         ? "#main"
         : dialog === "notifications"
           ? '[data-action="open-notifications"]'
-          : views.DRAWERS.includes(dialog)
+          : views.DRAWERS.includes(dialog) || dialog === "close-unsigned"
             ? "#office-queue-title"
             : null);
     // The volunteer drawer's typed text goes with it (forgetVolunteerDrafts).
     if (dialog === "volunteer") forgetVolunteerDrafts();
-    // A dialog's form closes with it; ticks left unsent go too.
+    // A dialog's form closes with it; ticks and Log contact's choices left
+    // unsent go too.
     for (const form of root.querySelectorAll(".modal form")) clearFormTicks(form);
     controller.closeDialog();
     // The panel is closed: realtime reads no longer mark what it would show.
@@ -1524,13 +1633,13 @@ if (!config) {
   });
   const copiedMany = (n) => (n === 1 ? CONTACT_TOASTS.copied : `Copied ${n} contacts.`);
 
-  // The one outcome group the method and direction call for is shown and
+  // The one outcome dropdown the method and direction call for is shown and
   // enabled; the other is hidden and disabled, so `reportValidity` skips it
   // and `FormData` leaves it out (Phone → No answer, then Text, cannot send
   // no_answer). The Name box shows only for Other.
   function syncContactForm(form) {
     if (!form) return;
-    const picked = (name) => form.querySelector(`input[name="${name}"]:checked`)?.value ?? "";
+    const picked = (name) => form.querySelector(`select[name="${name}"]`)?.value ?? "";
     const group = outcomeGroup(picked("method"), picked("direction"));
     for (const set of form.querySelectorAll("[data-outcome-group]")) {
       const on = set.dataset.outcomeGroup === group;
@@ -2395,6 +2504,20 @@ if (!config) {
     root.querySelector('[data-action="open-label-menu"]')?.focus();
   }
 
+  // After a mark or a move: the card's status, as a menu for staff who may
+  // change it and as a line for everyone else, and never a button that changes
+  // with the status or is disabled. A card with neither gets the row itself;
+  // on the progress page a card marked "Don't have" leaves the list.
+  function focusCard(slot) {
+    const id = dashed(slot);
+    (
+      document.getElementById(`menu-doc-${id}`) ??
+      document.getElementById(`doc-${id}-status`) ??
+      document.getElementById(`doc-${id}`) ??
+      root.querySelector("#main")
+    )?.focus();
+  }
+
   async function runNavigation(action, target, by) {
     const state = controller.getState();
     switch (action) {
@@ -2449,14 +2572,17 @@ if (!config) {
       case "save-shift":
         await saveShiftFromDrawer(by);
         break;
-      // The check-in strip (change add-volunteer-check-in): sent at once,
+      // The check-in control (change add-volunteer-check-in): sent at once,
       // nothing asked. Focus, restore and realtime re-read it in the controller.
       case "check-in":
-        await controller.checkIn();
+      case "check-out": {
+        const held = document.activeElement === target;
+        await (action === "check-in" ? controller.checkIn() : controller.checkOut());
+        // The busy button could not hold the keyboard: it goes to the button
+        // now there, unless the person has moved on.
+        if (held && !root.contains(document.activeElement)) root.querySelector("#check-in-button")?.focus();
         break;
-      case "check-out":
-        await controller.checkOut();
-        break;
+      }
       case "remove-shift":
         // Asked over the drawer; the drawer's opener stays the one to go back to.
         controller.openDialog("remove-shift", { shiftId: target.dataset.shiftId });
@@ -2770,13 +2896,6 @@ if (!config) {
         syncRemarksPreview(group.closest("form"));
         break;
       }
-      case "clear-pool-filters":
-        controller.clearBoardFilters(POOL_FILTER_KEYS);
-        // "Clear filters" goes once nothing is narrowed; the keyboard goes to
-        // the first filter rather than falling out to the page.
-        if (!root.querySelector('[data-action="clear-pool-filters"]'))
-          root.querySelector("#field-poolStage")?.focus();
-        break;
       case "set-workspace-side":
         // The pressed side is already where the person is: nothing happens.
         if (target.getAttribute("aria-pressed") === "true") break;
@@ -2912,9 +3031,12 @@ if (!config) {
         controller.toggleLifecycle();
         root.querySelector('[data-action="toggle-lifecycle"]')?.focus();
         break;
-      case "toggle-queue-filters":
-        controller.toggleQueueFilters();
-        root.querySelector('[data-action="toggle-queue-filters"]')?.focus();
+      case "toggle-menu":
+        if (controller.getState().openMenu === target.dataset.menu) closeMenu();
+        else {
+          controller.setOpenMenu(target.dataset.menu);
+          focusMenuItem();
+        }
         break;
       case "close-label-menu":
         closeLabelMenu();
@@ -2943,31 +3065,48 @@ if (!config) {
         break;
       case "set-board-filter":
         controller.setBoardFilter(target.dataset.filter, target.dataset.value);
-        // "Clear search" is the one filter chip that stands in for a field —
+        // "Clear search" is the one filter button that stands in for a field —
         // give the box the keyboard back, the way a search submit does.
         if (target.dataset.filter === "search")
           root.querySelector("#field-board-search")?.focus();
+        // A choice in a filter menu gives the keyboard back to its button.
+        else if (target.closest('[role="menu"]')) focusFilterButton([target.dataset.filter]);
         // An empty state's "Show every task" or "Show all languages" goes with
         // the empty state. If the keyboard fell out with it, it lands on the
-        // chip that now shows that choice ("All", "Any language").
-        else if (!root.contains(document.activeElement))
-          root
-            .querySelector(
-              `.filter-group [data-action="set-board-filter"][data-filter="${CSS.escape(
-                target.dataset.filter ?? "",
-              )}"][data-value="${CSS.escape(target.dataset.value ?? "")}"]`,
-            )
-            ?.focus();
+        // tab, the chip or the menu that now shows that choice.
+        else if (!root.contains(document.activeElement)) {
+          const shown = root.querySelector(
+            `[data-action="set-board-filter"][data-filter="${CSS.escape(
+              target.dataset.filter ?? "",
+            )}"][data-value="${CSS.escape(target.dataset.value ?? "")}"]`,
+          );
+          if (shown) shown.focus();
+          else focusFilterButton([target.dataset.filter]);
+        }
         break;
-      case "clear-board-filters":
-        controller.clearBoardFilters();
+      // All cases' one stage menu. Its counts ignore the closed reason, so a
+      // choice in it lets the reason go too.
+      case "set-pool-stage":
+        controller.setBoardFilters({
+          poolPhase: target.dataset.phase,
+          poolStage: target.dataset.stage,
+          poolReason: "all",
+        });
+        focusFilterButton(["poolStage"]);
         break;
+      case "clear-filters": {
+        const keys = target.dataset.keys.split(",");
+        controller.clearBoardFilters(keys);
+        focusFilterButton(keys);
+        break;
+      }
       case "toggle-sidebar":
         {
           // Pinning needs no peek call: the render's applyPeek → setPinned(true)
           // ends a peek. Collapsing marks the pointer as not to re-peek.
+          // A narrow window's menu always starts closed, so it is not saved.
           const wasOpen = controller.getState().sidebarOpen;
-          controller.toggleSidebar();
+          controller.toggleSidebar({ remember: !narrow.matches });
           if (wasOpen) peek.collapsed();
         }
         break;
@@ -3046,29 +3185,31 @@ if (!config) {
         document.getElementById(target.id)?.focus();
         break;
       }
+      case "toggle-answers": {
+        controller.toggleAnswers(target.dataset.step);
+        document.getElementById(target.id)?.focus();
+        break;
+      }
+      case "open-all-answers":
+      case "close-all-answers":
+        controller.setAnswersOpen(
+          action === "open-all-answers"
+            ? [...root.querySelectorAll('[data-action="toggle-answers"]')].map((toggle) => toggle.dataset.step)
+            : [],
+        );
+        document.getElementById(target.id)?.focus();
+        break;
       case "mark-card": {
         const slot = target.dataset.slot ?? "";
         sweepV2Form();
         await controller.setDocumentCard(slot, target.dataset.status);
-        // The card's status line, never a button: the upload buttons are
-        // disabled and the mark buttons change with the status. On the
-        // progress page a card marked "Don't have" leaves the list.
-        (
-          document.getElementById(`doc-${dashed(slot)}-status`) ??
-          document.getElementById(`doc-${dashed(slot)}`) ??
-          root.querySelector("#main")
-        )?.focus();
+        focusCard(slot);
         break;
       }
       case "move-card": {
         const slot = target.dataset.slot ?? "";
         await controller.setDocumentGroup(target.dataset.slot, target.dataset.group);
-        // The same ids `mark-card` focuses: the status line, then the row.
-        (
-          document.getElementById(`doc-${dashed(slot)}-status`) ??
-          document.getElementById(`doc-${dashed(slot)}`) ??
-          root.querySelector("#main")
-        )?.focus();
+        focusCard(slot);
         break;
       }
       case "print-summary":
@@ -3150,10 +3291,7 @@ if (!config) {
         // Cancel: nothing typed into it is kept for next time.
         if (!opening) clearFormDrafts(formOf());
         controller.togglePanel(panel);
-        if (opening) {
-          const form = formOf();
-          (form?.querySelector("input:checked") ?? form?.querySelector("input"))?.focus();
-        }
+        if (opening) formOf()?.querySelector("select")?.focus();
         else root.querySelector(`[data-action="toggle-contact-edit"][data-contact-id="${CSS.escape(id)}"]`)?.focus();
         break;
       }
@@ -3382,6 +3520,12 @@ if (!config) {
     if (!target) return;
     pressed = null;
     if (busyControl(target)) pressed = describeFocus(target);
+    // An action in a menu closes it, and its button has the keyboard while the
+    // action runs. A filter's choice does both itself.
+    if (target.getAttribute("role") === "menuitem") {
+      target.closest(".menu").querySelector(".menu-button").focus();
+      closeMenuInPlace();
+    }
     try {
       if (caseTarget) await runCaseAction(caseTarget, null, by);
       else if (assistTarget) await runAssistanceAction(assistTarget, null, by);
@@ -3515,11 +3659,6 @@ if (!config) {
     }
     if (field.matches?.("input[data-site-day]")) {
       syncSiteDays();
-      return;
-    }
-    if (field.matches?.("select[data-board-filter]")) {
-      controller.setBoardFilter(field.dataset.boardFilter, field.value);
-      root.querySelector(`#${field.id}`)?.focus();
       return;
     }
     if (field.matches?.("select[data-volunteer-filter]")) {
@@ -3702,10 +3841,65 @@ if (!config) {
     root.querySelector(`#${CSS.escape(target.id)}`)?.focus();
   });
 
+  // The menus follow the ARIA menu button pattern. Enter and Space on the
+  // button are its own click.
+  root.addEventListener("keydown", (event) => {
+    if (event.altKey || event.ctrlKey || event.metaKey) return;
+    const wrap = event.target.closest?.(".menu");
+    if (!wrap) return;
+    if (event.key === "Tab") {
+      if (!openList()) return;
+      // From the button, so the browser's own Tab goes on from there.
+      wrap.querySelector(".menu-button").focus();
+      closeMenuInPlace();
+      return;
+    }
+    if (event.shiftKey) return;
+    const list = event.target.closest('[role="menu"]');
+    if (!list) {
+      if (event.key !== "ArrowDown" && event.key !== "ArrowUp") return;
+      event.preventDefault();
+      controller.setOpenMenu(event.target.closest(".menu-button").dataset.menu);
+      focusMenuItem();
+      return;
+    }
+    const items = menuItems(list);
+    const next = nextItem(event.key, items.indexOf(event.target.closest('[role^="menuitem"]')), items.length);
+    if (next === null) return;
+    event.preventDefault();
+    items[next].focus();
+  });
+  // A press outside closes the menu and still does what it does. `click` too:
+  // a press from the keyboard or a screen reader has no pointer.
+  for (const type of ["pointerdown", "click"])
+    document.addEventListener(
+      type,
+      (event) => {
+        if (!openList()?.parentElement.contains(event.target)) closeMenuInPlace();
+      },
+      true,
+    );
+  window.addEventListener("resize", () => placeMenu());
+  // A window made narrow closes the side menu, which would now lie over the
+  // page; made wide again, it is as the person left it.
+  narrow.addEventListener("change", () => {
+    if (narrow.matches) {
+      const inside = root.querySelector("#app-sidebar")?.contains(document.activeElement);
+      controller.setSidebar(false, { remember: false });
+      if (inside) root.querySelector(".sidebar-toggle")?.focus();
+    } else controller.restoreSidebar();
+  });
+
   // Dialogs keep the keyboard inside them, and Escape always closes.
   document.addEventListener("keydown", (event) => {
     // The shaded-section editor keeps its own keyboard (shaded-editor.mjs).
     if (shadedEditor) return;
+    if (event.key === "Escape" && openList()) {
+      if (event.isComposing) return; // never block an IME's own cancel
+      event.preventDefault();
+      closeMenu();
+      return;
+    }
     // The label menu: Escape closes it and the keyboard goes back to its button.
     if (event.key === "Escape" && controller.getState().labelMenu && !controller.getState().dialog) {
       if (event.isComposing) return; // never block an IME's own cancel

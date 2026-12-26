@@ -1,0 +1,134 @@
+[
+  { "step": "Before you start", "parts": [
+    { "title": "How you&#39;d like help", "rows": [
+      "detail-row|How would you like to get tax help?|Drop-off|"
+    ] },
+    { "title": "Language", "rows": [
+      "detail-row|Preferred service language|English|",
+      "detail-row|Any other languages we can help you in?|Mandarin|"
+    ] },
+    { "title": "Virtual VITA consent (Form 14446)", "rows": [
+      "detail-row|Do you agree to use PCDC&#39;s Virtual VITA/TCE process?|I agree to use PCDC&#39;s Virtual VITA/TCE process|"
+    ] }
+  ] },
+  { "step": "About you", "parts": [
+    { "title": "About you", "rows": [
+      "detail-row|First name|Jordan|",
+      "detail-row|Last name|Rivera|",
+      "detail-row|Date of birth|Nov 2, 1979|",
+      "detail-row|Occupation|Office assistant|",
+      "detail-row|Phone number|(•••) •••-0101|(215) 555-0101|",
+      "detail-row|Best time to reach you|Weekday evenings|",
+      "detail-row|Notes about reaching you (optional)|After 6 pm is best.|"
+    ] },
+    { "title": "Mailing address", "rows": [
+      "detail-row|Street address|100 Example Street|",
+      "detail-row|City|Philadelphia|",
+      "detail-row|State|PA|",
+      "detail-row|ZIP code|19107|"
+    ] },
+    { "title": "Marital status", "rows": [
+      "detail-row|As of December 31, 2025, what was your marital status?|Married|",
+      "detail-row|Were you married on the last day of 2025 (December 31)?|Yes|",
+      "detail-row|Did you and your spouse live apart for all of the last 6 months of 2025 (July 1 – December 31)?|No|"
+    ] },
+    { "title": "Your spouse", "rows": [
+      "detail-row|Spouse&#39;s first name|Casey|",
+      "detail-row|Spouse&#39;s last name|Rivera|",
+      "detail-row|Spouse&#39;s date of birth|Jul 19, 1980|",
+      "detail-row|Spouse&#39;s occupation|Teacher|",
+      "detail-row|Spouse&#39;s phone number|(•••) •••-0151|(215) 555-0151|"
+    ] },
+    { "title": "Sign Form 14446", "rows": [
+      "detail-row|If our site is chosen at random, may an IRS employee review your return for accuracy?|I consent|",
+      "detail-row|Your signature (type your full name)|Jordan Rivera|",
+      "detail-row|Date|Feb 2, 2026|"
+    ] },
+    { "title": "Your 2025 situation", "rows": [
+      "detail-row|Did you live or work in two or more states in 2025?|No|",
+      "detail-row|Can anyone else (such as a parent or adult child) claim you or your spouse as a dependent on their tax return?|No|",
+      "detail-row|Who is a U.S. citizen?|Me|",
+      "detail-row|Who was in the U.S. on a visa in 2025?|No one|",
+      "detail-row|Who was a full-time student in 2025?|No one|",
+      "detail-row|Who is legally blind?|No one|",
+      "detail-row|Who is totally and permanently disabled?|No one|",
+      "detail-row|Who was issued an Identity Protection PIN (IP PIN)?|No one|",
+      "detail-row|Who owned or held any digital assets (such as Bitcoin, Ethereum, or other cryptocurrency) in 2025?|No one|"
+    ] },
+    { "title": "IRS letters and election fund", "rows": [
+      "detail-row|Would you like written communications from the IRS in a language other than English?|No one|",
+      "detail-row|Would you like $3 to go to the Presidential Election Campaign Fund?|No one|"
+    ] }
+  ] },
+  { "step": "Household", "parts": [
+    { "title": "Household members and dependents", "rows": [
+      "detail-row|Did anyone live with you or receive financial support from you in 2025?|Yes|",
+      "detail-row is-not-sure|People in your household|Lin Chen · Son / Daughter · born Mar 14, 2015| Not sure: U.S. citizen|",
+      "detail-row|People in your household|Bo Chen · Son / Daughter · born Mar 14, 2017|"
+    ] }
+  ] },
+  { "step": "Income", "parts": [
+    { "title": "Wages and tips", "rows": [
+      "detail-row is-not-sure|Wages from a part-time or full-time job|I&#39;m not sure| Not sure|",
+      "detail-row is-not-sure|Tips|I&#39;m not sure| Not sure|"
+    ] },
+    { "title": "Retirement and government benefits", "rows": [
+      "detail-row|Retirement account, pension, or annuity distributions|No|",
+      "detail-row|Disability benefits (from insurance or workers&#39; compensation)|No|",
+      "detail-row|Social Security or Railroad Retirement benefits|No|",
+      "detail-row|Unemployment benefits|No|",
+      "detail-row|Refund of state or local income tax|No|"
+    ] },
+    { "title": "Investments and sales", "rows": [
+      "detail-row|Interest or dividends (bank accounts, bonds, stocks, etc.)|No|",
+      "detail-row|Sale of stocks, bonds, or real estate|No|"
+    ] },
+    { "title": "Rental income", "rows": [
+      "detail-row|Income from renting out your house or a room in your house|No|",
+      "detail-row|Income from renting out personal property (such as a vehicle or tools)|No|"
+    ] },
+    { "title": "Business and self-employment", "rows": [
+      "detail-row|Income from contract or self-employment work|No|"
+    ] },
+    { "title": "Other income", "rows": [
+      "detail-row|Alimony received (not child support)|No|",
+      "detail-row|Gambling or lottery winnings|No|",
+      "detail-row|Any other income? (Cash payments, jury duty, prizes or awards, digital assets, royalties, union strike benefits, etc.)|No|"
+    ] }
+  ] },
+  { "step": "Expenses &amp; life events", "parts": [
+    { "title": "Deductible expenses", "rows": [
+      "detail-row|Mortgage interest|No|",
+      "detail-row|Taxes paid: state, local, real estate, sales, etc.|No|",
+      "detail-row|Medical, dental, or prescription expenses|No|",
+      "detail-row|Charitable contributions|No|"
+    ] },
+    { "title": "Other expenses", "rows": [
+      "detail-row|Student loan interest|No|",
+      "detail-row|Child and dependent care (so you could work)|No|",
+      "detail-row|Contributions to a retirement account (IRA, 401(k), etc.)|No|",
+      "detail-row|Classroom supplies purchased as a teacher, teacher&#39;s aide, or other educator|No|",
+      "detail-row|Alimony paid (not child support)|No|"
+    ] },
+    { "title": "Things that happened in 2025", "rows": [
+      "detail-row|You or a family member took classes (college, trade school, job-related training, etc.)|No|",
+      "detail-row|Sold a home|No|",
+      "detail-row|Had a Health Savings Account (HSA)|No|",
+      "detail-row|Purchased health insurance through the Marketplace (HealthCare.gov or a state exchange)|No|",
+      "detail-row|Purchased and installed energy-efficient home improvements (windows, furnace, insulation, etc.)|No|",
+      "detail-row|Other (for example: purchased a new vehicle)|No|",
+      "detail-row|Had credit card, mortgage, or other debt canceled or forgiven by a lender|No|",
+      "detail-row|Had a loss in a federally declared disaster area|No|",
+      "detail-row|Had a tax credit disallowed in a prior year (e.g., EITC, Child Tax Credit, American Opportunity Credit)|No|",
+      "detail-row|Received any letter or bill from the IRS|No|",
+      "detail-row|Made estimated tax payments or applied last year&#39;s refund to 2025 taxes|No|",
+      "detail-row|Do you have last year&#39;s tax return?|No|"
+    ] }
+  ] },
+  { "step": "Refund &amp; permission", "parts": [
+    { "title": "Refund or payment", "rows": [
+      "detail-row|If you are due a refund, how would you like to receive it?|Direct deposit|",
+      "detail-row|If you have a balance due, how would you like to pay?|Bank account (direct debit)|"
+    ] }
+  ] }
+]

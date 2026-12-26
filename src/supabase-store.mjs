@@ -1248,8 +1248,8 @@ export function createStore(client) {
           eventType: payload?.eventType ?? null,
           id,
           caseId: table === "cases" ? id : (row.case_id ?? null),
-          // Whose check-in moved, so a window re-reads its strip only for
-          // its own (design D9).
+          // Whose check-in moved, so a window re-reads its check-in control only
+          // for its own (design D9).
           ...(table === "check_ins" ? { personId: row.person_id ?? null } : {}),
           // Whether the workspace is paused, so a window switches at once or
           // reloads on resume (change add-pause-service, design D6).

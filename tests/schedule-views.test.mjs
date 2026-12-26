@@ -79,7 +79,8 @@ const state = (day, over = {}) => ({
 
 test("schedule: an admin day has the gap header, one column per open hour, tags, coverage and Add shift", () => {
   const html = scheduleScreen(state(adminDay()));
-  assert.match(html, /<span class="overline">VOLUNTEERS<\/span><h1>Schedule<\/h1>/);
+  assert.match(html, /<h1>Schedule<\/h1>/);
+  assert.doesNotMatch(html, /class="overline"/);
   assert.match(html, /Saturday, February 6/);
   assert.match(html, /2 of 6 hours have gaps/);
   const hours = [...html.matchAll(/class="schedule-hour" data-hour="(\d+)"/g)].map((m) => Number(m[1]));

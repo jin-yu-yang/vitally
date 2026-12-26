@@ -19,7 +19,7 @@ the program manager. The next stage is about three things:
 - **Clients:** sign in with an emailed code (office-invited addresses); fill the intake at home
   in English, 简体 or 繁體 (switchable at any moment), in standard or senior wording; sign
   Forms 15080 and 14446; follow their case; withdraw.
-- **Office:** screening checks, Add a case for walk-ins, Follow-ups, the case pool, waiting for
+- **Office:** screening checks, Add a case for walk-ins, Follow-ups, All cases, waiting for
   documents and Hold, same-day signing, e-filed / accepted / rejected for federal and
   Pennsylvania, Return to signing, close, case history and contact log.
 - **Volunteers:** work board, claim preparation or review, questionnaires at each hand-off, the

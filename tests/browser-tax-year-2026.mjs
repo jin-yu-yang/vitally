@@ -35,6 +35,7 @@ import {
   pressToastDismiss,
   railJump,
   redactAddresses,
+  rowFor,
   tickBox,
   waitFor,
   waitForBadge,
@@ -250,11 +251,7 @@ test("tax year 2026: a client's intake and the staff drafts in English, 简体 a
             heading: OFFICE_BOARD_HEADING,
           });
           const staff = office.page;
-          await staff
-            .locator('tr.queue-row[data-kind="intake"]')
-            .filter({ hasText: reference })
-            .first()
-            .waitFor({ state: "visible", timeout: ARRIVAL_MS });
+          await rowFor(staff, reference, { kind: "intake" }).waitFor({ state: "visible", timeout: ARRIVAL_MS });
           await openCaseByReference(staff, reference);
           await waitForBadge(staff, "Screening in progress");
           await openCaseTab(staff, "intake");

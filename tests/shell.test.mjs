@@ -4,7 +4,7 @@ import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { runInNewContext } from "node:vm";
 import { createDraftOffer, draftLink } from "../src/draft-pdf.mjs";
-import { appShell, checkInStrip, staffSidebar, staffScreen, noAccessScreen, showsNoAccess, page, clientHeader, languageSwitch, dialog, DRAWERS } from "../src/views.mjs";
+import { appShell, staffSidebar, staffScreen, noAccessScreen, showsNoAccess, page, clientHeader, languageSwitch, dialog, DRAWERS } from "../src/views.mjs";
 import { icon, ICON_NAMES, describeFocus, focusSelectors } from "../src/ui.mjs";
 import { TEXT, SENTENCES, t } from "../src/client-text.mjs";
 import { defaultTaxYear } from "../src/tax-year.mjs";
@@ -92,11 +92,9 @@ test("the stylesheet hides a closed sidebar rather than leaving it to the UA def
 
 test("the stylesheet draws a closed case's earlier lifecycle steps as neutral", () => {
   const css = readFileSync(fileURLToPath(new URL("../src/styles.css", import.meta.url)), "utf8");
-  assert.match(css, /\.lifecycle-step\.neutral/);
-  assert.match(
-    css,
-    /\.lifecycle-step\.neutral \+ \.lifecycle-step\.current::before\s*\{[^}]*var\(--vt-line\)/,
-  );
+  assert.match(css, /\.lifecycle-bar i\s*\{[^}]*var\(--vt-line\)/);
+  assert.match(css, /\.lifecycle-step\.neutral \.lifecycle-dot\s*\{[^}]*var\(--vt-line\)/);
+  assert.doesNotMatch(css, /\.lifecycle-bar \.neutral/);
 });
 
 test("an Exit Form group hides the fields its Result does not use (#108)", () => {
@@ -507,7 +505,78 @@ test("app.mjs handles the staff checklist's actions", () => {
   }
   const move = app.slice(app.indexOf('case "move-card":'), app.indexOf('case "print-summary":'));
   assert.match(move, /controller\.setDocumentGroup\(target\.dataset\.slot, target\.dataset\.group\)/);
-  assert.match(move, /doc-\$\{dashed\(slot\)\}-status/);
+  assert.match(move, /focusCard\(slot\)/);
+  const mark = app.slice(app.indexOf('case "mark-card":'), app.indexOf('case "move-card":'));
+  assert.match(mark, /focusCard\(slot\)/);
+  // The status menu first (staff), then the status line (clients, and staff
+  // who may not mark), then the row.
+  const focusCard = app.slice(app.indexOf("function focusCard("), app.indexOf("async function runNavigation("));
+  const order = ["`menu-doc-${id}`", "`doc-${id}-status`", "`doc-${id}`"].map((id) => focusCard.indexOf(id));
+  assert.ok(order[0] > 0 && order[0] < order[1] && order[1] < order[2], order.join());
+});
+
+// Change streamline-work-lists-and-case-page.
+test("app.mjs folds the answers, and an action chosen in a menu closes it first", () => {
+  const app = appSource();
+  assert.match(app, /case "toggle-answers":[\s\S]{0,120}controller\.toggleAnswers\(target\.dataset\.step\)/);
+  assert.match(app, /case "open-all-answers":\s*case "close-all-answers":[\s\S]{0,500}controller\.setAnswersOpen\(/);
+  const click = app.slice(app.indexOf("if (busyControl(target)) pressed = describeFocus(target);"), app.indexOf("else await runNavigation(target.dataset.action, target, by);"));
+  assert.match(click, /getAttribute\("role"\) === "menuitem"[\s\S]*closeMenuInPlace\(\)/);
+});
+
+// No DOM harness here, so the wiring is pinned: what the browser checks proved.
+test("a lost action gives the keyboard to its menu's button, a lost document button to its row's", () => {
+  const app = appSource();
+  const restore = app.slice(app.indexOf("function restoreMenuItem("), app.indexOf("function focusMenuItem("));
+  assert.match(restore, /else if \(before\.item\.radio\) focusMenuItem\(\);\s*else list\.parentElement\.querySelector\("\.menu-button"\)\.focus\(\);/);
+  assert.match(app, /const docRow = active\?\.closest\?\.\("\.doc-row"\)\?\.id/);
+  assert.match(app, /!restoreField\(keyboard\) && docRow && !findField\(keyboard\)\)\s*focusDocRow\(docRow\);/);
+  const row = app.slice(app.indexOf("function focusDocRow("), app.indexOf("function focusMenuItem("));
+  assert.match(row, /getElementById\(`menu-\$\{id\}`\) \?\? document\.getElementById\(id\)/);
+});
+
+test("a menu button is found again by its own menu, never another's", () => {
+  const focus = describeFocus({ tagName: "BUTTON", id: "", name: "", dataset: { action: "toggle-menu", menu: "filter-poolReason" } });
+  assert.deepEqual(focusSelectors(focus), ['[data-action="toggle-menu"][data-menu="filter-poolReason"]']);
+  // As drawn, with its id: every selector still names its own menu.
+  const drawn = describeFocus({ tagName: "BUTTON", id: "menu-filter-poolReason", name: "", dataset: { action: "toggle-menu", menu: "filter-poolReason" } });
+  for (const selector of focusSelectors(drawn)) assert.match(selector, /filter-poolReason/);
+});
+
+test("a stage chosen in All cases lets the closed reason go", () => {
+  const app = appSource();
+  const stage = app.slice(app.indexOf('case "set-pool-stage":'), app.indexOf('case "clear-filters": {'));
+  assert.match(
+    stage,
+    /controller\.setBoardFilters\(\{\s+poolPhase: target\.dataset\.phase,\s+poolStage: target\.dataset\.stage,\s+poolReason: "all",\s+\}\);/,
+  );
+});
+
+test("a document's button is found again by its card and status, never another card's", () => {
+  const focus = describeFocus({ tagName: "BUTTON", id: "", name: "", dataset: { action: "mark-card", slot: "w2.tp", status: "received" } });
+  assert.deepEqual(focusSelectors(focus), ['[data-action="mark-card"][data-slot="w2.tp"][data-status="received"]']);
+});
+
+test("an open status menu and opened answers reach both case pages", () => {
+  const answers = { service: "drop_off", inc_wages: "yes" };
+  const savedCase = { id: "c1", reference: "VT-TEST-0001", stage: "received", revision: 1, answers, participants: [], reviews: [], documentCards: [] };
+  const office = {
+    principal: { access: "staff", personId: "p-sam", personName: "Sam", clearance: cleared({ isAdmin: true }) },
+    connection: "online", people: [{ id: "p-sam", name: "Sam", capabilities: ["admin"] }], cases: [], assistance: [],
+    screen: "staff-case", savedCase, openPanels: ["answers:income"], openMenu: "doc-photo_id-tp",
+  };
+  const volunteer = {
+    ...office,
+    principal: { access: "staff", personId: "p-lee", personName: "Lee", clearance: cleared() },
+    people: [{ id: "p-lee", name: "Lee", capabilities: ["prepare"] }],
+    savedCase: { ...savedCase, stage: "preparing", preparerId: "p-lee", participants: ["p-lee"] },
+  };
+  for (const state of [office, volunteer]) {
+    const html = staffScreen(state);
+    assert.match(html, /<div id="answers-income" class="answers-body">/);
+    assert.match(html, /<div id="answers-about" class="answers-body" hidden>/);
+    assert.match(html, /id="menu-doc-photo_id-tp-list" role="menu"/);
+  }
 });
 
 // PR 4 (the office screens) styles its new containers in one marked block of
@@ -540,9 +609,9 @@ test("the queue's row actions keep the 44px staff control minimum", () => {
   assert.match(stylesheet(), /\.office-queue \.queue-action \.btn\s*\{[^}]*min-height:\s*var\(--vt-tap\)/);
 });
 
-test("every filter chip, on every staff screen, keeps the 44px staff minimum", () => {
-  // One base rule for the volunteer board, the office queue and the pool.
-  assert.match(stylesheet(), /\n\.btn\.chip\s*\{[^}]*min-height:\s*var\(--vt-tap\)/);
+test("every filter menu, on every staff screen, keeps the 44px staff minimum", () => {
+  // One base rule for the work board, the office queue and All cases.
+  assert.match(stylesheet(), /\n\.menu-button\s*\{[^}]*min-height:\s*var\(--vt-tap\)/);
 });
 
 test("the old palette is gone: every color and font reads a --vt-* token", () => {
@@ -850,7 +919,7 @@ test("app.mjs applies the sidebar peek in place after every render and feeds it 
   // Only keyboard focus holds a peek.
   assert.match(app, /:focus-visible/);
   // The toggle tells the peek whether the click pinned or collapsed.
-  assert.match(app, /case "toggle-sidebar":[\s\S]{0,300}controller\.toggleSidebar\(\);[\s\S]{0,100}peek\.collapsed\(\)/);
+  assert.match(app, /case "toggle-sidebar":[\s\S]{0,400}controller\.toggleSidebar\(\{ remember: !narrow\.matches \}\);[\s\S]{0,100}peek\.collapsed\(\)/);
   // A render re-syncs the peek's keyboard focus with where focus really is.
   assert.match(app, /peek\.focus\(peekZone\(document\.activeElement\) === "sidebar" && keyboardFocus\(document\.activeElement\)\);\s*lastPlace = place;/);
   // No shell on the screen ends any peek; Escape spares an IME composition.
@@ -1061,6 +1130,10 @@ test("an unsent tick in a staff form is kept across a redraw, and goes when its 
   // included; any dialog closing drops its ticks.
   assert.match(app, /case "toggle-edit-contact":\s+\/\/[^\n]*\n\s+clearFormDrafts\(root\.querySelector\("#contact-form"\)\);/);
   assert.match(app, /for \(const form of root\.querySelectorAll\("\.modal form"\)\) clearFormTicks\(form\);\s+controller\.closeDialog\(\);/);
+  // Log contact's dropdowns are choices like ticks, so they go with them; no
+  // other form's selects do.
+  const ticks = app.slice(app.indexOf("function clearFormTicks("), app.indexOf("function forgetVolunteerDrafts("));
+  assert.match(ticks, /"input\[type=checkbox\]\[id\], input\[type=radio\]\[id\], \.contact-form select\[id\]"/);
 });
 
 test("unsent staff-form entries belong to the one signed in", () => {
@@ -1316,9 +1389,14 @@ test("app.mjs wires the Log contact form, Copy, Copy all and Edit", () => {
   assert.match(app, /contactEntryFromForm\(values\)/);
   assert.match(app, /controller\.logContact\(caseId, entry, followupId \|\| null\)/);
   assert.match(app, /controller\.editContact\(contactId, entry\)/);
-  // The outcome groups follow the radios after every restore and every change.
+  // The outcome dropdowns follow the method after every restore and every change.
+  assert.match(app, /form\.querySelector\(`select\[name="\$\{name\}"\]`\)\?\.value/);
   assert.match(app, /restoreFormDrafts\(\);\n\s*syncContactForms\(\);/);
   assert.match(app, /set\.hidden = !on;\n\s*set\.disabled = !on;/);
+  // Edit puts the keyboard on the form's first dropdown.
+  assert.match(app, /formOf\(\)\?\.querySelector\("select"\)\?\.focus\(\)/);
+  // The button groups are gone, their rules too.
+  assert.doesNotMatch(stylesheet(), /\.seg[\s,{:-]/);
   // Copy writes the same lines the page shows.
   assert.match(app, /navigator\.clipboard\.writeText\(one \? contactSummary\(one, options\) : contactSummaries\(contacts, options\)\)/);
   for (const toast of [
@@ -1468,8 +1546,7 @@ test("a staff account's screens name it and act as no one", () => {
     screen: "staff-case",
     savedCase: { id: "case-1", reference: "VT-AB2C-DE3F", stage: "preparation_ready", answers: {} },
   });
-  assert.match(onCase, /Everything this case holds, and the work you may do on it\.</);
-  assert.doesNotMatch(onCase, /acting as/i);
+  assert.doesNotMatch(onCase, /Everything this case holds|One case|acting as|Signed in as/i);
   // The Add a case fill pill follows the switch alone.
   const add = { ...base, screen: "office-add-case", workspace: { defaultIntakeVersion: 2 }, officeDraft: true, draftAnswers: {} };
   assert.match(staffScreen({ ...add, demoTools: true }), /data-action="fill-assisted-intake"/);
@@ -1658,103 +1735,158 @@ test("app.mjs: Enter in the Mark reviewed note is Send back, never the drawer's 
   );
 });
 
-// ---- The check-in strip (change add-volunteer-check-in, design D6) ----
+// ---- The page header and its check-in control (change streamline-work-lists-and-case-page) ----
 
-// 9:52 am in New York on Saturday, February 6, 2027.
-const NINE_FIFTY_TWO = "2027-02-06T14:52:00Z";
-const stripState = (overrides = {}) => ({
+const controlState = (overrides = {}) => ({
   principal: {
     access: "staff",
     personId: "person-riley",
-    clearance: cleared({ capabilities: ["prepare"] }),
+    clearance: cleared({ isAdmin: true, capabilities: ["admin", "prepare"] }),
   },
-  people: [{ id: "person-riley", name: "Riley Park", capabilities: ["prepare"] }],
+  people: [{ id: "person-riley", name: "Riley Park", capabilities: ["admin", "prepare"] }],
   screen: "staff",
+  workspaceSide: "office",
   cases: [],
   lists: { cases: "ready", assistance: "ready" },
   checkIn: { loaded: true, canCheckIn: true, open: null, busy: false },
   ...overrides,
 });
+const headerCase = { id: "case-1", reference: "VT-AB2C-DE3F", stage: "preparation_ready", clientNumber: 1044, answers: { tp_first_name: "Wei", tp_last_name: "Chen" } };
+// Every staff page past the setup screen: its title, and the state that shows it.
+const STAFF_PAGES = [
+  ["Follow-ups", {}],
+  ["Work board", { workspaceSide: "cases" }],
+  ["All cases", { screen: "office-cases" }],
+  ["Add a case", { screen: "office-add-case", workspace: { defaultIntakeVersion: 2 }, officeDraft: true, draftAnswers: {} }],
+  ["#1044 Wei Chen", { screen: "staff-case", savedCase: headerCase }],
+  ["#1044 Wei Chen", { screen: "staff-case", savedCase: headerCase, workspaceSide: "cases" }],
+  ["Volunteers", { screen: "office-volunteers" }],
+  ["Post an update", { screen: "office-updates" }],
+  ["Season settings", { screen: "office-settings" }],
+  ["Schedule", { screen: "schedule" }],
+  ["My profile", { screen: "my-profile" }],
+];
+const scheduleViewerOf = (state) => ({ ...state, principal: { ...state.principal, clearance: { ...state.principal.clearance, scheduleViewer: true } } });
+const headerOf = (html) => html.slice(html.indexOf('<div class="page-intro page-header">'));
 
-test("strip: cleared preparer sees Check in", () => {
-  const html = checkInStrip(stripState());
-  assert.match(html, /^<div class="check-in-strip">/);
-  assert.match(html, /data-action="check-in"[^>]*>Check in<\/button>/);
-  assert.doesNotMatch(html, /Checked in since|data-action="check-out"/);
+test("page header: every staff page has one title and one check-in control, whether or not the sidebar shows", () => {
+  for (const [title, over] of STAFF_PAGES)
+    for (const sidebarOpen of [true, false]) {
+      const html = staffScreen(scheduleViewerOf(controlState({ ...over, sidebarOpen })));
+      assert.equal((html.match(/<h1/g) ?? []).length, 1, title);
+      assert.equal(html.match(/<h1[^>]*>(.*?)<\/h1>/)[1].replace(/<[^>]*>/g, ""), title);
+      assert.equal((html.match(/class="check-in-control"/g) ?? []).length, 1, title);
+      // The header is the first thing in the page, and holds the control.
+      assert.match(html, /<div class="app-main"><main id="main" class="narrow" tabindex="-1"><div class="page-intro page-header">/, title);
+      assert.ok(headerOf(html).includes('class="check-in-control"'), title);
+      assert.doesNotMatch(html.match(/<aside[\s\S]*?<\/aside>/)[0], /check-in-control/);
+    }
 });
 
-test("strip: open shows since and Check out", () => {
-  const html = checkInStrip(
-    stripState({ checkIn: { loaded: true, canCheckIn: true, open: { checkInId: "ci-1", checkedInAt: NINE_FIFTY_TWO }, busy: false } }),
-  );
-  assert.match(html, /Checked in since 9:52 am/);
-  assert.match(html, /data-action="check-out"[^>]*>Check out<\/button>/);
-  assert.doesNotMatch(html, /data-action="check-in"/);
-});
-
-test("strip: a busy button is disabled and says it is busy", () => {
-  const html = checkInStrip(stripState({ checkIn: { loaded: true, canCheckIn: true, open: null, busy: true } }));
-  assert.match(html, /data-action="check-in"[^>]*disabled/);
-  assert.match(html, /data-action="check-in"[^>]*aria-busy="true"/);
-});
-
-test("strip: absent when not cleared, on setup, for clients, and when canCheckIn is false", () => {
-  const uncleared = stripState({
-    principal: { access: "staff", personId: "person-riley", clearance: { cleared: false, missing: [{ kind: "form13615" }], capabilities: [] } },
-  });
-  assert.equal(checkInStrip(uncleared), "");
-  // The setup screen draws no strip, even with an answer that says canCheckIn.
-  assert.doesNotMatch(staffScreen(uncleared), /check-in-strip/);
-  assert.equal(checkInStrip(stripState({ principal: { access: "applicant", personId: "person-riley" } })), "");
-  assert.equal(checkInStrip(stripState({ checkIn: { loaded: true, canCheckIn: false, open: null, busy: false } })), "");
-  // Never read yet: nothing.
-  assert.equal(checkInStrip(stripState({ checkIn: undefined })), "");
-  assert.equal(checkInStrip(null), "");
-});
-
-test("strip: is inside .app-main and outside the sidebar, and stays when the sidebar is collapsed", () => {
-  for (const sidebarOpen of [true, false]) {
-    const html = staffScreen(stripState({ sidebarOpen }));
-    const main = html.indexOf('<div class="app-main">');
-    const strip = html.indexOf('<div class="check-in-strip">');
-    assert.ok(main >= 0 && strip > main, `strip inside app-main (sidebarOpen ${sidebarOpen})`);
-    // First child of the main area.
-    assert.equal(strip, main + '<div class="app-main">'.length);
-    const aside = html.match(/<aside[\s\S]*?<\/aside>/)[0];
-    assert.doesNotMatch(aside, /check-in-strip/);
+test("page header: these pages have no capitals line and no intro sentence", () => {
+  for (const [title, over] of STAFF_PAGES) {
+    if (["Follow-ups", "Work board", "Add a case", "#1044 Wei Chen"].includes(title)) continue;
+    const html = staffScreen(scheduleViewerOf(controlState(over)));
+    assert.doesNotMatch(html, /class="overline"/, title);
+    assert.doesNotMatch(headerOf(html).split("</h1>")[0], /<p|<span/, title);
+    assert.match(headerOf(html), /<\/h1><\/div><div class="check-in-control">/, title);
   }
 });
 
-test("strip: shows on both sides for a person with Office and Cases", () => {
-  const both = ["admin", "review"];
+test("page header: the work board and Follow-ups name their workspace in a plain line, with no intro", () => {
+  const board = staffScreen(controlState({ workspaceSide: "cases" }));
+  assert.match(board, /<p class="page-line">Volunteer workspace<\/p><h1>Work board<\/h1><\/div>/);
+  const queue = staffScreen(controlState());
+  assert.match(queue, /<p class="page-line">Office workspace<\/p><h1>Follow-ups<\/h1><\/div>/);
+  for (const html of [board, queue]) assert.doesNotMatch(html, /class="overline"/);
+});
+
+test("page header: Add a case keeps its capitals line, intro and way back; it is offered in Follow-ups' header and beside All cases' filters", () => {
+  const add = staffScreen(controlState(STAFF_PAGES[3][1]));
+  assert.match(add, /<span class="overline">OFFICE · ADD A CASE<\/span><h1>Add a case<\/h1><p>Enter a walk-in client&#39;s answers yourself\./);
+  assert.match(add, /data-action="open-board"[^>]*>[^]*?Back to Follow-ups<\/button>/);
+  assert.match(staffScreen(controlState({})), /<div class="page-actions"><button[^>]*data-action="open-add-case"/);
+  const pool = staffScreen(controlState({ screen: "office-cases" }));
+  assert.doesNotMatch(pool, /class="page-actions"/);
+  assert.match(pool, /<div class="filter-row">[^]*<button[^>]*data-action="open-add-case"/);
+  assert.doesNotMatch(staffScreen(controlState({ workspaceSide: "cases" })), /open-add-case/);
+});
+
+const onCasePage = (over = {}, record = {}) =>
+  staffScreen(controlState({ screen: "staff-case", savedCase: { ...headerCase, ...record }, ...over }));
+const titleText = (html) => html.match(/<h1 id="case-title" tabindex="-1">(.*?)<\/h1>/)[1].replace(/<[^>]*>/g, "");
+
+test("case page: the title is the client number and the taxpayer's name", () => {
   for (const workspaceSide of ["office", "cases"]) {
-    const html = staffScreen(
-      stripState({
-        principal: { access: "staff", personId: "person-riley", clearance: cleared({ capabilities: both }) },
-        people: [{ id: "person-riley", name: "Riley Park", capabilities: both }],
-        workspaceSide,
-      }),
-    );
-    assert.match(html, /role="group" aria-label="Workspace"/, `switch shows (${workspaceSide})`);
-    assert.match(html, new RegExp(workspaceSide === "office" ? "Follow-ups</h1>" : "Work board</h1>"));
-    assert.match(html, /<div class="app-main"><div class="check-in-strip">/, `strip shows (${workspaceSide})`);
+    assert.equal(titleText(onCasePage({ workspaceSide })), "#1044 Wei Chen");
+    assert.equal(titleText(onCasePage({ workspaceSide }, { answers: {} })), "#1044 No name yet");
+    assert.equal(titleText(onCasePage({ workspaceSide }, { stage: "draft", clientNumber: null })), "No number yet Wei Chen");
+  }
+  const html = onCasePage({}, { answers: { tp_last_name: "<img src=x>" } });
+  assert.equal(titleText(html), "#1044 &lt;img src=x&gt;");
+  assert.equal((html.match(/id="case-title"/g) ?? []).length, 1);
+});
+
+test("case page: the link back, above the title, names the list the case was opened from", () => {
+  const back = (over) => {
+    const html = onCasePage(over);
+    const link = html.match(/<button[^>]*id="case-back"[^>]*>[^]*?<\/button>/)[0];
+    assert.ok(html.indexOf(link) < html.indexOf('id="case-title"'), "above the title");
+    return [link.match(/data-action="([^"]*)"/)[1], link.replace(/<[^>]*>/g, "").trim()];
+  };
+  assert.deepEqual(back({ caseFrom: "staff" }), ["open-board", "Follow-ups"]);
+  assert.deepEqual(back({ caseFrom: "staff", workspaceSide: "cases" }), ["open-board", "Work board"]);
+  assert.deepEqual(back({ caseFrom: "office-cases" }), ["open-cases", "All cases"]);
+  assert.deepEqual(back({ caseFrom: "office-volunteers" }), ["open-volunteers", "Volunteers"]);
+  assert.deepEqual(back({ caseFrom: "office-volunteers", workspaceSide: "cases" }), ["open-volunteers", "Volunteers"]);
+  // A list that is not open on this side, or to this person, and none at all.
+  assert.deepEqual(back({ caseFrom: "office-cases", workspaceSide: "cases" }), ["open-board", "Work board"]);
+  assert.deepEqual(back({ caseFrom: null }), ["open-board", "Follow-ups"]);
+  const volunteer = {
+    principal: { access: "staff", personId: "person-riley", clearance: cleared({ capabilities: ["prepare"] }) },
+    people: [{ id: "person-riley", name: "Riley Park", capabilities: ["prepare"] }],
+  };
+  for (const caseFrom of ["office-cases", "office-volunteers"])
+    assert.deepEqual(back({ ...volunteer, caseFrom }), ["open-board", "Work board"], caseFrom);
+});
+
+test("page header: the setup screen has no control; an uncleared workspace admin's page has the header without one", () => {
+  const uncleared = (screen) =>
+    controlState({
+      screen,
+      principal: {
+        access: "staff",
+        personId: "person-riley",
+        clearance: { cleared: false, missing: [{ kind: "form13615" }], capabilities: [], isAdmin: true, scheduleViewer: true },
+      },
+    });
+  // Even with an answer that says canCheckIn.
+  const setup = staffScreen(uncleared("staff"));
+  assert.match(setup, /Finish your setup for this season/);
+  assert.doesNotMatch(setup, /check-in-control|page-header/);
+  for (const screen of ["office-volunteers", "office-updates", "office-settings", "schedule"]) {
+    const html = staffScreen(uncleared(screen));
+    assert.match(html, /class="page-intro page-header"/, screen);
+    assert.doesNotMatch(html, /check-in-control/, screen);
   }
 });
 
-test("strip: appShell renders the strip first in .app-main and nothing without one", () => {
-  const html = appShell({ sidebar: "<nav></nav>", body: "<main></main>", strip: "<div class=\"check-in-strip\"></div>" });
-  assert.match(html, /<div class="app-main"><div class="check-in-strip"><\/div><main><\/main><\/div>/);
+test("page header: appShell draws the page straight in .app-main", () => {
   assert.match(appShell({ sidebar: "<nav></nav>", body: "<main></main>" }), /<div class="app-main"><main><\/main><\/div>/);
 });
 
-test("strip: the stylesheet wraps it and gives its button 44 px", () => {
+test("page header: the stylesheet gives the control a 40 px button, and when narrow a 44 px one beside the title, with Check out under it", () => {
   const css = readFileSync(fileURLToPath(new URL("../src/styles.css", import.meta.url)), "utf8");
-  const rule = css.match(/\.check-in-strip\s*\{[^}]*\}/)?.[0] ?? "";
-  assert.match(rule, /display:\s*flex/);
-  assert.match(rule, /flex-wrap:\s*wrap/);
-  assert.match(rule, /gap:/);
-  assert.match(rule, /max-width:\s*100%/);
-  assert.match(css, /\.check-in-strip \.btn\s*\{[^}]*min-height:\s*44px/);
+  const block = css.slice(css.indexOf("/* The staff page header"), css.indexOf("/* end staff page header */"));
+  assert.ok(block.length > 0, "the block is there");
+  assert.match(block, /\.check-in-control \.btn,[^{]*\{[^}]*min-height:\s*40px/);
+  assert.match(block, /\.checked-in \.check-in-since::before\s*\{[^}]*background:\s*var\(--vt-progress\)/);
+  const narrow = block.slice(block.indexOf("@media (max-width: 800px)"));
+  assert.match(narrow, /\.app-main \.page-header h1\s*\{[^}]*grid-column:\s*1;/);
+  assert.match(narrow, /\.check-in-control\s*\{[^}]*grid-column:\s*2;/);
+  assert.match(narrow, /\.check-in-control\.checked-in\s*\{[^}]*grid-column:\s*1 \/ -1;/);
+  assert.match(narrow, /\.check-in-control \.btn,[^{]*\{[^}]*min-height:\s*var\(--vt-tap\)/);
+  assert.doesNotMatch(css, /check-in-strip/);
 });
 
 // A tab this window opened: enough of a document for writeTab.
@@ -2286,13 +2418,47 @@ test("Keep editing finds Switch to Cases by its id, not the sidebar's Cases", ()
   assert.equal(focusSelectors(describeFocus(hint))[0], '[id="switch-to-cases"]');
 });
 
-test("issue 147: on a phone a staff page's intro is compact and Back sits on the overline's row", () => {
+test("issue 147: on a phone a staff page's header is compact and Back sits on the overline's row", () => {
   const css = readFileSync(fileURLToPath(new URL("../src/styles.css", import.meta.url)), "utf8");
-  const start = css.indexOf("/* Issue 147, on a phone: a staff page's intro");
+  const start = css.indexOf("/* The staff page header");
   assert.ok(start > 0, "the block is there");
   const block = /@media \(max-width: 800px\)\s*\{([\s\S]*?)\n\}/.exec(css.slice(start))?.[1] ?? "";
-  assert.match(block, /\.app-main \.page-intro h1\s*\{[^}]*font-size:\s*24px/);
-  assert.match(block, /\.app-main \.page-intro > \[data-action="open-board"\]\s*\{[^}]*grid-row:\s*1/);
+  assert.match(block, /\.app-main \.page-header h1\s*\{[^}]*font-size:\s*28px/);
+  assert.match(block, /\.page-heading > \[data-action="open-board"\]:not\(\.page-back\)\s*\{[^}]*grid-row:\s*1/);
+  // The case page's way back is above its title, a full tap target.
+  assert.match(block, /\.page-heading > \.page-back\s*\{[^}]*min-height:\s*var\(--vt-tap\)/);
+});
+// The work board when its table doesn't fit: the header, the search row and the
+// list switch at one width, what is clipped stays for screen readers, and only
+// Unclaimed leaves cells out.
+test("work board: too narrow for its table, it is compact at one width everywhere, and nothing but Unclaimed's three cells is left out", () => {
+  const css = readFileSync(fileURLToPath(new URL("../src/styles.css", import.meta.url)), "utf8");
+  const start = css.indexOf("/* ---- The work board when its table doesn't fit ----");
+  const fence = css.slice(start, css.indexOf("/* end the work board when its table doesn't fit */"));
+  assert.ok(start > 0 && fence.length > 0, "the block is there");
+  assert.doesNotMatch(fence, /case-pool|office-queue|max-width: 600px/);
+  const block = (query) => {
+    const at = fence.indexOf(`@container ${query} {`);
+    assert.ok(at > 0, query);
+    return fence.slice(at, fence.indexOf("\n}\n", at));
+  };
+  // 70em of the list's own text (13 px with the sidebar open, 14 px closed),
+  // and 2, 2 and 48 px of borders and padding around it.
+  const list = block("board-list (max-width: calc(70em + 2px))");
+  for (const [px, scope] of [[13, ".staff-board .board-head"], [14, ".app-shell.sidebar-closed .board-head"]])
+    assert.ok(block(`board-head (max-width: ${70 * px + 2}px)`).includes(`${scope} [role="status"]`));
+  for (const [px, scope] of [[13, ".app-main main:has(> .staff-board)"], [14, ".app-shell.sidebar-closed"]])
+    assert.ok(block(`board-header (max-width: ${70 * px + 48}px)`).includes(`${scope} .page-line`));
+  assert.equal((fence.match(/clip-path:\s*inset\(50%\)/g) ?? []).length, 5, "two lines, two counts and the column headers");
+  const gone = [...list.matchAll(/([^{}]*)\{\s*display:\s*none;\s*\}/g)].map((rule) => rule[1].replace(/\/\*[^]*?\*\//g, "").trim());
+  assert.deepEqual(gone, [
+    ".staff-board .updated-day",
+    ".staff-board .board-row-actions .btn .icon",
+    ".staff-board .no-phone :is(.board-stage, .board-preparer, .board-reviewer)",
+  ]);
+  assert.match(list, /\.staff-board \.board-row-actions \.btn\s*\{[^}]*min-height:\s*var\(--vt-tap\)/);
+  // The tabs' short names, only where the full ones don't fit.
+  assert.match(css, /@container board-tabs \(max-width: 569px\) \{[^]*?\.board-tabs \.tab-lead \{[^}]*clip-path:\s*inset\(50%\)/);
 });
 // Issue 147 follow-ups from PR 288's list.
 test("issue 147: on a staff screen the connection notice starts after the fixed sidebar toggle", () => {
@@ -2367,7 +2533,7 @@ test("the Remarks preview is painted while typing and after anything else that c
   assert.match(change, /syncRemarksPreview\(field\.form\);/);
   const restore = between("function restoreFormDrafts() {", "function findField(");
   assert.ok(restore.indexOf("syncRemarksPreview(") > restore.indexOf("restoreDraft("), "after the drafts are back");
-  const clear = between('case "clear-exit-group": {', 'case "clear-pool-filters":');
+  const clear = between('case "clear-exit-group": {', 'case "set-workspace-side":');
   assert.ok(clear.indexOf("syncRemarksPreview(") > clear.indexOf('field.value = ""'), "after the fields are emptied");
 });
 
@@ -2451,4 +2617,13 @@ test("signing out or opening another case before the browser is idle loads nothi
     assert.deepEqual(staff.made.loaded, []);
     assert.equal(staff.made.pdfLib, 0);
   }
+});
+
+// app.mjs has no DOM harness: the narrow side menu's wiring is pinned at the
+// source, and the controller's half is tested in controller.test.mjs.
+test("app.mjs closes the side menu when the window becomes narrow, and gives it back when it is wide again", () => {
+  const app = readFileSync(fileURLToPath(new URL("../src/app.mjs", import.meta.url)), "utf8");
+  assert.match(app, /const narrow = window\.matchMedia\("\(max-width: 800px\)"\);/);
+  assert.match(app, /narrow: \(\) => narrow\.matches,/);
+  assert.match(app, /narrow\.addEventListener\("change",[\s\S]{0,500}controller\.setSidebar\(false, \{ remember: false \}\)[\s\S]{0,300}controller\.restoreSidebar\(\)/);
 });

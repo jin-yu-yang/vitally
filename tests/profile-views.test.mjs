@@ -39,6 +39,7 @@ test("shows the three sections", () => {
   for (const heading of ["Your details", "This season", "Passed a higher certification? Send your new Form 13615"])
     assert.ok(html.includes(heading), heading);
   assert.match(html, /<h1>My profile<\/h1>/);
+  assert.doesNotMatch(html, /class="overline"/);
   assert.match(html, /<form id="my-profile-form"/);
   for (const name of ["name", "phone", "works", "languages", "otherLanguage", "usualDays"])
     assert.match(html, new RegExp(`name="${name}"`), name);

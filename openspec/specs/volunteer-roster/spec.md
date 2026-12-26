@@ -278,7 +278,7 @@ The Roster SHALL list every volunteer with a roster entry for the workspace's cu
 - "Form 13615 to review" when their Form 13615 sent date is set, and "Photo ID to review" when their photo ID sent date is set, whether or not they are cleared;
 - an Edit button.
 
-A volunteer with no roles SHALL show "No roles recorded", and one with no certificates SHALL show "None recorded". The page SHALL say that a volunteer works on cases only once they are cleared. The page SHALL show no season label. Roster records, including the sent dates, SHALL stay readable only by workspace admins.
+A volunteer with no roles SHALL show "No roles recorded", and one with no certificates SHALL show "None recorded". Each volunteer's row SHALL say whether they are cleared and, if not, why. The page SHALL show no season label. Roster records, including the sent dates, SHALL stay readable only by workspace admins.
 
 #### Scenario: The list
 - **WHEN** an admin opens the Roster
