@@ -88,9 +88,8 @@ scheduled week by week yet. Real-client prerequisites are collected in
   or developer can use ([#258](https://github.com/jin-yu-yang/vitally/issues/258)).
 - **A volunteer sees only the cases they work on**, plus a short list of cases waiting to be taken,
   enforced in the database ([#162](https://github.com/jin-yu-yang/vitally/issues/162)).
-- **Staff sign-in and reads:** two-step sign-in for admins and site coordinators, 12-hour staff
-  sessions, a log of who opened which case; hosting headers and IRS confidentiality rules
-  ([#160](https://github.com/jin-yu-yang/vitally/issues/160)).
+- **Reads and hosting:** a log of who opened which case; hosting headers and IRS confidentiality
+  rules ([#160](https://github.com/jin-yu-yang/vitally/issues/160)).
 - **Production:** a backup-and-restore drill, Supabase Pro (paid by the team during the pilot,
   then handed to PCDC), a paid email plan, replies going to PCDC
   ([#215](https://github.com/jin-yu-yang/vitally/issues/215)).
