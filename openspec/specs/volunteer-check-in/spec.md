@@ -3,7 +3,7 @@
 ## Purpose
 When volunteers actually worked. This spec covers:
 - the check-in record: one person, one New York date, an exact check-in time and an optional check-out;
-- who checks themselves in and out: cleared staff on this season's roster, from a strip at the top of every staff screen;
+- who checks themselves in and out: cleared staff on this season's roster, from a control beside the title of every staff screen;
 - how a check-in with no check-out is counted: to the latest end of that day's shifts, otherwise to the site's close hour, worked out when it is read and never written;
 - how workspace admins correct check-ins, and the refusals that keep two check-ins of a person from overlapping;
 - who reads check-ins (workspace admins, and each person their own), and how changes reach open windows.
@@ -127,7 +127,7 @@ A check-in outside site hours, on a closed day, with no shift, or for a person w
 
 #### Scenario: Reopening a check-in
 - **WHEN** an admin clears the check-out of a check-in dated today
-- **THEN** it is open again, and the volunteer's strip shows Check out
+- **THEN** it is open again, and the volunteer's check-in control shows Check out
 
 #### Scenario: An unchanged time keeps its seconds
 - **WHEN** a volunteer checked out at 12:54:20 and back in at 12:54:45 on a past date, and an admin edits the second check-in, sending `checkedIn` `12:54` and adding a check-out
@@ -180,36 +180,46 @@ A workspace admin SHALL be able to read every check-in of the workspace. A staff
 - **WHEN** a client calls `vitally_my_check_in` or reads the check-ins table
 - **THEN** the call is refused with `FORBIDDEN`, and the read returns nothing
 
-### Requirement: Cleared staff windows show a check-in strip
-Every staff screen in a cleared window SHALL show a strip at the top of the main area, above the page title, when `canCheckIn` is true. The strip SHALL be outside the sidebar, so collapsing the sidebar does not hide it. It SHALL read:
-- with no open check-in today, a "Check in" button;
+### Requirement: Cleared staff windows show a check-in control beside the page title
+Every staff screen in a cleared window SHALL show a check-in control to the right of the page title when `canCheckIn` is true; at 800 px or less it SHALL be one line under the title. The control SHALL be outside the sidebar, so collapsing the sidebar does not hide it. It SHALL read:
+- with no open check-in today, a "Check in" button, and beside it "Your shift: " with the caller's own shifts today (for example "Your shift: 1–5 pm") when they have one;
 - with one, "Checked in since <time>" (for example "Checked in since 9:52 am", New York time) and a "Check out" button.
 
 Pressing either button SHALL send its request at once, without asking first. The button SHALL be busy until the answer. A refusal with `ALREADY_CHECKED_IN` or `NOT_CHECKED_IN` SHALL re-read the caller's check-in state and redraw, with no error message.
 
-The strip SHALL re-read:
+The shifts SHALL come from the read My profile already uses. When it fails or has not answered, the control SHALL show no shift text and no error.
+
+The control SHALL re-read:
 - on sign-in and window restore;
 - when the window regains focus;
 - when one of the caller's own check-ins changes in another window or device;
 - when a clearance re-read changes whether the caller is cleared.
 
-An uncleared window, the setup screen and client screens SHALL have no strip. At 390 px wide the strip SHALL cause no sideways scroll, and its button SHALL be at least 44 px tall. Staff screens SHALL be English only.
+An uncleared window, the setup screen and client screens SHALL have no check-in control. At 390 px wide the control SHALL cause no sideways scroll, and its button SHALL be at least 44 px tall. Staff screens SHALL be English only.
 
 #### Scenario: Checking in from a phone
 - **WHEN** a cleared preparer opens ViTally on a 390 px screen with the sidebar collapsed, and presses Check in at 9:52 am
-- **THEN** the strip reads "Checked in since 9:52 am" with a Check out button, and the page has no sideways scroll
+- **THEN** the control under the title reads "Checked in since 9:52 am" with a Check out button, and the page has no sideways scroll
 
 #### Scenario: Another device
 - **WHEN** a volunteer has ViTally open on a laptop and checks in on their phone
-- **THEN** the laptop's strip shows "Checked in since …" and Check out without a reload
+- **THEN** the laptop's control shows "Checked in since …" and Check out without a reload
 
 #### Scenario: Checking out
 - **WHEN** a checked-in volunteer presses Check out
-- **THEN** no confirmation is asked, and the strip shows Check in again
+- **THEN** no confirmation is asked, and the control shows Check in again
 
 #### Scenario: An uncleared volunteer
 - **WHEN** a staff member who is not cleared signs in and sees the setup screen
-- **THEN** there is no check-in strip
+- **THEN** there is no check-in control
+
+#### Scenario: A shift today
+- **WHEN** a volunteer with a shift today from 1 pm to 5 pm opens the work board
+- **THEN** "Your shift: 1–5 pm" shows beside Check in
+
+#### Scenario: No shift today
+- **WHEN** a volunteer has no shift today
+- **THEN** only the Check in button shows
 
 ### Requirement: A check-in closed by a roster removal is the remover's correction
 When a volunteer is removed from the roster while checked in today (capability `volunteer-roster`), their check-in SHALL read as checked out at the removal time and corrected by the admin who removed them. Every read that shows corrections SHALL show it as one, with that admin's name. It SHALL count like any check-in that has a check-out: to its check-out, the removal time. Hours this week (capability `volunteer-workload`) SHALL count it the same way.

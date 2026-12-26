@@ -6,7 +6,7 @@ The Season settings page for a workspace: the current season's label, the certif
 ## Requirements
 
 ### Requirement: Workspace admins open Season settings, and only site coordinators change it
-The staff sidebar SHALL show a "Season settings" link after Post an update to every workspace admin (capability `volunteer-roster`), cleared or not, and SHALL open a screen titled "Season settings" with the overline "OFFICE · ADMIN". A staff member who is not a workspace admin SHALL see no link, and a window of theirs left on Season settings SHALL get their home screen and no settings data.
+The staff sidebar SHALL show a "Season settings" link after Post an update to every workspace admin (capability `volunteer-roster`), cleared or not, and SHALL open a screen titled "Season settings". A staff member who is not a workspace admin SHALL see no link, and a window of theirs left on Season settings SHALL get their home screen and no settings data.
 
 A site coordinator (capability `site-coordinators`) SHALL see the page's inputs and buttons. Any other workspace admin SHALL see the same values as text, with no Save, Change, Add or Remove, and the note "Only site coordinators can change these settings."
 

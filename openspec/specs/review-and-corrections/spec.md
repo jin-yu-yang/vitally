@@ -186,7 +186,7 @@ After a Return to signing, the client's second signing does not repeat the conve
 - on "yes", it SHALL read "At the first signing, the reviewer went over the return with the client on <date>. It isn't gone over again.", with the questionnaire's date;
 - on "no", it SHALL read "At the first signing, going over the return with the client was passed to the office. It isn't gone over again.", and SHALL NOT say that the office will go over the return.
 
-The go-over follow-up SHALL NOT be raised again. An approval without a questionnaire SHALL keep its existing line. The Independent review panel's "Client conversation" row SHALL keep describing each attempt as before.
+The go-over follow-up SHALL NOT be raised again. An approval without a questionnaire SHALL keep its existing line. The Case details' review's "Client conversation" row SHALL keep describing each attempt as before.
 
 #### Scenario: Yes completes the step
 - **WHEN** the reviewer approves with "yes" and a date
@@ -210,7 +210,7 @@ The go-over follow-up SHALL NOT be raised again. An approval without a questionn
 
 #### Scenario: The review history is unchanged after a Return to signing
 - **WHEN** a staff member opens a case that was returned to signing
-- **THEN** the Independent review panel's "Client conversation" row for the approved attempt reads as it did before the Return to signing
+- **THEN** the Case details' review's "Client conversation" row for the approved attempt reads as it did before the Return to signing
 
 #### Scenario: Recording a conversation after a questionnaire approval is refused
 - **WHEN** the reviewer sends `RECORD_REVIEW_CONTACT` on a case approved with a questionnaire
@@ -232,7 +232,7 @@ The preparer questionnaire SHALL be accepted only from the case's preparer, and 
 - **THEN** the database refuses it as today, and no reviewer questionnaire is stored
 
 ### Requirement: Staff see the answers on the case page, and clients never do
-Every staff member who can open a case SHALL see, in its Independent review panel, the preparer answers for each preparation version and the reviewer answers for each approved attempt. A version or attempt with no stored questionnaire SHALL read "No questionnaire was recorded for this version."
+Every staff member who can open a case SHALL see, in its Case details' review, the preparer answers for each preparation version and the reviewer answers for each approved attempt. A version or attempt with no stored questionnaire SHALL read "No questionnaire was recorded for this version."
 
 While a case is at Review in progress (`reviewing`) and its current version is not its first, "Your next step" SHALL show the reviewer the previous preparer answers next to the current ones, and SHALL mark each answer that changed.
 
@@ -255,11 +255,11 @@ A client session SHALL be able to read neither questionnaire table: row-level se
 - **THEN** that attempt reads "No questionnaire was recorded for this version."
 
 ### Requirement: An approved review offers the Exit Form
-ViTally SHALL offer "Download Exit Form" for an approved review that has a reviewer questionnaire. On a volunteer's case page, each such review in the Independent review panel SHALL have the button, whether or not that volunteer is on the case. On the office's case page, which has no Independent review panel, the Overview SHALL have an Exit Form panel with the button for the latest approved review. If the latest approved review has no questionnaire, there SHALL be no panel: ViTally SHALL NOT fall back to an earlier approved review. Neither SHALL appear for a review with no questionnaire, or before there is an approved review. The office's panel SHALL stay on the case at later stages. What the form prints after a Return to signing is set by "The Exit Form after a Return to signing prints only what ViTally holds".
+ViTally SHALL offer "Download Exit Form" for an approved review that has a reviewer questionnaire. On a volunteer's case page, each such review in the Case details' review SHALL have the button, whether or not that volunteer is on the case. On the office's case page, which has no Case details' review, the Overview SHALL have an Exit Form panel with the button for the latest approved review. If the latest approved review has no questionnaire, there SHALL be no panel: ViTally SHALL NOT fall back to an earlier approved review. Neither SHALL appear for a review with no questionnaire, or before there is an approved review. The office's panel SHALL stay on the case at later stages. What the form prints after a Return to signing is set by "The Exit Form after a Return to signing prints only what ViTally holds".
 
 #### Scenario: A volunteer sees the button on the approved review
 - **WHEN** a volunteer opens a case with an approved review that has a reviewer questionnaire
-- **THEN** that review in the Independent review panel has "Download Exit Form"
+- **THEN** that review in the Case details' review has "Download Exit Form"
 
 #### Scenario: A volunteer not on the case sees the button
 - **WHEN** a volunteer who is neither the case's preparer nor its reviewer opens that case

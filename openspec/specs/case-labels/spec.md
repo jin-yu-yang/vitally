@@ -189,14 +189,14 @@ Only a cleared `staff` member of the workspace SHALL read `case_labels`. A clear
 ### Requirement: Staff see a case's labels where they work
 A case's active labels SHALL show as chips, sorted by name, in three places:
 - in the staff case header, after the stage badge and the people;
-- on the work board, under the case's reference;
-- in the admin case pool, under the case's reference.
+- on the work board, under the client's name;
+- in the admin's All cases, under the client's name.
 
 Each chip SHALL show the label's name in its color's tokens. A case with no labels SHALL show no chip and no empty space for one.
 
 #### Scenario: The three places
 - **WHEN** case #093 carries City Tax
-- **THEN** a City Tax chip in sky shows in its case header, under its reference on the work board, and under its reference in the case pool
+- **THEN** a City Tax chip in sky shows in its case header, under the client's name on the work board, and under it in All cases
 
 #### Scenario: A rename shows everywhere
 - **WHEN** an admin renames City Tax while another staff window shows the work board
@@ -232,29 +232,29 @@ Each chip SHALL show the label's name in its color's tokens. A case with no labe
 - **WHEN** an admin opens a closed case that carries MFS
 - **THEN** the MFS chip shows, with no remove button and no `+ Add a label`
 
-### Requirement: The case pool filters by label
-The admin case pool SHALL have a single-choice "Label" filter. Its options SHALL be:
+### Requirement: All cases filters by label
+The admin's All cases SHALL have a single-choice label filter menu. Its options SHALL be:
 - `Any label` (the default);
 - each workspace label, by name;
 - `No label`.
 
-The filter SHALL behave like the other pool filters:
+The filter SHALL behave like the other filter menus there:
 - choosing a label SHALL show only cases carrying it;
 - `No label` SHALL show only cases with no active label;
-- the phase tab counts SHALL follow the filter;
-- "Clear filters" SHALL reset it to `Any label`.
+- the stage menu's counts SHALL follow the filter;
+- "Clear" SHALL reset it to `Any label`.
 
 #### Scenario: Filtering by a label
-- **WHEN** an admin chooses Multi-state in the Label filter
-- **THEN** the pool shows only cases carrying Multi-state, and "Showing N of M cases" counts them
+- **WHEN** an admin chooses Multi-state in the label menu
+- **THEN** the list shows only cases carrying Multi-state, and "Showing N of M cases" counts them
 
 #### Scenario: No label
 - **WHEN** an admin chooses `No label`
-- **THEN** the pool shows only cases with no active label
+- **THEN** the list shows only cases with no active label
 
 #### Scenario: Clearing
-- **WHEN** an admin has chosen a label and presses "Clear filters"
-- **THEN** the Label filter shows `Any label` and every case is shown
+- **WHEN** an admin has chosen a label and presses "Clear"
+- **THEN** the label menu shows `Any label` and every case is shown
 
 ### Requirement: Both label RPCs keep receipts
 - **Receipts.** `vitally_save_label` and `vitally_set_case_label` SHALL each store a receipt per action id.

@@ -259,15 +259,15 @@ Earlier steps SHALL be done, the case's step current, and later steps not starte
 
 ### Requirement: The lists and the case page show every stage
 **The work board** SHALL keep its three tabs:
-- **Available:** Pending intake / filing with no preparer.
+- **Unclaimed:** Pending intake / filing with no preparer.
 - **Waiting for preparation:** Filing in progress and Corrections in progress.
 - **Waiting for review:** Pending review and Review in progress.
 
 Its search SHALL reach a case in any stage.
 
-**The case pool** SHALL have these tabs, in this order: All, Intake (Draft, Request sent, Screening in progress), Available, Waiting for preparation, Waiting for review, Waiting on client (Waiting for documents, Ready to exit), Filing (Ready to e-file, E-filed), Needs attention (Hold, Rejected), Done (Accepted), and Closed. Its stage filter SHALL list every stage. The Closed tab SHALL have a reason filter: All, each of the six reasons, and No reason (cases closed before reasons existed). The pool, Follow-ups and the case page SHALL show E-filed and Accepted by their staff name for the case's filing method.
+**All cases** (the case pool) SHALL have one stage menu. It SHALL list All cases and then these phases, in this order, each with its stages indented under it and every entry with its count: Intake (Draft, Request sent, Screening in progress), Unclaimed, Waiting for preparation, Waiting for review, Waiting on client (Waiting for documents, Ready to exit), Filing (Ready to e-file, E-filed), Needs attention (Hold, Rejected), Done (Accepted), and Closed. A phase with one stage SHALL be listed once. While Closed is chosen, All cases SHALL have a reason filter: Any reason, each of the six reasons, and No reason (cases closed before reasons existed). The pool, Follow-ups and the case page SHALL show E-filed and Accepted by their staff name for the case's filing method.
 
-**Follow-ups** SHALL show an admin **Close unsigned cases…** above its rows (see "An admin closes unsigned cases at season end"), and:
+**Follow-ups** SHALL show an admin **Close unsigned cases…** when it applies (see "An admin closes unsigned cases at season end"), and:
 - a row for each case at Request sent ("New application: open it to start screening."), with **Open**;
 - a row for each case at Screening in progress ("Finish screening."), with **Open**;
 - a **Waiting for documents** row for each case at Waiting for documents ("Waiting for the client's documents."), with **Put on hold…**;
@@ -283,7 +283,7 @@ alongside today's rows. A case at Accepted SHALL have no row. Follow-ups' filter
 The amber (3 days) and red (5 days) colouring SHALL apply to a Waiting for documents row and to a Filing result row. A Hold row, a Withdrawn row and a Rejected row SHALL never be coloured.
 
 **The case page:**
-- Its lifecycle bar SHALL show Request sent, Screening in progress, Pending intake / filing, Filing in progress, Pending review, Review in progress, Ready to exit, Ready to e-file, E-filed and Accepted. Accepted SHALL be the bar's last step: the bar SHALL NOT show Closed after Accepted for any case that is not closed. At Accepted every step SHALL be shown done, and no step SHALL be shown as the current one. A closed case's bar SHALL show Closed after Accepted as its only current step, and every step before it SHALL be shown neutral: neither done nor still to come. Where a closed case stopped SHALL be read in its History tab. Corrections in progress SHALL show on Filing in progress, and Rejected on E-filed. Waiting for documents SHALL show on the stage it was asked from. Hold SHALL show on the stage it came from: Ready to exit, or the stage the documents were asked from.
+- Its progress summary SHALL show the stage, "Step N of 10", the next step's name, a thin bar of ten parts, and an **All steps** button that opens the ten names and reads **Hide steps** while they are open. A case at Hold, Rejected, Waiting for documents or Corrections in progress SHALL name that stage first and the step it belongs to second. A closed case SHALL name Closed and its reason, and no step. An accepted case SHALL name no next step. Its list of steps, the lifecycle bar, SHALL show Request sent, Screening in progress, Pending intake / filing, Filing in progress, Pending review, Review in progress, Ready to exit, Ready to e-file, E-filed and Accepted. Accepted SHALL be the bar's last step: the bar SHALL NOT show Closed after Accepted for any case that is not closed. At Accepted every step SHALL be shown done, and no step SHALL be shown as the current one. A closed case's bar SHALL show Closed after Accepted as its only current step, and every step before it SHALL be shown neutral: neither done nor still to come. Where a closed case stopped SHALL be read in its History tab. Corrections in progress SHALL show on Filing in progress, and Rejected on E-filed. Waiting for documents SHALL show on the stage it was asked from. Hold SHALL show on the stage it came from: Ready to exit, or the stage the documents were asked from.
 - For an admin, the intake-check form SHALL show at Screening in progress only.
 - For an admin, the office actions panel SHALL offer Ask for documents…, Put on hold…, Got in touch… and Close… at the stages their moves allow. Close… SHALL offer the six reasons and the note.
 - For an admin, the signing panel SHALL be headed "Signing". At a Hold that came from Ready to exit it SHALL say "The office could not reach the client to sign.", and before Ready to e-file it SHALL say "This is recorded once the client has signed.".
@@ -297,19 +297,27 @@ The amber (3 days) and red (5 days) colouring SHALL apply to a Waiting for docum
 - The case's history SHALL name each new move. Mark ready to e-file SHALL read "recorded the client's signature".
 
 #### Scenario: The pool's Filing tab
-- **WHEN** an admin opens the case pool's Filing tab
+- **WHEN** an admin chooses Filing in All cases' stage menu
 - **THEN** it lists the cases at Ready to e-file and E-filed, and no other
 
 #### Scenario: Needs attention and Done
-- **WHEN** an admin opens the case pool's Needs attention tab, then its Done tab
+- **WHEN** an admin chooses Needs attention in All cases, then Done
 - **THEN** the first lists only cases on Hold and Rejected cases, and the second only Accepted cases
 
 #### Scenario: Waiting on client
-- **WHEN** an admin opens the case pool's Waiting on client tab
+- **WHEN** an admin chooses Waiting on client in All cases
 - **THEN** it lists the cases at Waiting for documents and Ready to exit, and no other
 
+#### Scenario: One stage of a phase
+- **WHEN** an admin chooses Pending review, under Waiting for review
+- **THEN** it lists only cases at Pending review, and the button reads "Pending review"
+
+#### Scenario: Step 3 of 10
+- **WHEN** a staff member opens a case at Pending intake / filing
+- **THEN** the summary reads "Step 3 of 10 · Next: Filing in progress"
+
 #### Scenario: Closed by reason
-- **WHEN** an admin filters the Closed tab by Withdrawn
+- **WHEN** an admin chooses Closed in All cases and then the reason Withdrawn
 - **THEN** it lists only cases closed with reason `withdrawn`
 
 #### Scenario: Follow-ups shows signing
@@ -626,7 +634,7 @@ Results recorded as `mailed` before this change SHALL be stored as `given_to_cli
 
 #### Scenario: Both accepted
 - **WHEN** an admin records the federal and the state return of a both-e-filed case as accepted, with dates after the filing day, and confirms
-- **THEN** the case is Accepted, its staff name is "Accepted", and it shows in the case pool's Done tab
+- **THEN** the case is Accepted, its staff name is "Accepted", and it shows under Done on All cases
 
 #### Scenario: One answer at a time
 - **WHEN** an admin records only the federal return of a both-e-filed case as accepted
@@ -699,7 +707,7 @@ Close SHALL be allowed from Rejected, with a reason, as from the earlier stages.
 
 #### Scenario: The fix is done
 - **WHEN** an admin presses Return to signing… on a Rejected case whose returns all have an answer, ticks "The fix is done." and confirms
-- **THEN** the case is at Ready to exit, it shows in the case pool's Waiting on client tab, and its Follow-ups row reads "Waiting for the client to sign again."
+- **THEN** the case is at Ready to exit, it shows under Waiting on client on All cases, and its Follow-ups row reads "Waiting for the client to sign again."
 
 #### Scenario: Waiting for the other answer
 - **WHEN** a case is Rejected for its federal return while the e-filed state return is still waiting
@@ -837,7 +845,7 @@ A case closed before reasons existed SHALL have no reason, SHALL show the staff 
 
 #### Scenario: Closing a duplicate
 - **WHEN** an admin closes a case at Request sent with reason Duplicate
-- **THEN** the case is Closed with reason `duplicate`, and the pool's Closed tab shows it under Duplicate
+- **THEN** the case is Closed with reason `duplicate`, and All cases shows it under Closed with the reason Duplicate
 
 #### Scenario: Other needs a note
 - **WHEN** an admin closes with reason Other and no note
@@ -909,7 +917,7 @@ Each notice SHALL stay open until someone resolves it, like any other follow-up.
 - **THEN** the case is Closed, and Follow-ups shows "The case was closed after a return was filed; make sure the rejected return is not transmitted again in TaxSlayer." until the office resolves it
 
 ### Requirement: An admin closes unsigned cases at season end
-Follow-ups SHALL offer an admin **Close unsigned cases…**. It SHALL list every case at Ready to exit and every Hold that came from Ready to exit, whatever its season. When there is none, the button SHALL be disabled with "No case is waiting for a signature.". Volunteers SHALL NOT see it.
+Follow-ups SHALL offer an admin **Close unsigned cases…** while Signing is the chosen type of work and at least one case is waiting for a signature. It SHALL list every case at Ready to exit and every Hold that came from Ready to exit, whatever its season. Otherwise the button SHALL NOT show. Volunteers SHALL NOT see it.
 
 Its dialog SHALL:
 - list each case, oldest wait first, with a checkbox ticked by default, its reference, the client's name (as Mark e-filed's dialog names them), its stage ("Ready to exit" or "Hold") and the days it has waited at that stage, counted as Follow-ups counts a row's waiting time;
@@ -958,7 +966,11 @@ The individual Close SHALL keep its rules: at Ready to exit it stays allowed onl
 
 #### Scenario: Nothing to close
 - **WHEN** no case is at Ready to exit or on a Hold that came from it
-- **THEN** Close unsigned cases… is disabled with "No case is waiting for a signature."
+- **THEN** Close unsigned cases… does not show, whatever type of work is chosen
+
+#### Scenario: Another type of work
+- **WHEN** a case is at Ready to exit and no type of work, or one other than Signing, is chosen
+- **THEN** Close unsigned cases… does not show
 
 ### Requirement: A close after a filing says what was filed
 A closed case SHALL tell the client what happened to each return when at least one return was filed before the close. Each return SHALL have one outcome, from the case's filing method and result:
