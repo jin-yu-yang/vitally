@@ -94,7 +94,10 @@ src/
   office-views.mjs         The office's Follow-ups queue and Add a case.
   role-gates.mjs           The dialog-to-capability table, and the "Your roles changed" line a form shows
                            when its capability is gone while its text stays.
-  pool-views.mjs           The office's case pool (every case, by phase).
+  pool-views.mjs           All cases: every case this season, one filter row and one table.
+  page-header.mjs          The header every staff page starts with, and the check-in control.
+  menu.mjs                 The staff screens' one menu: filters and actions.
+  case-names.mjs           How the staff screens name a case: client number, then the client's name.
   volunteer-views.mjs      The admin-only Volunteers Roster page and its Add / Edit drawer.
   volunteer-roster.mjs     The Roster's pure logic: roles, certificates, search, form reading, validation, the returning-volunteer picker, the CSV rows.
   csv.mjs                  `toCsv`: the shared CSV encoder (UTF-8 BOM, RFC 4180 quoting, CR LF, formula guard).

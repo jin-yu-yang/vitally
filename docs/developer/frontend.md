@@ -16,6 +16,8 @@ The front end **predicts** what a person may do so it can show the right buttons
 - [Screens](#screens)
 - [Rendering](#rendering)
 - [The version-2 intake form](#the-version-2-intake-form)
+- [The staff lists and menus](#the-staff-lists-and-menus)
+- [The case page's header and Case details](#the-case-pages-header-and-case-details)
 - [Staff views and Add a case (version 2)](#staff-views-and-add-a-case-version-2)
 - [The shaded section of the 13614-C](#the-shaded-section-of-the-13614-c)
 - [The forms' fonts](#the-forms-fonts)
@@ -46,6 +48,7 @@ flowchart TD
   app["app.mjs<br/>bootstrap + DOM events"] --> controller["controller.mjs<br/>all state"]
   app --> views["views.mjs, client-views.mjs,<br/>staff-views.mjs, admin-views.mjs,<br/>office-views.mjs, pool-views.mjs,<br/>volunteer-views.mjs, update-views.mjs,<br/>schedule-views.mjs, profile-views.mjs"]
   app --> caseActions["case-actions.mjs<br/>payload builders"]
+  views --> staffParts["page-header.mjs, menu.mjs,<br/>case-names.mjs<br/>parts the staff pages share"]
   views --> roster["volunteer-roster.mjs<br/>Roster lists, search, form checks"]
   views --> workload["volunteer-workload.mjs<br/>Workload counts, Unassigned, candidates"]
   views --> schedule["volunteer-schedule.mjs<br/>hours, coverage, shift wording"]
@@ -109,7 +112,8 @@ fields:
 | `savedCase` | The open case exactly as the server last returned it |
 | `draftAnswers`, `dirty`, `editBaseRevision`, `conflict`, `saveState` | The intake form's unsaved edits, kept apart from `savedCase` |
 | `formSubstep`, `visitedSubsteps`, `returnToSummary`, `revealed` | The sub-step on screen; the sub-steps left at least once, plus `review.submit` once Continue on 9.2 has earned it (stored on the server as `cases.intake_visited`, so their marks follow the client); whether a summary Change is open; and the ids whose invalid value is shown ([below](#the-version-2-intake-form)) |
-| `screen`, `selectedCaseId`, `openPanels`, `boardFilters`, `caseTab`, `sidebarOpen` | Window-local navigation, remembered per window |
+| `screen`, `selectedCaseId`, `openPanels`, `boardFilters`, `caseTab`, `caseFrom`, `sidebarOpen` | Window-local navigation, remembered per window. `openPanels` also holds the open sections of the answers (`answers:<step>`); `caseFrom` is the list a case was opened from, for its back link |
+| `openMenu`, `lifecycleOpen` | The one open menu ([Menus](#the-staff-lists-and-menus)), by id, and whether the case page's All steps list is open. Kept through a redraw, never saved |
 | `boardSearchDraft` | The work board's half-typed search, kept so a redraw doesn't blank it |
 | `busy`, `error`, `retryable`, `notice`, `dialog` | What the page should show right now |
 
@@ -121,8 +125,9 @@ sign-in (`sendCode`, `verifyCode`, `editAuthEmail`, `editAuthCode`, `restartSign
 `revealInvalid`, `guardSubmit`, `removeMember`), document cards (`setDocumentCard`,
 `setDocumentGroup`), the office's Add a case (`openAddCase`, `toggleAddSubstep`,
 `saveOfficeDraft`), assistance (`runAssistanceAction`), language (`setLanguage`, `adoptLanguage`), and navigation
-(`navigate`, `togglePanel`, `setBoardFilter`, `clearBoardFilters`,
-`setBoardSearchDraft`, `toggleSidebar`, `setCaseTab`, `setLookup`, `openDialog`, `closeDialog`,
+(`navigate`, `togglePanel`, `setBoardFilter`, `setBoardFilters`, `clearBoardFilters`, `setOpenMenu`,
+`toggleAnswers`, `setAnswersOpen`, `toggleLifecycle`, `setBoardSearchDraft`, `toggleSidebar`, `setSidebar`,
+`restoreSidebar`, `setCaseTab`, `setLookup`, `openDialog`, `closeDialog`,
 `dismissError`, `clearError`).
 
 **`staffWindow()`** is everything a staff screen does (its reads, its eligibility rules and its
@@ -153,14 +158,17 @@ Three rules the controller keeps:
 | Signed out | Email and code form ([`client-views.mjs`](../../src/client-views.mjs) `accessScreen`); "cannot reach the server" and "no access" screens ([`views.mjs`](../../src/views.mjs)) |
 | Applicant | `applications` (list and lookup by Application ID), `reference` (new ID to keep), `intake` (the sub-step form, built by `src/intake-views.mjs`), `progress` (status, client number, requests, send document) |
 | Staff window, Cases side (a volunteer account, or a person with both sides who chose Cases) | `staff`: the work board; `staff-case`: the case page with its tabs ([`staff-views.mjs`](../../src/staff-views.mjs)) |
-| Staff window, Office side (`admin`, `followup`, `assist` or `receive_documents`, and the side chosen if the person has both) | `staff`: the Follow-ups queue ([`office-views.mjs`](../../src/office-views.mjs)); `office-cases`: the case pool ([`pool-views.mjs`](../../src/pool-views.mjs)); `office-add-case`: Add a case for a walk-in client ([`office-views.mjs`](../../src/office-views.mjs)); `staff-case`: the office's case page ([`admin-views.mjs`](../../src/admin-views.mjs)); `office-volunteers`: the Volunteers Roster and its Add / Edit drawer ([`volunteer-views.mjs`](../../src/volunteer-views.mjs), rules in [`volunteer-roster.mjs`](../../src/volunteer-roster.mjs)); the same page's **Workload** tab for cleared admins, with the Unassigned lists, tagged rows for anyone holding a case without the role, and the Assign / Reassign drawer, which sends `ASSIGN_CASE` with the revision and holder it was opened on ([`workload-views.mjs`](../../src/workload-views.mjs), counts and candidates in [`volunteer-workload.mjs`](../../src/volunteer-workload.mjs)). The Workload is built from the staff case list, `volunteers` and `people` already in the window, plus its Hours this week column, which is checked-in time: `state.weekHours`, the `vitally_hours_this_week` answer shown with `formatHours` (change `add-volunteer-check-in`; [below](#the-schedule-and-my-profile)); its tab, sort, search and open rows are window-local and never saved; `office-updates`: Post an update ([`update-views.mjs`](../../src/update-views.mjs)), for a workspace admin only (a site coordinator, or the Admin role this season), cleared or not; `office-settings`: Season settings ([`season-settings-views.mjs`](../../src/season-settings-views.mjs)), for the same admins, with the current season's links and SIDN and the **Next season** card, whose Start next season… dialog (site coordinators only) asks for the next year typed and lists what to finish first when `vitally_start_next_season` refuses ([Start next season](database.md#start-next-season)) |
+| Staff window, Office side (`admin`, `followup`, `assist` or `receive_documents`, and the side chosen if the person has both) | `staff`: the Follow-ups queue ([`office-views.mjs`](../../src/office-views.mjs)); `office-cases`: All cases ([`pool-views.mjs`](../../src/pool-views.mjs)); `office-add-case`: Add a case for a walk-in client ([`office-views.mjs`](../../src/office-views.mjs)); `staff-case`: the office's case page ([`admin-views.mjs`](../../src/admin-views.mjs)); `office-volunteers`: the Volunteers Roster and its Add / Edit drawer ([`volunteer-views.mjs`](../../src/volunteer-views.mjs), rules in [`volunteer-roster.mjs`](../../src/volunteer-roster.mjs)); the same page's **Workload** tab for cleared admins, with the Unassigned lists, tagged rows for anyone holding a case without the role, and the Assign / Reassign drawer, which sends `ASSIGN_CASE` with the revision and holder it was opened on ([`workload-views.mjs`](../../src/workload-views.mjs), counts and candidates in [`volunteer-workload.mjs`](../../src/volunteer-workload.mjs)). The Workload is built from the staff case list, `volunteers` and `people` already in the window, plus its Hours this week column, which is checked-in time: `state.weekHours`, the `vitally_hours_this_week` answer shown with `formatHours` (change `add-volunteer-check-in`; [below](#the-schedule-and-my-profile)); its tab, sort, search and open rows are window-local and never saved; `office-updates`: Post an update ([`update-views.mjs`](../../src/update-views.mjs)), for a workspace admin only (a site coordinator, or the Admin role this season), cleared or not; `office-settings`: Season settings ([`season-settings-views.mjs`](../../src/season-settings-views.mjs)), for the same admins, with the current season's links and SIDN and the **Next season** card, whose Start next season… dialog (site coordinators only) asks for the next year typed and lists what to finish first when `vitally_start_next_season` refuses ([Start next season](database.md#start-next-season)) |
 | Staff window, schedule viewer (a workspace admin, or anyone on the roster with an active account; cleared or not) | `schedule` ([below](#the-schedule-and-my-profile)), in the sidebar as Schedule. My profile (`my-profile`, main's) is a cleared window's, opened from the sidebar account row; its "Your shifts this week" is described below |
-| Staff account | The staff screens: the sidebar and the case page header say "Signed in as <name>", and the person is the account's own (`staffScreen` in `views.mjs` picks the Office or Cases side from `workspaceSide` in `contracts.mjs`: a person with only one side's capabilities gets that side, and one with both gets the side they last chose, Office by default). Always English |
+| Staff account | The staff screens: the sidebar names the account (under My profile, or "Signed in as <name>" on the setup screen), and the person is the account's own (`staffScreen` in `views.mjs` picks the Office or Cases side from `workspaceSide` in `contracts.mjs`: a person with only one side's capabilities gets that side, and one with both gets the side they last chose, Office by default). Always English |
 
 **Fill tools.** They follow the demo-tools switch. Three controls exist: the staff "Auto-fill fictional data" button, the client intake's fiction toolbar and the office's Add a case "Fill fictional details" pill. With the switch on, an "Auto-fill fictional data" button appears at the top of each questionnaire, the review-contact form and the filing dialogs (Mark ready to e-file, Mark e-filed, Record filing result, Return to signing). [`src/demo-fill.mjs`](../../src/demo-fill.mjs) fills the form with fictional values that the form's own payload builder accepts. It never overwrites typed text or a defaulted choice, and it sends nothing: the form's own button still submits. `demoFillButton(enabled)` renders nothing when the switch (`state.demoTools`) is off, and the `demo-fill` handler in `app.mjs` checks `demoToolsOn` again. The switch is on only when `/public-config.json` sends `demoTools: true` (`server.mjs` does so only with `VITALLY_DEMO_TOOLS=1` and a loopback `SUPABASE_URL`) and the config's `supabaseUrl` is loopback. When on, these controls show to whoever is on that screen; when off, to no one
 
 `staffScreen` in [`views.mjs`](../../src/views.mjs) wraps staff screens in the app shell
-(sidebar plus corner toggle). The collapsed sidebar peeks over the page, without pushing it,
+(sidebar plus corner toggle). In a window of 800 px or less the sidebar would cover the page, so it
+starts closed there; opening it there isn't remembered, and a window made wider again has the
+sidebar as it was. Each page starts with `pageHeader` ([`page-header.mjs`](../../src/page-header.mjs)):
+the one title, the check-in control beside it, and the page's own actions. The collapsed sidebar peeks over the page, without pushing it,
 while a mouse rests on the toggle, and closes 300 ms after the pointer leaves the toggle and the
 sidebar, unless keyboard focus is in the sidebar or a dialog is open (focus on the toggle never
 holds it); a click pins it. [`src/sidebar-peek.mjs`](../../src/sidebar-peek.mjs)
@@ -274,7 +282,7 @@ dropped).
 - **A client's service languages** (openspec change `allow-multiple-service-languages`): Q0.3
   `language` is the preferred one; Q0.5 `language_also` adds the others (Q0.6 `language_also_other`
   for Other). `clientLanguages(answers)` in `intake-catalogue.mjs` lists them, preferred first,
-  never twice; the work board, case pool and Follow-ups show them as letters through `languageCell`
+  never twice; the work board, All cases and Follow-ups show them as letters through `languageCell`
   (`ui.mjs`), with the names on hover and for screen readers, and their language filters match any
   of them (`speaksLanguage`). The progress page lists the full names.
 - **Form 14446** (openspec change `add-form-14446-consent`): 0.4 `before.virtual` asks the virtual-process consent (`vc_agree`, a required one-option checkbox). Until it is ticked, `resolveSubstep` (`intake-form.mjs`, `consented`) sends every place after "Before you start" back to 0.4, the rail shows those steps locked, and Continue is disabled. Add a case is never locked. 1.5 `about.sign` shows the details the form prints, then asks `vc_review` and the signatures; the controller fills `vc_tp_date`/`vc_sp_date` with today on a first signature. "View Draft Form 14446" (`draft-virtual-consent.mjs`) fills page 3 of PCDC's own form, XFA-stripped by `tools/strip-xfa.mjs`, in English and 繁體; `server.mjs` serves the two 14446 PDFs by name.
@@ -304,6 +312,38 @@ Before a save or a step change, `sweepV2Form` reads the whole form into the draf
 values that arrived without an `input` event, such as autofill); it is skipped while a redraw is
 held, because the boxes may then show an older value than the draft.
 
+## The staff lists and menus
+
+The work board, Follow-ups and All cases name a case the same way: its client number, then the
+primary taxpayer's name as the link (`caseLink` in [`case-names.mjs`](../../src/case-names.mjs)), or
+"No name yet". The Application ID is not in the row's words. It is on the link as `data-reference`,
+which the browser tests find a row by, and in the case page's card (`#case-reference`).
+
+- **Phones.** The work board shows no phone for a case nobody has claimed: its Unclaimed tab has no
+  Phone column, and a search result reads "—". Other rows follow `canSeeContact`, masked first.
+- **Menus** ([`menu.mjs`](../../src/menu.mjs)). `menu` draws a button (`#menu-<id>`) and, only while
+  it is open, its list (`#menu-<id>-list`). `filterMenu` is one filter of a list: each choice has
+  the number of rows it would leave, and a filter with nothing to choose between isn't drawn.
+  `clearFilters` is the **Clear** button (`#clear-filters`), which turns off its own list's filters
+  only. Arrow keys, Home and End move in an open list, Escape or a press outside closes it, and the
+  keyboard goes back to the button; `app.mjs` does this. A live redraw keeps the menu open and the
+  keyboard on the same choice (`findItem`).
+- **All cases** has one stage menu for the phase and the stage (`set-pool-stage`, which sets
+  `poolPhase` and `poolStage` together and lets the closed reason go), then Language, Service, Label,
+  Prepared by and Reviewed by (`poolLanguage`, `poolService`, `poolLabel`, `poolPreparer`,
+  `poolReviewer`). **Closed reason** (`poolReason`) shows only with Closed chosen.
+- **Follow-ups** has two menus, the type of work (`officeKind`) and the language. The work board has
+  its three tabs, then Language, Service and, on the two waiting tabs, whose cases (`assignment`).
+
+## The case page's header and Case details
+
+The title is the client number and name (`caseTitle`), under a link back to the list the case was
+opened from. The card below (`caseHeader` in `staff-views.mjs`) has the stage and the
+[lifecycle bar](#stages-and-their-words), the preparer and the reviewer ("You" for the viewer's own), the
+labels and the Application ID. **Case details** (`caseDetails`) lists only facts that have happened;
+on the volunteer's page it also has the preparation milestones, while the case is being prepared or
+corrected, and the review.
+
 ## Staff views and Add a case (version 2)
 
 Part 4c's staff side. Every rule comes from the shared modules (`intake-catalogue.mjs`,
@@ -312,7 +352,10 @@ Part 4c's staff side. Every rule comes from the shared modules (`intake-catalogu
 **The case page's Intake answers tab** (`intakeAnswersTab` in `staff-views.mjs`, shared by the
 volunteer and office pages):
 
-- `answersPanelV2`: "What the client told us" by step (`<h3>`) and sub-step (`<h4>`), only the
+- `answersPanelV2`: "What the client told us" by step (`<h3>`) and sub-step (`<h4>`, left out when
+  it only repeats the step's title). Each step is a section folded at first, opened by its heading
+  (`toggle-answers`) or **Open all** (`open-all-answers`, `close-all-answers`), and it stays open
+  across the tabs. Its heading counts its "Not sure" answers. It shows only the
   visible questions, a required unanswered one as "Not answered", "Wording used: Standard" or
   "Senior", and every "Not sure" answer flagged with an icon and the words, then counted.
 - **Contact details (D5).** Shown only when `canSeeContact(record, person)`: the office on any
@@ -329,10 +372,14 @@ The contact and materials forms read multi-value checkboxes with `formValuesWith
 (`src/form-values.mjs`); `Object.fromEntries(new FormData(form))` would keep only the last box.
 
 **The Documents tab** starts with the client's document checklist (`documentChecklist`): every
-card `cardsFor` gives, grouped like the client's Documents step, in the office's words ("Later",
-"Don't have", "Mark as not done"; "Asked by: <question>"). Staff who work on the case (018) mark
-cards (SET_DOCUMENT_CARD) and move a Maybe card to Needed or back (SET_DOCUMENT_GROUP, shown as
-"Needed (moved up by the office)"). The optional "other" card has no marks.
+card `cardsFor` gives, one row each (`checklistRow`), grouped like the client's Documents step, in the
+office's words. A row says "Maybe needed", "Optional" or "Moved up by the office"; a card that is
+simply needed says nothing. Staff who work on the case (018) mark
+cards (SET_DOCUMENT_CARD) and move a Maybe card to Needed or back (SET_DOCUMENT_GROUP). The next step
+(**Mark received**, then **Mark verified**) is a button in the row; every other mark, the undo steps
+and the move are in the menu on the row's status (`#menu-doc-<slot>`). When a live update removes the
+control that had the keyboard, it goes to that menu or the row, never to another action. The optional
+"other" card has no marks.
 
 **The questionnaires** (`preparerForm` and `reviewerForm` in `staff-views.mjs`; the payload
 builders `preparerQuestionnaire`, `reviewerQuestionnaire` and `exitFormFrom` in
@@ -630,7 +677,7 @@ The Exit Form is PCDC's one-page bilingual hand-out that the client gets at sign
 in the browser from an approval's reviewer questionnaire, and nothing is uploaded or kept.
 
 - **Where it is offered.** "Download Exit Form" appears under each approved review that has a
-  reviewer questionnaire, on the volunteer's Independent review panel (`exitFormTool` in
+  reviewer questionnaire, under Review in the volunteer's Case details (`exitFormTool` in
   `staff-views.mjs`). The office's case page has no review panel, so its Overview gets an Exit Form
   panel (`exitFormPanel`) for the latest approved review only, with no fallback to an earlier one; if
   that review has no questionnaire, the panel is not shown.
@@ -778,8 +825,9 @@ that has methods was returned to signing, and its message asks the client to sig
   `label` for `audience: "staff"` (the default) and `clientLabel` for `audience: "client"`. The
   client's screens (the applications list, the progress page and its review panel) pass
   `"client"`; every staff and office screen leaves the default.
-- **The staff lifecycle bar** (`lifecycleBar` in `staff-views.mjs`) lists ten steps with staff
-  labels: `received`, `screening`, `preparation_ready`, `preparing`, `review_ready`, `reviewing`,
+- **The staff lifecycle bar** (`lifecycleBar` in `staff-views.mjs`) says the stage in words
+  (`.lifecycle-stage`) over a bar of ten parts. **All steps** (`toggle-lifecycle`) opens the list of
+  the ten steps with staff labels: `received`, `screening`, `preparation_ready`, `preparing`, `review_ready`, `reviewing`,
   `review_approved`, `ready_to_efile`, `efiled`, `accepted`. Accepted is the end: an accepted case
   shows every step done and none current. A `closed` case gets an eleventh step, Closed, as the
   only current one; the steps before it are `neutral` (neither done nor to come), because nothing
@@ -837,8 +885,8 @@ e-filed return is waiting) asks for e-filed returns only, never a paper one, and
 return's result, date and, when rejected, a code, plus an optional fix note. "Return to signing…" (`rejected`
 with every return answered) sends `{confirmed: true}` plus the optional corrected Exit Form values (`exitForm`, `remarks`; see [The Exit Form](#the-exit-form)); "Close case…" is also offered at `rejected`.
 A staff-only Filing panel on the case page lists every attempt, newest first, with each return's
-method, result, date and code, and the fix notes in the order recorded. The case pool has two more
-tabs, Needs attention (`rejected`) and Done (`accepted`), and Follow-ups gains the kinds "Filing
+method, result, date and code, and the fix notes in the order recorded. All cases' stage menu has
+Needs attention (`rejected`) and Done (`accepted`), and Follow-ups gains the kinds "Filing
 result" and "Rejected".
 
 Hold and closing (036) add admin buttons: "Ask for documents…" (Screening, Pending intake / filing;
@@ -847,7 +895,7 @@ note), "Got in touch…" (Hold), and "Close case…" with a reason list (Out of 
 Duplicate, Dismissed, Withdrawn, Other; a note is required for Other), which is also offered at
 Waiting for documents and Hold, and at Ready to exit and Ready to e-file with only Withdrawn
 selectable (a note in the dialog says why). An admin records and verifies documents at Waiting for documents
-and a documents Hold. In the case pool, Waiting for documents sits under Waiting on client, Hold
+and a documents Hold. In All cases' stage menu, Waiting for documents sits under Waiting on client, Hold
 under Needs attention, and Closed has a reason filter (with "No reason" for older cases).
 Follow-ups gains the kinds "Waiting for documents", "Hold" and "Withdrawn" (the
 `withdrawal_notice` task, "The client withdrew; tell <name> to stop work.", or, for an admin's
@@ -864,8 +912,8 @@ in `WITHDRAW_STAGES` (and on a documents Hold), which opens a dialog with one bo
 
 ### The season-end dialog
 
-For an admin, the Follow-ups queue has a **Close unsigned cases…** button (`open-close-unsigned`),
-disabled with its reason when no case is waiting for a signature. Its dialog
+For an admin, the Follow-ups queue has a **Close unsigned cases…** button (`open-close-unsigned`)
+while **Signing** is the type of work chosen and a case is waiting for a signature. Its dialog
 (`closeUnsignedDialogBody` in `office-views.mjs`) lists every case at Ready to exit or on a Hold from
 Ready to exit (`unsignedCases`), oldest first, each ticked with its reference, client name, stage
 and days waiting. The heading follows the ticks ("Close 2 of 5 cases that are waiting for a
@@ -996,7 +1044,7 @@ re-reads it:
 - a `workspaces` event (a change to the workspace row, such as its intake
   version): everything, with a notice if the open case vanished;
 - a `shifts` or `schedule_settings` event: the Schedule's open day, My profile's "Your shifts this week" (a `shifts` event) and, on Season settings, the site hours card (an uncleared viewer's window follows only these two tables, and only while it is on the Schedule);
-- a `check_ins` event: an admin's open Schedule day, the Workload's Hours this week (a `shifts` or `schedule_settings` event re-reads it too), and the check-in strip when the row is the window's own person's (the event carries `personId` for this);
+- a `check_ins` event: an admin's open Schedule day, the Workload's Hours this week (a `shifts` or `schedule_settings` event re-reads it too), and the check-in control when the row is the window's own person's (the event carries `personId` for this);
 - a `posted_updates` event: the Notifications feed, and the admin's table when Post an update is
   open. `update_reads` is not published, so the table re-reads on opening and on focus instead.
 
@@ -1018,11 +1066,11 @@ live in [`src/case-labels.mjs`](../../src/case-labels.mjs); the database decides
 - **`src/case-labels.mjs`** is pure: `LABEL_COLORS`, `canLabelCase(record, person)` (an `admin` or
   `followup` person, or the case's preparer or reviewer, on a case that is not closed),
   `canManageLabels(person)` (`admin`), `sortLabels` and `labelNameTaken` (equal ignoring case).
-- **Chips.** `labelChip` in `ui.mjs` draws a label as a colored chip. The case page header
-  (`labelRow` in `staff-views.mjs`) shows the case's chips, with a remove button
+- **Chips.** `labelChip` in `ui.mjs` draws a label as a colored chip. The case page's card
+  (`caseLabels` in `staff-views.mjs`) shows the case's chips, with a remove button
   ("Remove label <name>") on each for a person who passes `canLabelCase`, and "+ Add a label"
-  after them. Anyone else reads the chips and gets no control. The work board and the case pool
-  show the chips read-only under the reference.
+  after them. Anyone else reads the chips and gets no control. The work board and All cases
+  show the chips read-only under the name.
 - **The menu** (`labelMenu`, opened by `open-label-menu`, closed by `close-label-menu` or Escape,
   which returns the keyboard to the button). A search box filters the label rows; each row is a
   `toggle-case-label` button that adds or removes the label. An admin also sees Edit
@@ -1033,7 +1081,7 @@ live in [`src/case-labels.mjs`](../../src/case-labels.mjs); the database decides
   are said in the form and nothing is sent.
 - **State.** The labels and the open menu (`state.labels`, `state.labelMenu`) are window-local and
   never saved. The labels ride with the case list: `loadList` reads `store.listLabels()` for a
-  staff window. The chips on a board or pool row come from `listCases`, which joins
+  staff window. The chips on a work board or All cases row come from `listCases`, which joins
   `case_labels` and the active `case_label_links`. For staff, `listCases` reads only the
   current season's cases plus drafts (no season yet), and `getCase` answers `VT002` for a
   past-season case, as for an absent one (`add-start-next-season` design D7).
@@ -1044,8 +1092,8 @@ live in [`src/case-labels.mjs`](../../src/case-labels.mjs); the database decides
   An edit sends the revision the form opened on (`labelMenu.editing.revision`), not the live list's,
   so a rename or recolor made elsewhere meanwhile gets `CONFLICT`. A `CONFLICT` re-reads the labels,
   the form takes the fresh revision and stays open, and the next save is judged against it.
-- **The case pool's Label filter** (`pool-views.mjs`, `poolLabel`): a select with Any label, each
-  label, and No label. It is one of the filters "Clear filters" clears; a saved value that names a
+- **All cases' Label filter** (`pool-views.mjs`, `poolLabel`): a menu with Any label, each
+  label, and No label. It is one of the filters Clear turns off; a saved value that names a
   label that no longer exists falls back to Any label.
 - **History.** The History tab reads "<person> added label <name>" and "<person> removed label
   <name>".
@@ -1062,8 +1110,9 @@ database side is in [Database: the contact log](database.md#the-contact-log).
   convert to and from the `datetime-local` field's New York wall time, including daylight saving.
   `contactEntryFromForm` builds the payload; its `contactedAt` always ends in `Z`.
 - **`logContactForm(record, person, ui, { followupId, contact })`** in `staff-views.mjs` is the only
-  form. Direction, method, purpose, who and outcome are radio groups styled as buttons; the outcome
-  group that matches the method is shown and the browser toggles them on change. With `contact` it
+  form. Direction, method, who, purpose and outcome are selects. There are two outcome selects, for
+  calls and for written messages; only the one that matches the method is shown and sent
+  (`syncContactForms` in `app.mjs`), and an incoming contact has neither. With `contact` it
   edits that entry ("Save changes"). It is rendered by:
   - the **Contacts tab** (`contactsPanel`, in both `renderStaffCase` and `renderAdminCase`): Copy
     all, the form, then the entries newest first with Copy, Edit and an "Earlier versions" list;
@@ -1256,16 +1305,17 @@ which a cleared staff member opens from the sidebar account row. The database si
 - **Usual days** are main's (057): the toggles on My profile and in the Roster's drawer save through
   `vitally_save_my_profile` and `vitally_save_volunteer`. The Schedule only reads them, to put a
   rostered volunteer whose usual days include the day first among Add shift's candidates.
-- **The check-in strip** (change `add-volunteer-check-in`; [Database: volunteer check-in](database.md#volunteer-check-in))
-  is a slim bar at the top of `.app-main` on every staff screen (`checkInStrip` in
-  [`views.mjs`](../../src/views.mjs)): "Check in", or "Checked in since 9:52 am" with "Check out". It
+- **The check-in control** (change `add-volunteer-check-in`; [Database: volunteer check-in](database.md#volunteer-check-in))
+  sits beside the title of every staff page (`checkInControl` in
+  [`page-header.mjs`](../../src/page-header.mjs)): "Check in", with today's shift if there is one, or
+  "Checked in since 9:52 am" with "Check out". It
   shows only in a cleared window whose last `vitally_my_check_in` read said `canCheckIn`, never on the
   setup screen or for a client. `state.checkIn` is `{loaded, canCheckIn, open, busy}`, read by
   `readMyCheckIn` on sign-in and restore, on focus, when the window becomes cleared and on a change to
   the caller's own `check_ins` row; a failed read keeps what it showed and raises no banner. A press
   is sent at once with its own action id, and the button is busy until the answer; a press whose
   answer was lost resends the same id. `ALREADY_CHECKED_IN` and `NOT_CHECKED_IN` mean another device
-  did it, so the strip re-reads quietly.
+  did it, so the control re-reads quietly.
 - **Check-ins on the Schedule** are an admin's only. Each one in `day.checkIns` is a
   `.check-in-bar` button (`data-action="open-check-in"`) in a track under the row's shifts, placed
   from its instants by `barPlacement` and labelled by `barLabel` ("9:52 am – 1:10 pm", "9:52 am –
@@ -1299,7 +1349,7 @@ There are no passwords anywhere in the app.
 ## Window state
 
 [`src/window-state.mjs`](../../src/window-state.mjs) stores per-window navigation (screen, open
-case, form step, board filters, case tab, whether the sidebar is open, and a version-2
+case, form step, board filters, case tab, the list a case was opened from, whether the sidebar is open, and a version-2
 case's visited steps and revealed errors) in `sessionStorage` under a key that includes the user
 id. Each field has its own shape check (`FIELDS`); a malformed one is dropped, and the visited
 steps are ignored unless they belong to the open case. Two windows can show different things; two accounts in one browser never share a view; signing
@@ -1368,7 +1418,8 @@ tokens in its second `:root` block (colors only from tokens, plus `#fff`), and e
 rules in its own fenced block (`/* Part 4b: intake v2 */ … /* end part 4b */`), so a part's CSS
 can be reviewed and removed as a unit. The design system is
 [`docs/design/DESIGN.md`](../design/DESIGN.md). The browser story test captures
-screens at 720 px and 390 px wide and checks that nothing scrolls sideways.
+screens at 720 px and 390 px wide and checks that nothing scrolls sideways. The three staff lists
+and each case tab are measured at 1280 px and 1920 px too.
 
 Conventions already in place: every field has a `<label>`; dialogs keep and return focus and close
 on Escape; save states, countdowns and refusals are written in text and marked `role="status"` or
@@ -1387,7 +1438,9 @@ the keyboard stays on the pressed one.
 
 Run the browser suites with the `PATH` prefix from [`docs/setup.md`](../setup.md#5-tests). The
 story writes screenshots to `artifacts/browser/` (git-ignored). Helpers for driving the pages are in
-[`tests/support/story-pages.mjs`](../../tests/support/story-pages.mjs).
+[`tests/support/story-pages.mjs`](../../tests/support/story-pages.mjs): `rowFor` finds a case's row by
+its Application ID, `chooseFilter`, `choosePoolStage` and `chooseStatusAction` choose from a menu, and
+`openAnswers` opens a section of the answers.
 
 For a renderer change, add a unit test that renders the state and checks the HTML. For a
 behaviour change, add a controller test with a store double. Use the story only for what needs a

@@ -361,7 +361,7 @@ the pause's three (`vitally_service_state`, `vitally_pause_service`, `vitally_re
 | `vitally_remove_shift(p_action_id uuid, p_shift_id uuid, p_expected_revision bigint)` | Remove a shift: sets `removed_at` (058; workspace admins) | `{shiftId, revision, removed: true}` |
 | `vitally_schedule_day(p_date date)` | One day of the schedule (058; any schedule viewer, cleared or not; 060 adds `checkIns` for an admin) | `{date, weekday, hours, anyOpen, targets, settingsRevision, canEdit, canEditSettings, shifts}`; for an admin each shift carries `flags` and `counts`, and the answer adds `candidates` and (060) `checkIns`, each as `vitally_save_check_in` answers |
 | `vitally_my_shifts()` | The caller's own live shifts from Monday to Sunday of this New York week, for My profile's "Your shifts this week" (058; any staff member with a person row, cleared or not, once the site check is passed: `FORBIDDEN` for a client or while the account is `invited`; it reads no profile row, so a volunteer with none gets an empty week; [below](#the-volunteer-schedule)) | `{weekStart, weekEnd, shifts: [{shiftId, date, startHour, endHour, role}]}` |
-| `vitally_my_check_in()` | The caller's own check-in for the strip (060; gated like `vitally_my_shifts`, not by clearance; [below](#volunteer-check-in)) | `{today, canCheckIn, open}`; `open` is `{checkInId, checkedInAt}` or null |
+| `vitally_my_check_in()` | The caller's own check-in for the page header (060; gated like `vitally_my_shifts`, not by clearance; [below](#volunteer-check-in)) | `{today, canCheckIn, open}`; `open` is `{checkInId, checkedInAt}` or null |
 | `vitally_check_in(p_action_id uuid)` | Check the caller in at the current time (060; a cleared staff member on the current roster, else `NOT_CLEARED`; `VALIDATION` `ALREADY_CHECKED_IN` when one is open today) | `{open: {checkInId, checkedInAt}}` |
 | `vitally_check_out(p_action_id uuid)` | Check the caller out of today's open check-in at the current time (060; as `vitally_check_in`; `VALIDATION` `NOT_CHECKED_IN` when none is open) | `{checkInId, checkedInAt, checkedOutAt}` |
 | `vitally_save_check_in(p_action_id uuid, p_check_in_id uuid, p_expected_revision bigint, p_check_in jsonb)` | Add a check-in (the id and the revision null) or correct one; `p_check_in` is `{volunteerId, date, checkedIn, checkedOut}` in New York `HH:MM` (060; workspace admins, cleared or not; [below](#volunteer-check-in)) | `{checkInId, revision, volunteerId, name, checkedInAt, checkedOutAt, endsAt, state, minutes, flags, correctedByName}` |
@@ -849,7 +849,7 @@ behaviour is in the change's `volunteer-check-in` spec, and in `openspec/specs/`
   conversion goes through `at time zone 'America/New_York'`, so a daylight saving Sunday counts right.
 - **Who reads.** The SELECT policy lets a workspace admin read every row and anyone else only their
   own (`vitally_policy.is_own_person`). It is for Realtime only; there is no write grant.
-- **Self check-in.** `vitally_my_check_in` answers `{today, canCheckIn, open}` for the strip. It is
+- **Self check-in.** `vitally_my_check_in` answers `{today, canCheckIn, open}` for the control in the page header. It is
   gated like `vitally_my_shifts` (`FORBIDDEN` for a client, a staff caller with no person row, or an
   `invited` account), not by clearance: `canCheckIn` is true only for a cleared person on the current
   roster. `vitally_check_in` and `vitally_check_out` take every time from `now()`. Their order is
@@ -871,7 +871,7 @@ behaviour is in the change's `volunteer-check-in` spec, and in `openspec/specs/`
   minutes over their live current-season check-ins of this New York week (`ny_week`). The Workload's
   Hours this week is now this checked-in time, not the hours of planned shifts (058).
 - **Realtime.** `check_ins` is in the publication and in `STAFF_TABLES`. An admin's Schedule and
-  Workload re-read on a change; a volunteer's strip re-reads on a change to their own check-in
+  Workload re-read on a change; a volunteer's check-in control re-reads on a change to their own check-in
   ([frontend](frontend.md#the-schedule-and-my-profile)).
 
 ### Calling it
@@ -1245,7 +1245,7 @@ Tax, MFS and Multi-state; an admin makes more.
     in the case's workspace (`VALIDATION`); `INVALID_TRANSITION` for a closed case.
 - **What a change writes.** A real change sets the link and adds a `case_events` row,
   `ADD_CASE_LABEL` or `REMOVE_CASE_LABEL`. It does not touch `cases.revision` or `updated_at`, so a
-  form open on the case still saves and the case pool's order does not move. A label save writes no
+  form open on the case still saves and the order of All cases does not move. A label save writes no
   case history.
 
 The screens are described in [Front end: case labels](frontend.md#case-labels).
