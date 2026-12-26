@@ -553,6 +553,7 @@ test("a staff account gets the board and one case workspace, with no persona sel
   assert.match(workspace, /Preparation milestones/);
   assert.match(workspace, /data-case-action="SUBMIT_REVIEW"/);
   assert.match(workspace, /data-action="open-board"/);
+  assert.match(workspace, /<h1 id="case-title"/);
   assert.doesNotMatch(workspace, /data-action="select-person"/);
 
   // The applicant never sees a staff screen.

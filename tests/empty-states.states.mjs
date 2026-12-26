@@ -100,7 +100,6 @@ export const SENTENCES = Object.freeze([
   "还没有申请",
   "Updates from the office appear here.",
   "No documents have been requested on this case.",
-  "No review attempt has been opened on this case yet.",
   "No office follow-up has been raised on this case.",
   "Nothing has been recorded on this case yet.",
   "No document request on this case is waiting for a response.",

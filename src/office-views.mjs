@@ -28,7 +28,6 @@ import {
   stageBadge,
   textarea,
   clientNumberLabel,
-  clientNumberTag,
   formatTime,
   languageCell,
   loadingLine,
@@ -61,6 +60,8 @@ import {
   staffEligibility,
 } from "./staff-views.mjs";
 import { dialogLocked, rolesChangedLine } from "./role-gates.mjs";
+import { clearFilters, filterMenu } from "./menu.mjs";
+import { caseLink, joinedName } from "./case-names.mjs";
 
 // Sam's office screens that are not one case: the Follow-ups queue. Pure
 // functions of records and one persona, exactly like `admin-views.mjs` — no
@@ -386,7 +387,7 @@ function queueRow(row, person, ui) {
   // A help request can name a case this window's list doesn't hold; say so
   // rather than claiming there is no case.
   const client = record
-    ? `${clientNumberTag(record)}<button class="board-reference" data-action="open-case" data-case-id="${esc(record.id)}">${esc(record.reference ?? "This case")}</button>${stageBadge(record.stage, "en", { record })}`
+    ? `${caseLink(record)}${stageBadge(record.stage, "en", { record })}`
     : item?.caseId
       ? '<span class="muted">A case in this workspace</span>'
       : '<span class="muted">No case yet</span>';
@@ -400,7 +401,7 @@ function queueRow(row, person, ui) {
  *
  * @param {object[]} cases      decorated Cases (`decorateStaffCase`)
  * @param {object[]} assistance `listAssistance()`, decorated with helper names
- * @param {object}   ui         `{person, filters, busy, now}`
+ * @param {object}   ui         `{person, filters, openMenu, busy, now}`
  */
 export function renderFollowups(cases = [], assistance = [], ui = {}) {
   const view = ui ?? {};
@@ -419,50 +420,32 @@ export function renderFollowups(cases = [], assistance = [], ui = {}) {
   const shown = scoped.filter((row) => chosen.kind === "all" || row.kind === chosen.kind);
   const languages = languageFilterLabels(rows.map(rowLanguages));
 
-  const toggles = `<div class="board-filters"><div class="filter-group" role="group" aria-label="Task type">${[
-    ["all", "All"],
-    ...QUEUE_KINDS.filter(([value]) => !narrow || intakerKinds(person).includes(value)),
-  ]
-    .map(([value, label]) =>
-      button(
-        `${esc(label)} <span class="tab-count">${esc(counts[value])}</span>`,
-        "set-board-filter",
-        chosen.kind === value ? "chip selected" : "chip",
-        `data-filter="officeKind" data-value="${value}" aria-pressed="${chosen.kind === value}"`,
-      ),
-    )
-    .join("")}</div></div>`;
-
-  const chips = `<div class="board-filters"><div class="filter-group" role="group" aria-label="Language">${[
-    ["all", "Any language"],
-    ...languages.map((value) => [value, value]),
-  ]
-    .map(([value, label]) =>
-      button(
-        esc(label),
-        "set-board-filter",
-        chosen.language === value ? "chip selected" : "chip",
-        `data-filter="language" data-value="${esc(value)}" aria-pressed="${chosen.language === value}"`,
-      ),
-    )
-    .join("")}</div></div>`;
-
-  // On a phone the two filter groups (up to 13 task types) fold behind one
-  // line naming the current choice, with Filters to open them (issue 147).
-  const kindLabel = chosen.kind === "all" ? "All tasks" : (QUEUE_KINDS.find(([value]) => value === chosen.kind)?.[1] ?? chosen.kind);
-  const languageLabel = chosen.language === "all" ? "Any language" : chosen.language;
-  const filtersOpen = view.filtersOpen === true;
-  const filters = `<div class="queue-filters-wrap${filtersOpen ? " is-open" : ""}"><div class="queue-filters-phone"><span class="queue-filters-now">${esc(kindLabel)} <span class="tab-count">${esc(counts[chosen.kind] ?? 0)}</span> · ${esc(languageLabel)}</span>${button(
-    "Filters",
-    "toggle-queue-filters",
-    "secondary",
-    `aria-expanded="${filtersOpen}" aria-controls="queue-filters"`,
-  )}</div><div class="queue-filters" id="queue-filters">${toggles}${chips}</div></div>`;
+  // Each menu counts its choices with the other filter as it is.
+  const ofKind = rows.filter((row) => chosen.kind === "all" || row.kind === chosen.kind);
+  const speaking = (value) => ofKind.filter((row) => inLanguage(row, { language: value })).length;
+  const menus = `${filterMenu({
+    key: "officeKind",
+    value: chosen.kind,
+    name: "Type of work",
+    open: view.openMenu === "filter-officeKind",
+    options: [["all", "All work"], ...QUEUE_KINDS.filter(([kind]) => !narrow || intakerKinds(person).includes(kind))].map(
+      ([kind, label]) => [kind, label, counts[kind]],
+    ),
+  })}${filterMenu({
+    key: "language",
+    value: chosen.language,
+    name: "Language",
+    open: view.openMenu === "filter-language",
+    options: [["all", "Any language"], ...languages.map((label) => [label, label])].map(([value, label]) => [
+      value,
+      label,
+      speaking(value),
+    ]),
+  })}`;
 
   const kindOn = chosen.kind !== "all";
   const languageOn = chosen.language !== "all";
-  // Each button undoes one filter. `clear-board-filters` would also wipe the
-  // volunteer board's saved choices, so it is never used here.
+  // Each button undoes one filter; Clear, beside the menus, undoes both.
   const empty = emptyState({
     icon: "check",
     text: kindOn || languageOn
@@ -480,25 +463,18 @@ export function renderFollowups(cases = [], assistance = [], ui = {}) {
     .map((row) => queueRow(row, person, view))
     .join("")}</tbody></table></div>`;
 
-  // The season-end close: for an admin, disabled (with its reason) when no
-  // case is waiting for a signature.
-  const waitingSignature = unsignedCases(cases).length;
-  const seasonEnd = isAdminPerson(person)
-    ? `<div class="season-end">${button(
-        "Close unsigned cases…",
-        "open-close-unsigned",
-        "secondary",
-        waitingSignature ? "" : 'disabled aria-describedby="close-unsigned-none"',
-      )}${when(
-        !waitingSignature,
-        `<span class="muted small" id="close-unsigned-none">No case is waiting for a signature.</span>`,
-      )}</div>`
-    : "";
+  // The season-end close: for an admin, with the signing work on screen and a
+  // case waiting for a signature.
+  const seasonEnd =
+    isAdminPerson(person) && chosen.kind === "signing" && unsignedCases(cases).length
+      ? button("Close unsigned cases…", "open-close-unsigned", "text")
+      : "";
+  const filters = `${menus}${clearFilters(["officeKind", "language"], kindOn || languageOn)}`;
 
-  return `<section class="panel office-queue" aria-labelledby="office-queue-title"><div class="section-head"><div><h2 id="office-queue-title" tabindex="-1">Office queue</h2> <span class="muted small">most urgent first</span></div><span class="muted small">${esc(counts.all)} open · ${esc(over3)} over 3 days</span></div>${seasonEnd}${filters}${when(
+  return `<section class="panel office-queue" aria-labelledby="office-queue-title"><div class="section-head"><div><h2 id="office-queue-title" tabindex="-1">Office queue</h2> <span class="muted small">most urgent first</span></div><span class="muted small">${esc(counts.all)} open · ${esc(over3)} over 3 days</span></div>${when(filters, `<div class="filter-row"><div class="filter-menus" role="group" aria-label="Filters">${filters}</div>${seasonEnd}</div>`)}${when(
     !person,
     `<p class="staff-reason" role="note">${icon("user")} ${esc(NO_LINKED_VOLUNTEER)} Until then this queue is read-only.</p>`,
-  )}${shown.length ? table : empty}<p class="field-note board-note">Waiting turns amber at 3 days and red at 5. This queue shows workflow only: no taxpayer names, no addresses and no document contents.</p></section>${
+  )}${shown.length ? table : empty}<p class="field-note board-note">Waiting turns amber at 3 days and red at 5. Names are shown so you can recognize returning clients.</p></section>${
     isAdminPerson(person) && view.invitations !== undefined ? inviteClientPanel({ invitations: view.invitations, ui: view }) : ""
   }`;
 }
@@ -594,12 +570,6 @@ export const closeUnsignedHeading = (ticked, total) =>
     total === 1 ? "case that is" : "cases that are"
   } waiting for a signature, as Dismissed?`;
 
-const unsignedName = (record) =>
-  [record?.answers?.tp_first_name, record?.answers?.tp_last_name]
-    .map((part) => String(part ?? "").trim())
-    .filter(Boolean)
-    .join(" ") || "—";
-
 /**
  * The season-end confirmation. `state.cases` is the loaded list; `unticked`
  * names cases to draw unticked. The confirm button is drawn disabled: the page
@@ -617,7 +587,7 @@ export function closeUnsignedDialogBody(state = {}) {
         record.revision,
       )}" aria-label="Close ${esc(record.reference)}"${unticked.has(record.id) ? "" : " checked"}></td><th scope="row"><label for="${id}">${esc(
         record.reference,
-      )}</label></th><td>${esc(unsignedName(record))}</td><td>${where}</td><td>${esc(
+      )}</label></th><td>${esc(joinedName(record.answers) || "—")}</td><td>${where}</td><td>${esc(
         unsignedWaiting(waitingDays(record.updatedAt, state.now ?? Date.now())),
       )}</td></tr>`;
     })

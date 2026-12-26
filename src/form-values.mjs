@@ -43,15 +43,19 @@ export const isCheckable = (field) => field?.type === "checkbox" || field?.type 
 // fixed method) is not something the volunteer typed, so it stays.
 export const clearableFields = (fields) => [...fields].filter((field) => field?.type !== "hidden");
 
+// What the last redraw drew. A select has no defaultValue: it is the option
+// marked `selected`, or the first one, as the browser shows it.
+const drawnValue = (field) =>
+  field.options
+    ? ([...field.options].find((option) => option.defaultSelected) ?? field.options[0])?.value ?? ""
+    : (field.defaultValue ?? "");
+
 /**
  * The draft one input event on a text box (or select) records, or null for
- * none. A select has no defaultValue, and on this path (staff forms' unsent
- * entries) none is drawn with a saved value, so it is a blank box. An answer
- * form's selects are drawn with saved answers, but they go through
- * ANSWER_FORMS and never reach here.
+ * none. A select drawn on an empty first choice is a blank box.
  */
 export function textDraft(field) {
-  const drawn = field.defaultValue ?? "";
+  const drawn = drawnValue(field);
   if (!drawn) return field.value;
   return field.value === drawn ? null : { value: field.value };
 }

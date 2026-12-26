@@ -838,7 +838,8 @@ textarea::placeholder {
   margin-bottom: 21px;
 }
 .section-head h2,
-.section-head h3 {
+.section-head h3,
+.section-head h4 {
   margin: 0;
 }
 .detail-row {
@@ -2381,19 +2382,6 @@ textarea::placeholder {
    Built from the same custom properties as the client screens; nothing here
    carries meaning by colour alone — every badge and chip has its own words.
    --------------------------------------------------------------------------- */
-.board-filters {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 8px 18px;
-  padding-bottom: 16px;
-  border-bottom: 1px solid var(--vt-line);
-  margin-bottom: 18px;
-}
-.filter-group {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 6px;
-}
 .board-reference {
   background: none;
   border: 0;
@@ -2431,10 +2419,6 @@ textarea::placeholder {
   height: 15px;
   flex: none;
   margin-top: 2px;
-}
-.staff-header p:first-of-type {
-  margin-top: 0;
-  color: var(--vt-muted);
 }
 .request-card {
   border: 1px solid var(--vt-line);
@@ -2494,11 +2478,6 @@ textarea::placeholder {
 }
 .staff-form textarea {
   min-height: 78px;
-}
-@media (max-width: 760px) {
-  .board-filters {
-    gap: 8px 10px;
-  }
 }
 
 /* ---------------------------------------------------------------------------
@@ -2613,7 +2592,11 @@ textarea::placeholder {
     padding-right: 24px;
   }
 }
+/* A live redraw gives the keyboard back to the page itself. The margin keeps
+   that from scrolling, which would put the case page's way back under the
+   fixed menu button. */
 .app-main .narrow {
+  scroll-margin-top: 80px;
   width: 100%;
   max-width: 1240px;
   padding: 8px 0 40px;
@@ -2636,32 +2619,6 @@ textarea::placeholder {
   }
 }
 
-/* The check-in strip (change add-volunteer-check-in, design D6): a slim bar
-   at the top of the main area, above the page title. It wraps rather than
-   scrolling sideways at 390 px, and its button is a 44 px touch target. */
-.check-in-strip {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  justify-content: flex-end;
-  gap: 8px 12px;
-  max-width: 100%;
-  box-sizing: border-box;
-  margin: 0 0 12px;
-  padding: 8px 12px;
-  border: 1px solid var(--vt-line);
-  border-radius: 10px;
-  background: var(--vt-primary-soft);
-}
-.check-in-since {
-  min-width: 0;
-  overflow-wrap: anywhere;
-  font-weight: 600;
-}
-.check-in-strip .btn {
-  min-height: 44px;
-}
-
 /* Sidebar peek (spec 2026-10-04 §8): a collapsed sidebar shown over the page
    while the mouse rests on its toggle or in it. It never pushes the page;
    app.mjs adds .sidebar-peek in place. */
@@ -2673,21 +2630,6 @@ textarea::placeholder {
   box-shadow: 0 12px 40px rgb(42 39 69 / 0.18);
 }
 /* end sidebar peek */
-
-.btn.chip {
-  padding: 4px 14px;
-  border-radius: 999px;
-  font-size: 13px;
-  min-height: var(--vt-tap);
-  background: var(--vt-surface);
-  border: 1px solid var(--vt-line);
-  color: var(--vt-ink);
-}
-.btn.chip.selected {
-  background: var(--vt-ink);
-  border-color: var(--vt-ink);
-  color: #fff;
-}
 
 /* ---- Staff sidebar (part 1) ---- */
 .sidebar-brand {
@@ -2755,27 +2697,116 @@ textarea::placeholder {
   border-color: var(--vt-line);
   border-radius: var(--vt-radius);
 }
+/* What is shown at the left, the find box at the right. */
+.board-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 14px;
+  margin-bottom: 6px;
+}
+.board-head h2 {
+  margin: 0;
+  font-size: 17px;
+}
 .board-search {
   display: flex;
-  gap: 8px;
-  margin: 4px 0 16px;
-  max-width: 460px;
+  align-items: center;
+  width: 270px;
+  max-width: 100%;
+  height: 40px;
+  margin-left: auto;
+  border: 1px solid var(--vt-line);
+  border-radius: 10px;
+  background: var(--vt-surface);
+}
+.board-search:focus-within {
+  border-color: var(--vt-primary);
+  box-shadow: 0 0 0 2px var(--vt-primary-soft);
+}
+/* The box comes first for the keyboard; the magnifier is drawn at its left. */
+.board-search button {
+  order: -1;
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: 38px;
+  height: 100%;
+  padding: 0;
+  border: 0;
+  border-radius: 9px;
+  background: none;
+  color: var(--vt-muted);
+  cursor: pointer;
+}
+.board-search button .icon {
+  width: 18px;
+  height: 18px;
+}
+.board-search button:focus-visible {
+  outline-offset: -3px;
+}
+.board-search input[type="search"] {
+  flex: 1;
+  min-width: 0;
+  width: 100%;
+  height: 100%;
+  min-height: 0;
+  padding: 0 8px 0 0;
+  border: 0;
+  border-radius: 9px;
+  background: none;
+  font-size: 15px;
+}
+.board-search input::placeholder {
+  color: var(--vt-muted);
+  font-size: inherit;
+}
+/* The box around it shows the focus. */
+.board-search input[type="search"]:focus {
+  outline: 0;
+  box-shadow: none;
+}
+@media (max-width: 800px) {
+  .board-search {
+    width: 100%;
+    height: calc(var(--vt-tap) + 2px); /* 44 px inside the border */
+  }
+  .board-search button {
+    width: var(--vt-tap);
+  }
+  .board-search input[type="search"] {
+    font-size: 16px;
+  }
+}
+/* The tabs, then the filter menus to their right, or below when both don't fit. */
+.board-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 0 16px;
+  margin-bottom: 14px;
+  border-bottom: 1px solid var(--vt-line);
+}
+.board-bar .filter-menus {
+  margin: 4px -12px 4px -12px;
 }
 .board-tabs {
   display: flex;
-  gap: 22px;
-  border-bottom: 1px solid var(--vt-line);
-  margin-bottom: 14px;
+  gap: 24px;
   overflow-x: auto;
 }
 .btn.tab {
   background: transparent;
   border: 0;
-  border-bottom: 2px solid transparent;
+  border-bottom: 3px solid transparent;
   border-radius: 0;
-  padding: 10px 0;
+  min-height: 52px;
+  padding: 0;
   color: var(--vt-muted);
-  font-weight: 500;
+  font-size: 16px;
+  font-weight: 600;
   white-space: nowrap;
 }
 .btn.tab:hover {
@@ -2785,7 +2816,6 @@ textarea::placeholder {
 .btn.tab.selected {
   border-bottom-color: var(--vt-primary);
   color: var(--vt-primary);
-  font-weight: 600;
 }
 /* `.board-tabs` scrolls horizontally, which clips a focus ring drawn outside
    the button; pull it inside the button's own box so the whole ring shows. */
@@ -2799,32 +2829,64 @@ textarea::placeholder {
   background: var(--vt-primary-soft);
   font-size: 12px;
 }
-/* Issue 147: when the work board is narrower than its three tabs in a row
-   (about 505 px: a phone, or a narrow window with the sidebar open), the tabs
-   share the width in thirds and a long name takes two or three lines, so the
-   last tab is no longer off-screen. */
-.staff-board {
-  container-type: inline-size;
+/* When the tabs' full names don't fit on one line (about 560 px: a phone, or a
+   narrow window with the sidebar open), "Waiting for" is clipped and they read
+   "Preparation" and "Review", so the last tab is not off-screen (issue 147).
+   The container is the tabs' own box and not the board: see the work board's
+   block below. */
+.board-tabs-box {
+  flex: 1 1 570px;
+  min-width: 0;
+  container: board-tabs / inline-size;
 }
-@container (max-width: 520px) {
+@container board-tabs (max-width: 569px) {
   .board-tabs {
-    display: grid;
-    grid-template-columns: repeat(3, minmax(0, 1fr));
-    align-items: end;
-    gap: 6px;
+    justify-content: space-between;
+    gap: 8px;
+    max-width: 420px;
     overflow-x: visible;
   }
   .board-tabs .btn.tab {
     display: block;
-    min-width: 0;
+    min-height: var(--vt-tap);
     padding: 8px 0;
     font-size: 14px;
     line-height: 1.35;
-    text-align: center;
-    white-space: normal;
+  }
+  .board-tabs .btn.tab:focus-visible {
+    outline-offset: 1px;
+  }
+  .board-tabs .tab-lead {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    margin: -1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+  }
+  .board-tabs .tab-name {
+    display: inline-block;
+  }
+  .board-tabs .tab-name::first-letter {
+    text-transform: uppercase;
   }
   .board-tabs .tab-count {
     white-space: nowrap;
+  }
+}
+/* The narrowest phones, 320 px. */
+@container board-tabs (max-width: 290px) {
+  .board-tabs {
+    gap: 4px;
+  }
+  .board-tabs .btn.tab {
+    font-size: 13px;
+  }
+  .board-tabs .tab-count {
+    margin-left: 0;
+    padding: 1px 5px;
+    font-size: 11px;
   }
 }
 /* A Language cell's letters: the names are on hover (allow-multiple-service-languages). */
@@ -2878,6 +2940,7 @@ textarea::placeholder {
   color: var(--vt-primary);
 }
 .board-table .board-actions {
+  display: table-cell;
   white-space: normal;
 }
 .board-row-actions {
@@ -2893,35 +2956,24 @@ textarea::placeholder {
 /* The work board and All cases fit a 1280 px window with the sidebar open
    (issue 147): the stage, labels, names and date wrap rather than pushing the
    last column out of the box, and a reason sits above its Open button when
-   the row is tight. The reference, the phone, the service, the language
-   letters and the buttons stay on one line. */
-.staff-board .board-table td,
-.staff-board .board-table tbody th,
-.case-pool .pool-table td,
-.case-pool .pool-table tbody th {
+   the row is tight. The phone, the service, the language letters and the
+   buttons stay on one line; a client's name may wrap. */
+:is(.staff-board, .case-pool) .board-table td,
+:is(.staff-board, .case-pool) .board-table tbody th {
   white-space: normal;
 }
-.staff-board .board-table thead th,
-.staff-board .board-table td,
-.staff-board .board-table tbody th,
-.case-pool .pool-table thead th,
-.case-pool .pool-table td,
-.case-pool .pool-table tbody th {
+:is(.staff-board, .case-pool) .board-table thead th,
+:is(.staff-board, .case-pool) .board-table td,
+:is(.staff-board, .case-pool) .board-table tbody th {
   padding-left: 8px;
   padding-right: 8px;
 }
-.staff-board .board-table .badge,
-.case-pool .pool-table .badge {
+:is(.staff-board, .case-pool) .board-table .badge {
   white-space: normal;
 }
-.staff-board .board-table .board-reference,
-.staff-board .board-table .client-number,
-.staff-board .board-table .board-service,
-.staff-board .board-table .phone-mask,
-.case-pool .pool-table .board-reference,
-.case-pool .pool-table .client-number,
-.case-pool .pool-table .board-service,
-.case-pool .pool-table .phone-mask {
+:is(.staff-board, .case-pool) .board-table .client-number,
+:is(.staff-board, .case-pool) .board-table .board-service,
+:is(.staff-board, .case-pool) .board-table .phone-mask {
   white-space: nowrap;
 }
 .staff-board .board-row-actions {
@@ -2932,8 +2984,7 @@ textarea::placeholder {
    smaller, so the reviewer's Waiting for review tab keeps Claim review
    inside the box at 1280 px. */
 @media (max-width: 1439px) {
-  .app-shell:not(.sidebar-closed) .staff-board .board-table-wrap,
-  .app-shell:not(.sidebar-closed) .case-pool .pool-table {
+  .app-shell:not(.sidebar-closed) .case-pool .board-table-wrap {
     font-size: 13px;
   }
 }
@@ -2964,117 +3015,145 @@ textarea::placeholder {
 }
 
 /* ---- The case page (restyle PR 2) ---- */
+/* The card under the title: the stage and All steps, the bar, the steps when
+   they are open, then the people, labels and Application ID on one line. */
 .staff-header {
-  padding: 20px 22px;
+  padding: 16px 24px;
   border-color: var(--vt-line);
   border-radius: var(--vt-radius);
 }
-.case-title-row {
+.staff-header .field-note {
+  margin: 8px 0 0;
+}
+.lifecycle-now {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: 10px 14px;
+  gap: 2px 14px;
+  margin-bottom: 8px;
 }
-.case-title-row h2 {
-  margin: 0;
-  font-family: var(--vt-serif);
-  font-size: 30px;
-  font-weight: 400;
+.lifecycle-stage {
+  font-size: 17px;
+  font-weight: 600;
   color: var(--vt-ink);
 }
-.case-people {
-  display: flex;
-  gap: 8px;
+.lifecycle-where {
+  font-size: 15px;
+  color: var(--vt-muted);
+}
+.lifecycle-now .btn.text {
+  min-height: 36px;
   margin-left: auto;
-}
-.name-pill {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  padding: 4px 12px;
-  border: 1px solid var(--vt-line);
-  border-radius: 999px;
-  background: var(--vt-surface);
-  font-size: 13px;
-}
-.name-pill small {
-  color: var(--vt-muted);
-}
-/* The phone line ("Step 4 of 10 · Preparing", All steps) shows only up to
-   800 px; see the end of this file (issue 147). */
-.lifecycle-phone {
-  display: none;
-}
-.lifecycle {
-  display: flex;
-  list-style: none;
   padding: 0;
-  margin: 18px 0 8px;
-  overflow-x: auto;
+  font-size: 15px;
+  color: var(--vt-ink);
+  text-decoration: underline;
+  text-underline-offset: 3px;
 }
-.lifecycle-step {
-  flex: 1 0 96px;
-  position: relative;
+/* A closed case's parts are neutral: the plain line colour, like those still
+   to come. */
+.lifecycle-bar {
   display: flex;
-  flex-direction: column;
-  align-items: center;
-  gap: 6px;
-  font-size: 12px;
-  color: var(--vt-muted);
-  text-align: center;
+  gap: 4px;
+  margin-bottom: 10px;
 }
-.lifecycle-step::before {
-  content: "";
-  position: absolute;
-  top: 6px;
-  left: -50%;
-  width: 100%;
-  height: 2px;
+.lifecycle-bar i {
+  flex: 1;
+  height: 6px;
+  border-radius: 999px;
   background: var(--vt-line);
 }
-.lifecycle-step:first-child::before {
+.lifecycle-bar .done {
+  background: var(--vt-progress);
+}
+.lifecycle-bar .current {
+  background: var(--vt-primary);
+}
+.lifecycle-bar .current.amend {
+  background: var(--vt-stage-amend);
+}
+.lifecycle {
+  display: grid;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  gap: 6px 14px;
+  margin: 0 0 12px;
+  padding: 0;
+  list-style: none;
+  counter-reset: lifecycle;
+  font-size: 14px;
+  color: var(--vt-muted);
+}
+.lifecycle[hidden] {
   display: none;
 }
-.lifecycle-dot {
-  position: relative;
-  z-index: 1;
-  width: 14px;
-  height: 14px;
-  border-radius: 50%;
-  background: var(--vt-surface);
-  border: 2px solid var(--vt-primary-line);
+.lifecycle-step {
+  display: flex;
+  gap: 8px;
+  counter-increment: lifecycle;
 }
-.lifecycle-step.done .lifecycle-dot,
-.lifecycle-step.done::before,
-.lifecycle-step.current::before {
-  background: var(--vt-progress);
+.lifecycle-label::before {
+  content: counter(lifecycle) ". ";
+}
+/* Filled when done or current, hollow when still to come. */
+.lifecycle-dot {
+  flex: none;
+  width: 10px;
+  height: 10px;
+  margin-top: 5px;
+  border: 2px solid var(--vt-primary-line);
+  border-radius: 50%;
+}
+.lifecycle-step.done .lifecycle-dot {
   border-color: var(--vt-progress);
+  background: var(--vt-progress);
+}
+.lifecycle-step.current {
+  color: var(--vt-primary);
+  font-weight: 600;
 }
 .lifecycle-step.current .lifecycle-dot {
   border-color: var(--vt-primary);
   background: var(--vt-primary);
-  box-shadow: 0 0 0 4px var(--vt-primary-soft);
 }
-.lifecycle-step.current .lifecycle-label {
-  color: var(--vt-ink);
-  font-weight: 600;
+.lifecycle-step.current.amend {
+  color: var(--vt-stage-amend);
 }
-.lifecycle-step.amend .lifecycle-dot {
+.lifecycle-step.current.amend .lifecycle-dot {
   border-color: var(--vt-stage-amend);
   background: var(--vt-stage-amend);
-  box-shadow: 0 0 0 4px var(--vt-stage-amend-bg);
 }
 /* A closed case: the steps before Closed are neither done nor still to come. */
-.lifecycle-step.neutral {
-  color: var(--vt-muted);
-}
 .lifecycle-step.neutral .lifecycle-dot {
   border-color: var(--vt-line);
-  background: var(--vt-surface);
 }
-.lifecycle-step.neutral::before,
-.lifecycle-step.neutral + .lifecycle-step.current::before {
-  background: var(--vt-line);
+.case-meta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 22px;
+  font-size: 15px;
+  color: var(--vt-muted);
+}
+.case-person :is(b, .you, .unassigned) {
+  font-style: normal;
+  font-weight: 600;
+  color: var(--vt-ink);
+}
+.case-meta .case-label-row {
+  margin: 0;
+}
+.case-meta .btn.label-add {
+  min-height: 36px;
+  border: 0;
+  border-radius: 8px;
+  font-size: 15px;
+}
+/* With no chip before it, its words line up with the rest of the line. */
+.case-meta .label-add:first-child {
+  margin-left: -10px;
+}
+.case-id {
+  margin-left: auto;
 }
 .case-tabs {
   display: flex;
@@ -3136,13 +3215,41 @@ textarea::placeholder {
   flex-wrap: wrap;
   gap: 10px;
 }
-.case-details {
-  display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  column-gap: 24px;
-}
+/* Case details: the facts in a grid, then the milestones and the review. */
 .case-details .section-head {
-  grid-column: 1 / -1;
+  margin-bottom: 14px;
+}
+.case-facts {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(170px, 1fr));
+  gap: 16px 28px;
+  margin: 0;
+}
+.case-facts dt {
+  font-size: 15px;
+  color: var(--vt-muted);
+}
+.case-facts dd {
+  margin: 0;
+  font-size: 17px;
+  font-weight: 600;
+  color: var(--vt-ink);
+  overflow-wrap: anywhere;
+}
+.case-part {
+  margin-top: 18px;
+  padding-top: 14px;
+  border-top: 1px solid var(--vt-line);
+}
+.case-part h3 {
+  margin: 0;
+  font-size: 17px;
+}
+.case-part > p {
+  margin: 2px 0 0;
+}
+.case-part > p:not(.field-note) {
+  color: var(--vt-ink);
 }
 .case-panel .detail-row {
   border-bottom-color: var(--vt-line);
@@ -3154,11 +3261,25 @@ textarea::placeholder {
   color: var(--vt-ink);
 }
 @media (max-width: 800px) {
-  .case-details {
-    grid-template-columns: minmax(0, 1fr);
+  .staff-header {
+    padding: 14px 16px;
   }
-  .case-people {
+  .lifecycle {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .case-id {
     margin-left: 0;
+  }
+}
+/* On a phone All steps stays beside the stage, and the step goes under both. */
+@media (max-width: 480px) {
+  .lifecycle-stage {
+    flex: 1 1 0;
+    min-width: 0;
+  }
+  .lifecycle-where {
+    flex-basis: 100%;
+    order: 1;
   }
 }
 
@@ -3336,38 +3457,8 @@ textarea::placeholder {
    the drawer, Add a case, the case pool) or to the shared modal notes, and
    reads the --vt-* tokens only. */
 
-/* ---- The page header's actions (Add a case) ---- */
-.page-intro:has(> .page-actions) {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) auto;
-  column-gap: 24px;
-}
-.page-intro:has(> .page-actions) > * {
-  grid-column: 1;
-}
-.page-intro:has(> .page-actions) > .page-actions {
-  grid-column: 2;
-  grid-row: 2;
-  align-self: center;
-}
-.page-intro .page-actions {
-  display: flex;
-  flex-wrap: wrap;
-  justify-content: flex-end;
-  gap: 10px;
-}
-@media (max-width: 800px) {
-  .page-intro:has(> .page-actions) > .page-actions {
-    grid-column: 1;
-    grid-row: auto;
-    justify-content: flex-start;
-    margin-top: 16px;
-  }
-}
-/* Issue 147, on a phone: a staff page's intro (overline, title, its line,
-   Back) took about 205 px above the case header. The title and its line are
-   a size smaller, the gaps tighter, and Back sits on the overline's row, so
-   the work starts higher. Nothing is left out. */
+/* Issue 147, on a phone: a staff page's title (the setup screen's too) and
+   intro are a size smaller and the gaps tighter, so the work starts higher. */
 @media (max-width: 800px) {
   .app-main .page-intro {
     margin-bottom: 16px;
@@ -3381,25 +3472,141 @@ textarea::placeholder {
     font-size: 14px;
     line-height: 1.5;
   }
-  .app-main .page-intro:has(> [data-action="open-board"]) {
+}
+/* The staff page header (page-header.mjs): the title on the left, then the
+   check-in control and the page's actions on the right. */
+.page-header {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px 24px;
+  margin-bottom: 20px;
+}
+.page-heading {
+  flex: 1 1 320px;
+  min-width: 0;
+}
+.page-header h1 {
+  margin: 0;
+  line-height: 1.1;
+}
+/* The case page: the way back above the title, and the client number in it. */
+.page-heading > .page-back {
+  justify-content: flex-start;
+  min-height: 32px;
+  padding: 0;
+  font-size: 15px;
+  font-weight: 400;
+  color: var(--vt-muted);
+}
+.page-heading #case-title {
+  overflow-wrap: anywhere;
+}
+.page-heading .case-number {
+  font-weight: 500;
+  color: var(--vt-muted);
+}
+.page-header .page-line {
+  color: var(--vt-muted);
+  line-height: 1.5;
+}
+.page-heading h1 + p {
+  margin-top: 10px;
+}
+.page-header .page-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+}
+/* Check in, or since when and Check out: beside the title. */
+.check-in-control {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  max-width: 100%;
+  font-size: 15px;
+  color: var(--vt-muted);
+}
+.check-in-control .btn,
+.page-header .page-actions .btn {
+  min-height: 40px;
+  padding: 6px 16px;
+}
+.checked-in .check-in-since::before {
+  content: "";
+  display: inline-block;
+  width: 8px;
+  height: 8px;
+  margin-right: 8px;
+  border-radius: 50%;
+  background: var(--vt-progress);
+}
+/* Narrow: a smaller title with Check in at its right, then the actions. Since
+   when and Check out are too wide for that: they take the line under the
+   title. The heading's parts join the header's grid, so an intro stays under
+   both. Back sits on the overline's row, so the work starts higher
+   (issue 147). */
+@media (max-width: 800px) {
+  .page-header {
     display: grid;
     grid-template-columns: minmax(0, 1fr) auto;
-    align-items: center;
-    column-gap: 12px;
+    gap: 0 12px;
   }
-  .app-main .page-intro:has(> [data-action="open-board"]) > * {
+  .page-heading {
+    display: contents;
+  }
+  .page-header > *,
+  .page-heading > * {
     grid-column: 1 / -1;
+    order: 3;
   }
-  .app-main .page-intro:has(> [data-action="open-board"]) > .overline {
+  .page-heading > .overline,
+  .page-heading > .page-line,
+  .page-heading > .page-back {
+    order: 0;
+  }
+  .app-main .page-header h1 {
+    grid-column: 1;
+    order: 1;
+    margin: 0;
+    font-size: 28px;
+  }
+  .page-heading > .page-back {
+    justify-self: start;
+    min-height: var(--vt-tap);
+  }
+  .check-in-control {
+    grid-column: 2;
+    order: 2;
+    justify-self: end;
+  }
+  .check-in-control.checked-in {
+    grid-column: 1 / -1;
+    justify-self: stretch;
+    justify-content: space-between;
+    margin-top: 8px;
+  }
+  .page-header .page-actions {
+    order: 4;
+    margin-top: 12px;
+  }
+  .check-in-control .btn,
+  .page-header .page-actions .btn {
+    min-height: var(--vt-tap);
+  }
+  .page-heading:has(> [data-action="open-board"]:not(.page-back)) > .overline {
     grid-column: 1;
     grid-row: 1;
+    margin-bottom: 0;
   }
-  .app-main .page-intro > [data-action="open-board"] {
+  .page-heading > [data-action="open-board"]:not(.page-back) {
     grid-column: 2;
     grid-row: 1;
+    order: 0;
     justify-self: end;
   }
 }
+/* end staff page header */
 
 /* ---- Follow-ups: the office queue ---- */
 /* The Invite a client panel sits under the queue as a card of the same shape. */
@@ -3438,28 +3645,6 @@ textarea::placeholder {
 .case-pool .board-note {
   color: var(--vt-muted);
 }
-.office-queue .board-filters {
-  border-bottom-color: var(--vt-line);
-}
-.office-queue .board-filters:has(+ .board-filters) {
-  border-bottom: 0;
-  padding-bottom: 0;
-  margin-bottom: 10px;
-}
-.office-queue .filter-group,
-.case-pool .filter-group {
-  flex-wrap: wrap;
-}
-/* A count inside a selected (dark) chip keeps its own light pill. */
-.office-queue .btn.chip .tab-count,
-.case-pool .btn.chip .count {
-  margin-left: 2px;
-  padding: 1px 7px;
-  border-radius: 999px;
-  background: var(--vt-primary-soft);
-  color: var(--vt-ink);
-  font-size: 12px;
-}
 .office-queue .queue-table td,
 .office-queue .queue-table tbody th {
   vertical-align: top;
@@ -3472,10 +3657,29 @@ textarea::placeholder {
 .office-queue .queue-table td {
   white-space: normal;
 }
+.office-queue .queue-table tbody th {
+  white-space: normal;
+}
 .office-queue .queue-table tbody th .board-reference {
   display: flex;
-  width: max-content;
+  width: fit-content;
   margin-bottom: 6px;
+}
+/* The link is a client's name here, not an Application ID. */
+.staff-board .board-reference,
+.case-pool .board-reference,
+.office-queue .board-reference {
+  letter-spacing: 0;
+  text-align: left;
+  text-underline-offset: 3px;
+  overflow-wrap: anywhere;
+}
+@media (max-width: 800px) {
+  :is(.staff-board, .case-pool) .board-table .board-reference,
+  .office-queue .queue-table tbody th .board-reference {
+    min-height: var(--vt-tap);
+    margin: 0;
+  }
 }
 .office-queue .queue-needed {
   min-width: 160px;
@@ -3540,54 +3744,210 @@ textarea::placeholder {
 .office-queue .queue-table .badge {
   white-space: normal;
 }
-/* Follow-ups' filters on a phone (issue 147): one line naming the current
-   task type, its count and the language, with Filters to open the chips (up
-   to 13 task types took about 400 px above the first row). */
-.queue-filters-phone {
-  display: none;
+/* ---- Filter menus (menu.mjs) ----
+   A text button with an arrow, and its list below. The row starts 12 px to the
+   left, so the first button's words line up with the heading. */
+.filter-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px;
+  margin-bottom: 10px;
+}
+.filter-row .filter-menus {
+  margin-bottom: 0;
+}
+.filter-menus {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px;
+  margin: 0 0 10px -12px;
+}
+.menu {
+  position: relative;
+  max-width: 100%;
+}
+.menu-button {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: var(--vt-tap);
+  padding: 8px 12px;
+  border: 0;
+  border-radius: 10px;
+  background: none;
+  color: var(--vt-ink);
+  font: inherit;
+  font-size: 15px;
+  font-weight: 600;
+  text-align: left;
+  cursor: pointer;
+}
+.menu-button .icon {
+  width: 16px;
+  height: 16px;
+  stroke-width: 2.4;
+}
+.menu-button:hover,
+.menu-button[aria-expanded="true"] {
+  background: var(--vt-background);
+}
+.menu-button.is-on {
+  background: var(--vt-primary-soft);
+}
+/* app.mjs moves a list that would leave the window on the right (placeMenu). */
+.menu-list {
+  position: absolute;
+  z-index: 5;
+  top: calc(100% + 6px);
+  left: 0;
+  width: 270px;
+  max-width: calc(100vw - 16px);
+  max-height: 420px;
+  overflow: auto;
+  padding: 6px;
+  border: 1px solid var(--vt-line);
+  border-radius: var(--vt-radius);
+  background: var(--vt-surface);
+  box-shadow: 0 12px 32px rgb(42 39 69 / 0.15);
+}
+.menu-item {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  min-height: var(--vt-tap);
+  padding: 6px 10px;
+  border: 0;
+  border-radius: var(--vt-radius-sm);
+  background: none;
+  color: var(--vt-ink);
+  font: inherit;
+  font-size: 15px;
+  text-align: left;
+  cursor: pointer;
+}
+.menu-item:hover,
+.menu-item:focus {
+  background: var(--vt-primary-soft);
+}
+.menu-item:focus-visible {
+  outline-offset: -3px;
+}
+.menu-item.is-indented {
+  padding-left: 30px;
+}
+.menu-item[aria-checked="true"] {
+  font-weight: 600;
+}
+.menu-item.is-zero,
+.menu-item[aria-disabled="true"] {
+  color: var(--vt-muted);
+}
+.menu-item[aria-disabled="true"] {
+  cursor: default;
+}
+.menu-tick {
+  display: flex;
+  flex: none;
+  width: 16px;
+}
+.menu-tick .icon {
+  width: 16px;
+  height: 16px;
+  stroke-width: 2.4;
+}
+.menu-label {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.menu-label small {
+  display: block;
+}
+.menu-count {
+  flex: none;
+  min-width: 26px;
+  margin-left: auto;
+  padding: 1px 8px;
+  border-radius: 999px;
+  background: var(--vt-primary-soft);
+  font-size: 13px;
+  font-weight: 600;
+  text-align: center;
+}
+.menu-item:is(:hover, :focus) .menu-count {
+  background: none;
+}
+.menu-item.is-zero .menu-count {
+  background: none;
+  font-weight: 400;
+}
+.filter-row .btn.text,
+.filter-menus .btn.text {
+  padding: 8px 12px;
+  color: var(--vt-ink);
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+.filter-row [data-action="open-close-unsigned"] {
+  margin: 0 -12px 0 auto;
+}
+.filter-row [data-action="open-add-case"] {
+  margin-left: auto;
+}
+/* The menus wrap among themselves, so Add a case stays at the right of the row. */
+@media (min-width: 801px) {
+  .case-pool .filter-row {
+    align-items: flex-start;
+  }
+  .case-pool .filter-menus {
+    flex: 1 1 0;
+    min-width: 0;
+  }
 }
 @media (max-width: 800px) {
-  .queue-filters-phone {
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    gap: 12px;
-    margin: 4px 0 14px;
+  .filter-row [data-action="open-add-case"] {
+    flex: 1 1 100%;
   }
-  .queue-filters-now {
-    min-width: 0;
-    font-weight: 600;
-  }
-  .queue-filters-phone .btn {
-    flex-shrink: 0;
-  }
-  .queue-filters-wrap:not(.is-open) .queue-filters {
-    display: none;
+}
+/* All cases' stage menu: a phase's stages are quieter than the phase. */
+.stage-menu .menu-list {
+  width: 300px;
+  max-height: 470px;
+}
+.stage-menu .is-indented .menu-count {
+  background: none;
+  font-weight: 400;
+}
+@media (min-width: 801px) {
+  .stage-menu .is-indented {
+    min-height: 36px;
   }
 }
 
-/* ---- Follow-ups and the work board as cards (issue 147) ----
+/* ---- Follow-ups and All cases as cards (issue 147) ----
    Whenever a table's box is narrower than the table needs (a phone, a
    tablet, or a laptop window with the sidebar open), each row is a card, so
-   nothing sits off to the right. Follow-ups' table needs about 860 px; the
-   board's about 900 px at 13 px text and 930 at 14, so the board's limit is
-   in em of its own text size. At 1280 px with the sidebar open both stay
-   tables (PR 285).
+   nothing sits off to the right. Follow-ups' table needs about 860 px; All
+   cases', like the work board's, about 900 px at 13 px text and 930 at 14, so
+   its limit is in em of its own text size. At 1280 px with the sidebar open
+   both stay tables (PR 285). The work board has a block of its own below.
    Follow-ups puts the task and how long it has waited on top, then the
-   client, what's needed, language and contact preference; the work board
+   client, what's needed, language and contact preference; All cases
    puts the client and stage on top, then phone, updated, language, service,
    preparer and reviewer. Each smaller field carries its column name above it
-   (its data-label). Below 600 px the fields sit in two columns and the
-   actions take the card's full width; in a wider box, four columns and the
-   actions at the right. The column headers stay for screen readers. */
+   (its data-label). Below 600 px the fields sit in two columns and
+   Follow-ups' actions take the card's full width; in a wider box, four columns
+   and the actions at the right. The column headers stay for screen readers. */
 .office-queue .board-table-wrap {
   container: queue-table / inline-size;
 }
-.staff-board .board-table-wrap {
+.case-pool .board-table-wrap {
   container: board-table / inline-size;
   font-size: 14px;
 }
-.staff-board .board-table {
+:is(.staff-board, .case-pool) .board-table {
   font-size: inherit;
 }
 @container queue-table (max-width: 879px) {
@@ -3660,11 +4020,11 @@ textarea::placeholder {
   }
 }
 @container board-table (max-width: 70em) {
-  .staff-board .board-table,
-  .staff-board .board-table tbody {
+  .case-pool .board-table,
+  .case-pool .board-table tbody {
     display: block;
   }
-  .staff-board .board-table thead {
+  .case-pool .board-table thead {
     position: absolute;
     width: 1px;
     height: 1px;
@@ -3672,18 +4032,18 @@ textarea::placeholder {
     clip-path: inset(50%);
     white-space: nowrap;
   }
-  .staff-board .board-table tr {
+  .case-pool .board-table tr {
     display: grid;
     grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
     gap: 10px 12px;
     padding: 14px 14px 16px;
     border-top: 1px solid var(--vt-line);
   }
-  .staff-board .board-table tbody tr:first-child {
+  .case-pool .board-table tbody tr:first-child {
     border-top: 0;
   }
-  .staff-board .board-table td,
-  .staff-board .board-table tbody th {
+  .case-pool .board-table td,
+  .case-pool .board-table tbody th {
     display: block;
     min-width: 0;
     padding: 0;
@@ -3691,7 +4051,7 @@ textarea::placeholder {
     text-align: left;
     white-space: normal;
   }
-  .staff-board .board-table td[data-label]::before {
+  .case-pool .board-table td[data-label]::before {
     content: attr(data-label);
     display: block;
     margin-bottom: 2px;
@@ -3701,53 +4061,33 @@ textarea::placeholder {
     letter-spacing: 0.06em;
     text-transform: uppercase;
   }
-  .staff-board .board-client {
+  .case-pool .board-client {
     grid-row: 1;
     grid-column: 1;
   }
-  .staff-board .board-stage {
+  .case-pool .board-stage {
     grid-row: 1;
     grid-column: 2;
     justify-self: end;
     text-align: right;
   }
-  .staff-board .board-phone-cell {
+  .case-pool .board-phone-cell {
     order: 1;
   }
-  .staff-board .board-updated {
+  .case-pool .board-updated {
     order: 2;
   }
-  .staff-board .board-language {
+  .case-pool .board-language {
     order: 3;
   }
-  .staff-board .board-service {
+  .case-pool .board-service {
     order: 4;
   }
-  .staff-board .board-preparer {
+  .case-pool .board-preparer {
     order: 5;
   }
-  .staff-board .board-reviewer {
+  .case-pool .board-reviewer {
     order: 6;
-  }
-  .staff-board .board-actions {
-    order: 7;
-  }
-  .staff-board .board-actions {
-    grid-column: 1 / -1;
-  }
-  .staff-board .board-actions {
-    text-align: left;
-  }
-  .staff-board .board-row-actions .btn {
-    width: 100%;
-    justify-content: center;
-  }
-  .staff-board .board-row-actions {
-    flex-direction: column;
-    align-items: stretch;
-  }
-  .staff-board .board-row-actions .staff-reason {
-    max-width: none;
   }
 }
 @container queue-table (min-width: 600px) and (max-width: 879px) {
@@ -3771,24 +4111,317 @@ textarea::placeholder {
   }
 }
 @container board-table (min-width: 600px) and (max-width: 70em) {
-  .staff-board .board-table tr {
+  .case-pool .board-table tr {
     grid-template-columns: repeat(4, minmax(0, 1fr));
   }
-  .staff-board .board-client {
+  .case-pool .board-client {
     grid-column: 1 / -2;
   }
-  .staff-board .board-stage {
+  .case-pool .board-stage {
     grid-column: -2 / -1;
   }
-  .staff-board .board-row-actions {
-    flex-direction: row;
-    align-items: center;
-    justify-content: flex-end;
-  }
-  .staff-board .board-row-actions .btn {
-    width: auto;
+}
+/* ---- The work board when its table doesn't fit ----
+   At the width where the table used to become cards (70em of its own text
+   size inside the old box), a case is a few short lines between thin rules:
+   its number and name, then language · service · "Updated today", then its
+   labels. Unclaimed (.no-phone) leaves out the stage, preparer and reviewer,
+   the same on every row there, and has Claim at the right. The other tabs and
+   a search keep them: side by side where there is room, one per line on a
+   phone. The line above the title and the count are clipped, for screen
+   readers only.
+   A container can't style itself, so the list has a box of its own
+   (.board-list), and the page header and the search row are containers too.
+   Their limits are the same width in px, 48 and 2 px wider than 70em, because
+   their own text size differs: the list's is 13 px with the sidebar open below
+   1440 px (910 px), 14 px otherwise (980 px). The board itself is not a container: older browsers also
+   contain its layout, and there an open menu longer than a short board could
+   not be scrolled to. */
+.staff-board {
+  --board-pad: clamp(16px, calc(16px + (100vw - 390px) * 0.03), 22px);
+  padding: min(20px, var(--board-pad)) var(--board-pad);
+}
+.staff-board .board-list {
+  container: board-list / inline-size;
+  font-size: 14px;
+}
+.staff-board .board-list .board-table-wrap {
+  font-size: inherit;
+}
+@media (max-width: 1439px) {
+  .app-shell:not(.sidebar-closed) .staff-board .board-list {
+    font-size: 13px;
   }
 }
+.staff-board .board-head {
+  container: board-head / inline-size;
+}
+.app-main main:has(> .staff-board) > .page-header {
+  container: board-header / inline-size;
+}
+.staff-board .updated-said {
+  display: none;
+}
+@container board-header (max-width: 958px) {
+  .app-main main:has(> .staff-board) .page-line {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    margin: -1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+  }
+}
+@container board-header (max-width: 1028px) {
+  .app-shell.sidebar-closed .page-line {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    margin: -1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+  }
+}
+@container board-head (max-width: 912px) {
+  .staff-board .board-head [role="status"] {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    margin: -1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+  }
+  .staff-board .board-search {
+    width: 100%;
+  }
+}
+@container board-head (max-width: 982px) {
+  .app-shell.sidebar-closed .board-head [role="status"] {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    margin: -1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+  }
+  .app-shell.sidebar-closed .board-search {
+    width: 100%;
+  }
+}
+@container board-list (max-width: calc(70em + 2px)) {
+  .staff-board .board-table-wrap {
+    margin: 0 calc(-1 * var(--board-pad));
+    border-width: 0 0 1px;
+    border-radius: 0;
+  }
+  .staff-board .board-table,
+  .staff-board .board-table tbody {
+    display: block;
+  }
+  .staff-board .board-table thead {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+  }
+  .staff-board .board-table tr {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    padding: 4px var(--board-pad) 12px;
+    border-top: 1px solid var(--vt-line);
+  }
+  .staff-board .board-table tbody tr:first-child {
+    border-top: 0;
+  }
+  .staff-board .board-table td,
+  .staff-board .board-table tbody th {
+    display: block;
+    min-width: 0;
+    padding: 0;
+    border: 0;
+    text-align: left;
+  }
+  .staff-board .board-table .board-client {
+    display: contents;
+  }
+  .staff-board .board-name {
+    display: flex;
+    flex: 0 0 100%;
+    gap: 6px;
+    min-width: 0;
+    align-items: baseline;
+    font-size: 16px;
+  }
+  .staff-board .board-name .client-number {
+    flex: none;
+  }
+  .staff-board .board-table .board-reference {
+    min-height: var(--vt-tap);
+    margin: 0;
+    padding: 8px 0;
+  }
+  .staff-board .board-table :is(.board-language, .board-service, .board-updated) {
+    order: 1;
+    color: var(--vt-muted);
+    font-size: 13px;
+  }
+  .staff-board .board-table .board-language .language-letters {
+    white-space: normal;
+  }
+  .staff-board .updated-day {
+    display: none;
+  }
+  .staff-board .updated-said {
+    display: inline;
+  }
+  .staff-board .board-table td[data-label]::before {
+    color: var(--vt-muted);
+    font-size: 13px;
+    content: attr(data-label) " ";
+  }
+  .staff-board .board-table .board-language[data-label]::before {
+    content: none;
+  }
+  .staff-board .board-table :is(.board-service, .board-updated)[data-label]::before {
+    content: "\00a0·\00a0";
+  }
+  /* Ends the line of language, service and day. */
+  .staff-board .board-table tbody tr::after {
+    content: "";
+    flex: 0 0 100%;
+    order: 2;
+  }
+  .staff-board .board-labels {
+    flex: 0 0 100%;
+    order: 3;
+    min-width: 0;
+    margin-top: 8px;
+  }
+  .staff-board .board-labels .case-label {
+    min-width: 0;
+    overflow-wrap: anywhere;
+  }
+  .staff-board .board-table :is(.board-stage, .board-phone-cell, .board-preparer, .board-reviewer) {
+    order: 4;
+    margin: 8px 14px 0 0;
+    font-size: 13px;
+    overflow-wrap: anywhere;
+  }
+  .staff-board .board-table .board-actions {
+    order: 5;
+    margin: 4px 0 0 auto;
+  }
+  .staff-board .board-row-actions .btn {
+    min-height: var(--vt-tap);
+  }
+  .staff-board .board-row-actions .btn .icon {
+    display: none;
+  }
+  .staff-board .board-row-actions .btn.primary {
+    border-color: var(--vt-primary);
+    background: var(--vt-surface);
+    color: var(--vt-primary);
+  }
+  .staff-board .board-row-actions .btn.primary:hover {
+    background: var(--vt-primary-soft);
+  }
+  /* Why it can't be claimed, with Open: a line of its own. */
+  .staff-board .board-table .board-actions:has(.staff-reason) {
+    flex: 0 0 100%;
+    margin: 8px 0 0;
+  }
+  .staff-board .board-actions:has(.staff-reason) .board-row-actions {
+    flex-flow: row nowrap;
+    justify-content: space-between;
+  }
+  .staff-board .board-row-actions .staff-reason {
+    max-width: none;
+  }
+  /* Unclaimed: language and service as wide as their words, the day in what
+     is left, and Claim beside them. */
+  .staff-board .board-table.no-phone tr {
+    display: grid;
+    grid-template-columns: auto auto minmax(min-content, 1fr) auto;
+    align-items: stretch;
+  }
+  .staff-board .board-table.no-phone tbody tr::after {
+    content: none;
+  }
+  .staff-board .no-phone :is(.board-stage, .board-preparer, .board-reviewer) {
+    display: none;
+  }
+  .staff-board .board-table.no-phone .board-name,
+  .staff-board .board-table.no-phone .board-labels {
+    grid-column: 1 / 4;
+  }
+  .staff-board .board-table.no-phone .board-actions {
+    grid-row: 1 / 3;
+    grid-column: 4;
+    align-self: center;
+    margin: 0 0 0 12px;
+  }
+  .staff-board .board-table.no-phone .board-actions:has(.staff-reason) {
+    grid-row: 4;
+    grid-column: 1 / -1;
+    margin: 8px 0 0;
+  }
+}
+/* A phone: the stage, phone, preparer and reviewer one per line, with the
+   button beside them. */
+@container board-list (max-width: 480px) {
+  .staff-board .board-table:not(.no-phone) tr {
+    display: grid;
+    grid-template-columns: auto auto minmax(0, 1fr) auto;
+    align-items: stretch;
+  }
+  .staff-board .board-table:not(.no-phone) tbody tr::after {
+    content: none;
+  }
+  .staff-board .board-table:not(.no-phone) :is(.board-name, .board-labels) {
+    grid-column: 1 / -1;
+  }
+  .staff-board .board-table:not(.no-phone) .board-updated {
+    grid-column: 3 / -1;
+  }
+  .staff-board .board-table:not(.no-phone) :is(.board-stage, .board-phone-cell, .board-preparer, .board-reviewer) {
+    grid-column: 1 / 4;
+    margin: 0;
+    padding-top: 2px;
+  }
+  .staff-board .board-table:not(.no-phone) .board-stage {
+    grid-row: 4;
+    justify-self: start;
+    margin: 8px 0 4px;
+  }
+  .staff-board .board-table:not(.no-phone) .board-phone-cell {
+    grid-row: 5;
+  }
+  .staff-board .board-table:not(.no-phone) .board-preparer {
+    grid-row: 6;
+  }
+  .staff-board .board-table:not(.no-phone) .board-reviewer {
+    grid-row: 7;
+  }
+  .staff-board .board-table:not(.no-phone) .board-actions {
+    grid-row: 4 / 8;
+    grid-column: 4;
+    align-self: end;
+    margin: 0 0 0 12px;
+  }
+  .staff-board .board-table:not(.no-phone) .board-actions:has(.staff-reason) {
+    grid-row: 8;
+    grid-column: 1 / -1;
+    margin: 8px 0 0;
+  }
+}
+/* end the work board when its table doesn't fit */
 .kind-pill .icon {
   width: 14px;
   height: 14px;
@@ -4342,61 +4975,11 @@ textarea::placeholder {
   text-decoration: underline;
 }
 
-/* ---- The case pool ---- */
-.case-pool h2 {
-  font-size: 17px;
-  letter-spacing: 0;
-  margin-bottom: 14px;
-}
-.case-pool > .filter-group {
-  margin-bottom: 16px;
-}
-.case-pool .pool-filters {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 12px;
-  margin: 0 0 14px;
-}
-.case-pool .pool-filter {
-  flex: 1 1 160px;
-  min-width: 0;
-  margin: 0;
-}
-.case-pool .pool-filter > span {
-  font-size: 12px;
-  font-weight: 600;
-  margin-bottom: 4px;
-  color: var(--vt-muted);
-}
-.case-pool .pool-filter select {
-  height: 44px;
-  min-height: 44px;
-  padding: 8px 12px;
-  font-size: 14px;
-  color: var(--vt-ink);
-}
+/* ---- All cases ---- */
 .case-pool .pool-summary {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 6px 12px;
   font-size: 13px;
   color: var(--vt-muted);
   margin: 0 0 12px;
-}
-.case-pool .pool-summary .field-note {
-  margin: 0;
-  color: var(--vt-muted);
-}
-.case-pool .pool-phase {
-  display: block;
-  margin-top: 4px;
-  font-size: 12px;
-  color: var(--vt-muted);
-}
-.case-pool .pool-table td,
-.case-pool .pool-table tbody th {
-  vertical-align: top;
 }
 
 /* ---- Every dialog's notes ---- */
@@ -4436,17 +5019,6 @@ textarea::placeholder {
   font-weight: 400;
   font-style: italic;
   font-size: 12px;
-  color: var(--vt-muted);
-}
-/* After the heading in the DOM (so heading navigation reads it next), but
-   lifted onto its own line above the heading inside the wrapping flex row.
-   The negative margin takes the row gap (10px) back down to 4px. */
-.case-client-number {
-  order: -1;
-  flex-basis: 100%;
-  margin: 0 0 -6px;
-  font-size: 13px;
-  font-weight: 600;
   color: var(--vt-muted);
 }
 .client-shell .id-pill > div + div {
@@ -5809,24 +6381,92 @@ textarea::placeholder {
   font-size: 13px;
   color: var(--vt-muted);
 }
+/* Each step is a card that folds. Its body is hidden while folded. */
+.staff-answers {
+  padding: 0;
+}
+.staff-answers .section-head {
+  flex-wrap: wrap;
+  gap: 4px 16px;
+  margin-bottom: 0;
+}
+.staff-answers .section-head h2 {
+  font-size: 21px;
+}
+.staff-answers .section-head .btn.text {
+  margin-right: -12px;
+  color: var(--vt-ink);
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
 .answers-step {
-  margin-top: 20px;
-  padding-top: 14px;
-  border-top: 1px solid var(--vt-line);
+  margin-bottom: 12px;
 }
 .answers-step > h3 {
-  margin: 0 0 6px;
-  font-size: 16px;
+  margin: 0;
+  font-size: 20px;
+}
+.answers-toggle {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  width: 100%;
+  min-height: 60px;
+  padding: 10px 24px;
+  border: 0;
+  border-radius: 13px;
+  background: none;
+  color: var(--vt-ink);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+.answers-toggle:hover {
+  background: var(--vt-background);
+}
+.answers-toggle .icon {
+  flex: none;
+  width: 20px;
+  height: 20px;
+  color: var(--vt-muted);
+  transition: transform 0.15s;
+}
+.answers-toggle[aria-expanded="true"] .icon {
+  transform: rotate(180deg);
+}
+.answers-title {
+  flex: 1;
+  min-width: 0;
+}
+.answers-unsure {
+  flex: none;
+  padding: 3px 10px;
+  border-radius: var(--vt-radius-sm);
+  background: var(--vt-stage-amend-bg);
+  color: var(--vt-stage-amend);
+  font-size: 15px;
+  font-weight: 600;
+}
+.answers-body {
+  padding: 0 24px 20px;
 }
 .answers-sub {
-  margin-top: 10px;
+  padding-top: 18px;
+}
+.answers-sub:first-child {
+  padding-top: 4px;
 }
 .answers-sub > h4 {
   margin: 0;
-  font-size: 12px;
-  letter-spacing: 0.02em;
-  text-transform: uppercase;
-  color: var(--vt-muted);
+  padding-bottom: 8px;
+  border-bottom: 2px solid var(--vt-primary-soft);
+  font-size: 17px;
+  color: var(--vt-primary);
+}
+@media (prefers-reduced-motion: reduce) {
+  .answers-toggle .icon {
+    transition: none;
+  }
 }
 .answers-v2 .detail-row {
   flex-wrap: wrap;
@@ -5949,6 +6589,54 @@ textarea::placeholder {
   flex-shrink: 0;
 }
 
+/* The staff answers: every question beside its answer, in the same two columns
+   for every row of every section. A shaded row grows outward, so its columns
+   stay in line with the others. */
+.answers-step .detail-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1.25fr) minmax(0, 1fr);
+  gap: 2px 32px;
+  padding: 11px 0;
+  font-size: 17px;
+  line-height: 1.45;
+}
+.answers-step .detail-row:last-child {
+  border-bottom: 0;
+}
+.answers-step .detail-row > span {
+  color: var(--vt-muted);
+}
+.answers-step .detail-row > strong {
+  font-weight: 600;
+  text-align: left;
+}
+.answers-step .detail-row:is(.is-not-sure, .is-missing) {
+  margin: 4px -12px;
+  padding-inline: 12px;
+  border-bottom: 0;
+}
+.answers-step .is-not-sure > strong {
+  color: var(--vt-stage-amend);
+}
+.staff-answers .not-sure-count {
+  margin-bottom: 14px;
+  padding: 12px 18px;
+  border: 0;
+  font-size: 17px;
+}
+@media (max-width: 800px) {
+  .answers-toggle {
+    padding: 10px 16px;
+    font-size: 18px;
+  }
+  .answers-body {
+    padding: 0 16px 14px;
+  }
+  .answers-step .detail-row {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
 /* The contact card and the materials card. */
 .contact-card .btn,
 .materials-card .btn {
@@ -6006,67 +6694,118 @@ textarea::placeholder {
   }
 }
 /* The staff document checklist (Documents tab). */
-.doc-checklist h3 {
-  margin: 20px 0 8px;
+.doc-checklist .section-head {
+  margin-bottom: 2px;
+}
+.doc-checklist .section-head h2 {
+  font-size: 21px;
+  line-height: 1.35;
+}
+.doc-checklist > .field-note {
+  margin: 0;
   font-size: 15px;
 }
-.doc-rows {
-  display: grid;
-  gap: 10px;
+.doc-checklist h3 {
+  margin: 20px 0 0;
+  padding-bottom: 8px;
+  border-bottom: 2px solid var(--vt-primary-soft);
+  font-size: 17px;
+  color: var(--vt-primary);
 }
 .doc-row {
-  padding: 14px 16px;
-  border: 1px solid var(--vt-line);
-  border-radius: var(--vt-radius);
-  background: var(--vt-surface);
+  display: flex;
+  align-items: center;
+  gap: 4px 14px;
+  min-height: 60px;
+  padding: 7px 0;
+  border-bottom: 1px solid var(--vt-line);
+}
+.doc-row:last-child {
+  border-bottom: 0;
 }
 .doc-row:focus-visible,
 .doc-row .doc-status:focus-visible {
   outline: 3px solid var(--vt-primary);
   outline-offset: 2px;
 }
-.doc-row-head {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  justify-content: space-between;
-  gap: 4px 12px;
+.doc-what {
+  flex: 1;
+  min-width: 0;
 }
 .doc-label {
-  min-width: 0;
+  display: block;
   overflow-wrap: anywhere;
   color: var(--vt-ink);
-}
-.doc-group {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  font-size: 13px;
+  font-size: 17px;
   font-weight: 600;
-  color: var(--vt-muted);
-}
-.doc-group .icon {
-  width: 14px;
-  height: 14px;
-}
-.doc-group.is-needed {
-  color: var(--vt-stage-prep);
+  line-height: 1.35;
 }
 .doc-row .doc-owner,
-.doc-row .doc-why {
-  margin: 4px 0 0;
-  font-size: 13px;
+.doc-row .doc-why,
+.doc-row .field-note {
+  margin: 0;
+  overflow-wrap: anywhere;
+  font-size: 15px;
   color: var(--vt-muted);
 }
+.doc-row .doc-why,
+.doc-row .field-note {
+  font-size: 14px;
+}
+.doc-mark {
+  color: var(--vt-stage-amend);
+  font-weight: 600;
+}
+.doc-row .btn.secondary {
+  flex: none;
+  padding: 8px 14px;
+}
 .doc-row .doc-status {
-  margin-top: 8px;
+  flex: none;
+  margin: 0;
 }
-.doc-row .doc-marks {
-  margin-top: 10px;
+/* The status and its menu. Its words say the status; the colour only helps. */
+.doc-menu {
+  flex: none;
 }
-@media (max-width: 480px) {
-  .doc-row .doc-marks .btn {
-    flex: 1 1 100%;
+.doc-menu .menu-button {
+  justify-content: space-between;
+  width: 202px;
+  font-size: 16px;
+}
+.doc-menu .menu-list {
+  right: 0;
+  left: auto;
+  width: 220px;
+}
+.doc-menu:is(.is-not_done, .is-later, .is-none) .menu-button {
+  color: var(--vt-muted);
+}
+.doc-menu.is-sent .menu-button {
+  color: var(--vt-stage-amend);
+}
+.doc-menu.is-received .menu-button {
+  color: var(--vt-primary);
+}
+.doc-menu.is-verified .menu-button {
+  color: var(--vt-stage-filing);
+}
+@media (max-width: 800px) {
+  .doc-row {
+    flex-wrap: wrap;
+  }
+  .doc-what {
+    flex-basis: 100%;
+  }
+  /* Narrow enough to stay beside Mark received on a phone. */
+  .doc-menu .menu-button {
+    width: auto;
+    padding-inline: 0 4px;
+    font-size: 15px;
+  }
+  .doc-menu .menu-list {
+    right: auto;
+    left: 0;
   }
 }
 /* The version-2 Add a case: step headings, one accordion per part, the
@@ -6379,77 +7118,89 @@ html:lang(zh-Hant) {
 .btn.is-busy { cursor: progress; }
 .btn.is-busy .icon.spin { width: 16px; height: 16px; margin-right: 6px; }
 
-/* ---- The contact log (change add-contact-log): the Log contact form's
-   button groups, the Contacts tab's entries, and the task's own list. The
-   groups are real radios inside a fieldset; only the dot is hidden, so the
-   keyboard and screen readers get native radio groups. ---- */
-.contact-form .seg-group {
-  border: 0;
-  margin: 0 0 12px;
-  padding: 0;
-  min-width: 0;
+/* ---- The contact log (change add-contact-log): the Log contact form, the
+   Contacts tab's entries, and the task's own list. The form is a grid of
+   dropdowns that follows its own width, since the office drawer is narrow in
+   any window: three columns, two in a narrow window or a narrow form, one
+   where two would cut a choice short. ---- */
+.contact-form {
+  container: contact-form / inline-size;
 }
-.contact-form .seg-group[hidden],
-.contact-form [data-other-name][hidden] {
+.contact-form + .field-note {
+  margin-top: 8px;
+}
+.contact-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 14px 18px;
+}
+.contact-grid > *,
+.contact-grid .field {
+  min-width: 0;
+  margin: 0;
+}
+.contact-grid fieldset {
+  border: 0;
+  padding: 0;
+}
+.contact-grid [hidden] {
   display: none;
 }
-.contact-form .seg-group legend {
-  padding: 0;
-  margin-bottom: 6px;
-  font-size: 13px;
-  font-weight: 600;
-  color: var(--vt-ink);
+.contact-grid .field > span {
+  margin-bottom: 4px;
 }
-.seg-options {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 6px;
-  max-width: 100%;
+.contact-grid select,
+.contact-grid input,
+.contact-grid textarea {
+  height: var(--vt-tap);
+  padding: 0 12px;
 }
-.seg {
-  position: relative;
-  display: inline-flex;
-  max-width: 100%;
+.contact-grid select {
+  padding-right: 6px;
 }
-.seg input {
-  position: absolute;
-  width: 1px;
-  height: 1px;
-  margin: 0;
-  opacity: 0;
-}
-.seg span {
-  display: inline-flex;
-  align-items: center;
+.contact-grid textarea {
+  display: block;
   min-height: var(--vt-tap);
-  padding: 0 14px;
-  border: 1px solid var(--vt-primary-line);
-  border-radius: var(--vt-radius-sm);
-  background: var(--vt-surface);
-  color: var(--vt-ink);
-  font-size: 14px;
-  font-weight: 600;
-  cursor: pointer;
+  padding: 9px 12px;
+  resize: vertical;
 }
-.seg:hover span {
-  background: var(--vt-primary-soft);
+.contact-grid .field:has(textarea),
+.contact-grid > .btn,
+.contact-form-actions {
+  grid-column: 1 / -1;
 }
-.seg input:checked + span {
-  border-color: var(--vt-primary);
-  background: var(--vt-primary);
-  color: #fff;
-}
-.seg input:focus-visible + span {
-  outline: 3px solid var(--vt-primary);
-  outline-offset: 2px;
-}
-.contact-form input[type="datetime-local"] {
-  max-width: 100%;
+.contact-grid .btn {
+  height: var(--vt-tap);
+  padding-block: 0;
 }
 .contact-form-actions {
   display: flex;
   flex-wrap: wrap;
   gap: 8px;
+}
+.contact-form-actions .btn.secondary {
+  margin-bottom: 0;
+}
+@container contact-form (max-width: 480px) {
+  .contact-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+@media (min-width: 801px) {
+  @container contact-form (min-width: 731px) {
+    .contact-grid {
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+    }
+    /* The note takes the room beside the button. */
+    .contact-grid .field:has(textarea) {
+      grid-column: span 2;
+    }
+    .contact-grid > .btn,
+    .contact-form-actions {
+      grid-column: auto;
+      align-self: end;
+    }
+  }
 }
 .contact-list,
 .contact-task-list {
@@ -6525,12 +7276,6 @@ html:lang(zh-Hant) {
 .office-drawer .contact-task-list,
 .office-drawer .contact-form {
   border-color: var(--vt-line);
-}
-@media (max-width: 420px) {
-  .seg span {
-    padding: 0 10px;
-    font-size: 13px;
-  }
 }
 
 /* The preparer and reviewer questionnaires, inline in "Your next step".
@@ -6635,6 +7380,10 @@ html:lang(zh-Hant) {
   font-weight: 600;
 }
 .review-attempt h4 {
+  margin: 0;
+  font-size: 16px;
+}
+.review-attempt h5 {
   margin: 12px 0 4px;
   font-size: 13px;
   letter-spacing: 0.02em;
@@ -8107,52 +8856,19 @@ button.schedule-shift {
 /* ---- Phone: the office and volunteer case pages (issue 147) ----
    Up to 800 px (where the sidebar becomes a menu), so nothing sits off-screen
    to the right and every control is a full tap target:
-   - the lifecycle runs down the case header instead of scrolling sideways;
    - the case tabs wrap onto a second row instead of scrolling sideways;
-   - the Preparer and Reviewer pills keep each name on one line, and drop to
-     a row of their own when they do not fit beside each other;
-   - + Add a label, a label's remove button, the label colours, the
+   - All steps, + Add a label, a label's remove button, the label colours, the
      Contacts tab's Copy all, Copy and Edit, and the small check rows are
      44 px tall. Placed last so it wins over the rules above at the same
      specificity. */
 @media (max-width: 800px) {
-  .lifecycle {
-    flex-direction: column;
-    margin: 16px 0 8px;
-    overflow: visible;
-  }
-  .lifecycle-step {
-    flex: none;
-    flex-direction: row;
-    align-items: flex-start;
-    gap: 10px;
-    font-size: 13px;
-    line-height: 24px;
-    text-align: left;
-  }
-  .lifecycle-step::before {
-    top: -12px;
-    left: 6px;
-    width: 2px;
-    height: 24px;
-  }
-  .lifecycle-dot {
-    flex: none;
-    margin-top: 5px;
-  }
   .case-tabs {
     flex-wrap: wrap;
     gap: 0 20px;
     overflow-x: visible;
   }
-  .case-people {
-    flex-wrap: wrap;
-  }
-  .case-people .name-pill {
-    flex: none;
-    max-width: 100%;
-  }
-  .btn.label-add,
+  .lifecycle-now .btn.text,
+  .case-meta .btn.label-add,
   .label-color-choice,
   .contact-actions .btn,
   .contacts-panel .section-head .btn {
@@ -8172,30 +8888,5 @@ button.schedule-shift {
     min-height: var(--vt-tap);
     margin: 0;
     align-items: center;
-  }
-}
-
-/* Issue 147, on a phone: the case header's lifecycle is one line, the
-   current step and where it sits, with All steps to open the list (the
-   intake's All steps works the same way). This keeps "Your next step" on the
-   first screen; the list itself is drawn by the block above. */
-@media (max-width: 800px) {
-  .lifecycle-phone {
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    gap: 12px;
-    margin: 16px 0 8px;
-  }
-  .lifecycle-now {
-    min-width: 0;
-    font-weight: 600;
-  }
-  .lifecycle-phone .btn {
-    flex-shrink: 0;
-    white-space: nowrap;
-  }
-  .lifecycle-wrap:not(.is-open) .lifecycle {
-    display: none;
   }
 }

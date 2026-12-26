@@ -454,6 +454,7 @@ function build(options = {}) {
     languages: options.languages,
     demoTools: options.demoTools,
     reload: options.reload,
+    narrow: options.narrow,
   });
   return { controller, events, documents, sessionStorage, renders };
 }
@@ -1334,7 +1335,7 @@ test("the board's filters are this window's, kept per user and dropped on sign-o
     status: "available",
     language: "Cantonese",
   });
-  again.controller.clearBoardFilters();
+  again.controller.clearBoardFilters(["status", "language"]);
   assert.deepEqual(again.controller.getState().boardFilters, {});
   again.controller.setBoardFilter("search", "VT-AAAA");
   assert.equal(again.controller.getState().boardFilters.search, "VT-AAAA");
@@ -1349,6 +1350,71 @@ test("the board's filters are this window's, kept per user and dropped on sign-o
   again.controller.stop();
 });
 
+test("an open menu survives a realtime refresh and closes with a choice, a move or a dialog", async () => {
+  const store = staffStore({ cases: [{ id: "case-a", reference: "VT-AAAA", stage: "review_ready", revision: 4, answers: {} }] });
+  const shared = fakeSession();
+  const { controller } = build({ store, sessionStorage: shared });
+  const open = () => controller.getState().openMenu;
+  await controller.start();
+  assert.equal(open(), null);
+  controller.setOpenMenu("filter-language");
+  assert.equal(open(), "filter-language");
+  await store.handlers.onChange({ table: "cases", eventType: "UPDATE", id: "case-a", caseId: "case-a" });
+  await controller.refresh();
+  assert.equal(open(), "filter-language");
+
+  // At most one is open.
+  controller.setOpenMenu("filter-officeKind");
+  assert.equal(open(), "filter-officeKind");
+
+  for (const [name, close] of [
+    ["a filter", () => controller.setBoardFilter("language", "Cantonese")],
+    ["a stage", () => controller.setBoardFilters({ poolPhase: "review", poolStage: "review_ready" })],
+    ["Clear", () => controller.clearBoardFilters(["language"])],
+    ["a dialog", () => controller.openDialog("request-corrections")],
+    ["a case", () => controller.selectCase("case-a")],
+    ["a case tab", () => controller.setCaseTab("intake")],
+    ["a move", () => controller.navigate("staff")],
+    ["a sign-out", () => controller.signOut()],
+  ]) {
+    controller.setOpenMenu("filter-language");
+    // Never saved with the window: a reload starts with every menu closed.
+    assert.ok(!String(shared.raw("vitally:client:v1:p1") ?? "").includes("openMenu"));
+    await close();
+    assert.equal(open(), null, `${name} closes the menu`);
+  }
+  controller.stop();
+});
+
+test("the label menu and the other menus are never open together", async () => {
+  const store = staffStore({ cases: [{ id: "case-a", reference: "VT-AAAA", stage: "review_ready", revision: 4, answers: {} }] });
+  const { controller } = build({ store });
+  await controller.start();
+  controller.openLabelMenu("case-a");
+  controller.setOpenMenu("doc-w2-tp");
+  assert.equal(controller.getState().labelMenu, null);
+  assert.equal(controller.getState().openMenu, "doc-w2-tp");
+  controller.openLabelMenu("case-a");
+  assert.equal(controller.getState().openMenu, null);
+  assert.equal(controller.getState().labelMenu.caseId, "case-a");
+  // Closing a menu that isn't open leaves the label menu alone.
+  controller.setOpenMenu(null);
+  assert.equal(controller.getState().labelMenu.caseId, "case-a");
+  controller.stop();
+});
+
+test("losing clearance closes an open menu", async () => {
+  const store = staffStore();
+  const { controller } = build({ store });
+  await controller.start();
+  controller.setOpenMenu("filter-language");
+  store.nextClearance = { ...UNCLEARED_VOLUNTEER };
+  await controller.checkClearance();
+  assert.equal(controller.getState().principal.clearance.cleared, false);
+  assert.equal(controller.getState().openMenu, null);
+  controller.stop();
+});
+
 test("clearing named board filters keeps the others", async () => {
   const { controller } = build({ store: fakeStore() });
   await controller.start();
@@ -1357,8 +1423,25 @@ test("clearing named board filters keeps the others", async () => {
   controller.setBoardFilter("poolPhase", "closed");
   controller.clearBoardFilters(POOL_FILTER_KEYS);
   assert.deepEqual(controller.getState().boardFilters, { status: "review" });
-  controller.clearBoardFilters();
-  assert.deepEqual(controller.getState().boardFilters, {});
+  controller.stop();
+});
+
+test("several filters are set at once: one save, one render, and the others stay", async () => {
+  const shared = fakeSession();
+  const { controller, renders } = build({ store: fakeStore(), sessionStorage: shared });
+  await controller.start();
+  controller.setBoardFilter("poolLanguage", "Mandarin");
+  const drawn = renders.count;
+  let saves = 0;
+  const setItem = shared.setItem.bind(shared);
+  shared.setItem = (...args) => {
+    saves += 1;
+    return setItem(...args);
+  };
+  controller.setBoardFilters({ poolPhase: "review", poolStage: "review_ready" });
+  assert.deepEqual(controller.getState().boardFilters, { poolLanguage: "Mandarin", poolPhase: "review", poolStage: "review_ready" });
+  assert.equal(renders.count, drawn + 1);
+  assert.equal(saves, 1);
   controller.stop();
 });
 
@@ -1388,10 +1471,10 @@ test("the board search draft survives a re-render but not a filter change", asyn
   controller.setBoardFilter("language", "Cantonese");
   assert.equal(controller.getState().boardSearchDraft, undefined);
 
-  // So does clearing every filter.
+  // Clear turns off the menus beside the box, not what is being typed in it.
   controller.setBoardSearchDraft("more typing");
-  controller.clearBoardFilters();
-  assert.equal(controller.getState().boardSearchDraft, undefined);
+  controller.clearBoardFilters(["language"]);
+  assert.equal(controller.getState().boardSearchDraft, "more typing");
 
   // Never written to window-local storage: only the saved search is.
   controller.setBoardSearchDraft("not persisted");
@@ -2052,6 +2135,125 @@ test("the sidebar starts open, toggles, survives a reload and reopens after sign
   again.controller.stop();
 });
 
+// The list a case was opened from (change streamline-work-lists-and-case-page).
+test("a case remembers the list it was opened from, through other pages, a reload and until sign-out", async () => {
+  const shared = fakeSession();
+  const store = fakeStore({
+    principal: { userId: "p1", workspaceId: "w1", access: "staff", personId: "alex", clearance: { ...PREPARER_CLEARED, scheduleViewer: true } },
+    people: [{ id: "alex", name: "Alex", capabilities: ["admin", "prepare"] }],
+    cases: ["case-a", "case-b"].map((id) => ({ id, reference: id, stage: "review_ready", revision: 4, answers: {} })),
+  });
+  const { controller } = build({ store, sessionStorage: shared });
+  const from = () => controller.getState().caseFrom;
+  await controller.start();
+  assert.equal(from(), null);
+  await controller.selectCase("case-a");
+  assert.equal(from(), "staff");
+  controller.navigate("office-cases");
+  // Read in place, from a list's own control: the case is not open yet.
+  await controller.selectCase("case-b", { navigate: false });
+  assert.equal(from(), "staff");
+  // A claim opens it with navigate.
+  controller.navigate("staff-case");
+  assert.equal(from(), "office-cases");
+  // From a case page, and from a page that is no list, the last list stays.
+  await controller.selectCase("case-a");
+  assert.equal(from(), "office-cases");
+  controller.navigate("schedule");
+  await controller.selectCase("case-b");
+  assert.equal(from(), "office-cases");
+  controller.navigate("office-volunteers");
+  await controller.selectCase("case-a");
+  assert.equal(from(), "office-volunteers");
+  controller.stop();
+
+  const again = build({ store, sessionStorage: shared }).controller;
+  await again.start();
+  assert.equal(again.getState().screen, "staff-case");
+  assert.equal(again.getState().caseFrom, "office-volunteers");
+  await again.signOut();
+  assert.equal(again.getState().caseFrom, null);
+  again.stop();
+});
+
+test("a saved list that is no list of cases is not restored", async () => {
+  const shared = fakeSession({ "vitally:client:v1:p1": JSON.stringify({ screen: "staff", caseFrom: "my-profile" }) });
+  const store = fakeStore({
+    principal: { userId: "p1", workspaceId: "w1", access: "staff", personId: "alex" },
+    people: [{ id: "alex", name: "Alex", capabilities: ["prepare"] }],
+    cases: [],
+  });
+  const { controller } = build({ store, sessionStorage: shared });
+  await controller.start();
+  assert.equal(controller.getState().caseFrom, null);
+  controller.stop();
+});
+
+// The side menu lies over a narrow page (change streamline-work-lists-and-case-page).
+const narrowWindow = async (isNarrow = true) => {
+  const size = { narrow: isNarrow };
+  const sessionStorage = fakeSession();
+  const store = fakeStore({
+    principal: { userId: "p1", workspaceId: "w1", access: "staff", personId: "alex", clearance: { ...PREPARER_CLEARED, scheduleViewer: true } },
+    people: [{ id: "alex", name: "Alex", capabilities: ["prepare"] }],
+    cases: [],
+  });
+  const built = build({ store, sessionStorage, narrow: () => size.narrow });
+  await built.controller.start();
+  const reload = async () => {
+    const again = build({ store, sessionStorage, narrow: () => size.narrow });
+    await again.controller.start();
+    const { sidebarOpen } = again.controller.getState();
+    again.controller.stop();
+    return sidebarOpen;
+  };
+  return { ...built, size, reload, isOpen: () => built.controller.getState().sidebarOpen };
+};
+
+test("the sidebar starts closed in a narrow window, and choosing a page closes it in the same draw", async () => {
+  const { controller, renders, isOpen } = await narrowWindow();
+  assert.equal(isOpen(), false);
+  controller.toggleSidebar({ remember: false });
+  assert.equal(isOpen(), true);
+  const drawn = renders.count;
+  controller.navigate("schedule");
+  assert.equal(isOpen(), false);
+  assert.equal(renders.count, drawn + 1);
+  assert.equal(renders.focus.at(-1), true, "the page takes the keyboard");
+  // The page already on screen closes it too.
+  controller.toggleSidebar({ remember: false });
+  controller.navigate("schedule");
+  assert.equal(isOpen(), false);
+  controller.stop();
+});
+
+test("a narrow window's closes never replace the choice made in a wide one", async () => {
+  const { controller, size, reload, isOpen } = await narrowWindow(false);
+  assert.equal(isOpen(), true);
+  controller.navigate("schedule");
+  assert.equal(isOpen(), true, "a wide window keeps it open");
+  // Narrow: closed, opened by its button, closed by a page. All of it is saved with the window's place.
+  size.narrow = true;
+  controller.setSidebar(false, { remember: false });
+  assert.equal(isOpen(), false);
+  controller.toggleSidebar({ remember: false });
+  controller.navigate("staff");
+  assert.equal(isOpen(), false);
+  size.narrow = false;
+  assert.equal(await reload(), true, "a wide reload has it open");
+  controller.restoreSidebar();
+  assert.equal(isOpen(), true, "and so does the window made wide again");
+  // Closed by hand when wide: it stays closed.
+  controller.setSidebar(false);
+  size.narrow = true;
+  controller.toggleSidebar({ remember: false });
+  size.narrow = false;
+  controller.restoreSidebar();
+  assert.equal(isOpen(), false);
+  assert.equal(await reload(), false);
+  controller.stop();
+});
+
 test("the case tab is this window's, and resets for another case and sign-out", async () => {
   const shared = fakeSession();
   const store = fakeStore({
@@ -2087,6 +2289,57 @@ test("the case tab is this window's, and resets for another case and sign-out", 
   await again.controller.signOut();
   assert.equal(again.controller.getState().caseTab, "overview");
   again.controller.stop();
+});
+
+// Change streamline-work-lists-and-case-page: the folded Intake answers.
+test("opened answer sections last through tabs, live updates and a reload, and end with the case", async () => {
+  const shared = fakeSession();
+  const store = fakeStore({
+    principal: { userId: "p1", workspaceId: "w1", access: "staff", personId: "alex" },
+    people: [{ id: "alex", name: "Alex", capabilities: ["prepare"] }],
+    cases: [
+      { id: "case-a", reference: "VT-AAAA-AAAA", stage: "preparing", revision: 1, answers: {} },
+      { id: "case-b", reference: "VT-BBBB-BBBB", stage: "preparing", revision: 1, answers: {} },
+    ],
+  });
+  const { controller, renders } = build({ store, sessionStorage: shared });
+  const panels = (from = controller) => from.getState().openPanels;
+  await controller.start();
+  await controller.selectCase("case-a");
+  controller.togglePanel("edit-contact");
+  let before = renders.count;
+  controller.toggleAnswers("income");
+  assert.equal(renders.count, before + 1);
+  controller.toggleAnswers("about");
+  assert.deepEqual(panels(), ["edit-contact", "answers:income", "answers:about"]);
+  controller.toggleAnswers("about");
+  assert.deepEqual(panels(), ["edit-contact", "answers:income"]);
+
+  controller.setCaseTab("documents");
+  controller.setCaseTab("intake");
+  await store.handlers.onChange({ table: "cases", eventType: "UPDATE", id: "case-a", caseId: "case-a" });
+  controller.navigate("staff");
+  await controller.selectCase("case-a");
+  assert.deepEqual(panels(), ["edit-contact", "answers:income"]);
+
+  // Open all and Close all replace the sections only, in one change each.
+  before = renders.count;
+  controller.setAnswersOpen(["about", "income"]);
+  assert.equal(renders.count, before + 1);
+  assert.deepEqual(panels(), ["edit-contact", "answers:about", "answers:income"]);
+  controller.setAnswersOpen([]);
+  assert.deepEqual(panels(), ["edit-contact"]);
+  controller.toggleAnswers("income");
+  controller.stop();
+
+  const again = build({ store, sessionStorage: shared }).controller;
+  await again.start();
+  assert.ok(panels(again).includes("answers:income"), "a reload keeps them");
+  await again.selectCase("case-b");
+  assert.deepEqual(panels(again), []);
+  await again.selectCase("case-a");
+  assert.deepEqual(panels(again), [], "the first case opens folded again");
+  again.stop();
 });
 
 // ---------------------------------------------------------------------------
@@ -8443,7 +8696,7 @@ test("losing Admin on an office case page keeps the case", async () => {
   const state = controller.getState();
   assert.equal(state.screen, "staff-case");
   assert.equal(state.selectedCaseId, "case-a");
-  assert.match(staffScreen(state), /Back to the work board/);
+  assert.match(staffScreen(state), /id="case-back"[^]*?Work board<\/button>/);
   controller.stop();
 });
 
@@ -8597,11 +8850,12 @@ test("a ceiling admin whose only role is Intaker gets Volunteers and Follow-ups,
   assert.doesNotMatch(board, /Work board/);
   assert.doesNotMatch(board, /data-action="open-add-case"/);
   controller.navigate("office-cases");
-  assert.doesNotMatch(staffScreen(controller.getState()), /Case pool/);
+  assert.doesNotMatch(staffScreen(controller.getState()), /<h1>All cases/);
   await controller.selectCase("case-a");
   const onCase = staffScreen(controller.getState());
-  assert.match(onCase, /OFFICE WORKSPACE/);
-  assert.doesNotMatch(onCase, /VOLUNTEER WORKSPACE/);
+  // The office's case page. All cases is not theirs, so the link leads to their board.
+  assert.match(onCase, /How this case reached the office/);
+  assert.match(onCase, /data-action="open-board" id="case-back">[^]*?Follow-ups<\/button>/);
   controller.navigate("office-volunteers");
   await controller.loadVolunteers();
   assert.equal(volunteerReads(store), 1);
@@ -12360,6 +12614,28 @@ test("my shifts: a failed read says so in the section only, and main's page stil
   controller.stop();
 });
 
+test("my shifts: a refresh, a new season and a restore on My profile each read the week once", async () => {
+  const sessionStorage = fakeSession();
+  const store = shiftsStore();
+  const first = build({ store, sessionStorage, clock: SCHEDULE_NOW });
+  await first.controller.start();
+  await first.controller.navigate("my-profile");
+  let reads = shiftsReads(store);
+  await first.events.emit("focus");
+  assert.equal(shiftsReads(store), reads + 1, "focus");
+  reads = shiftsReads(store);
+  await store.handlers.onChange({ table: "workspaces", eventType: "UPDATE", id: "w1" });
+  assert.equal(shiftsReads(store), reads + 1, "workspace");
+  first.controller.stop();
+  reads = shiftsReads(store);
+  const again = build({ store, sessionStorage, clock: SCHEDULE_NOW });
+  await again.controller.start();
+  assert.equal(again.controller.getState().screen, "my-profile");
+  assert.equal(shiftsReads(store), reads + 1, "restore");
+  assert.match(staffScreen(again.controller.getState()), /Tue, Feb 2 · 5 pm – 8 pm · Preparer/);
+  again.controller.stop();
+});
+
 test("my shifts: an uncleared viewer has no My profile and no shifts read, and holds the channel only on the Schedule", async () => {
   const store = shiftsStore({ clearance: { ...UNCLEARED_VIEWER } });
   store.scheduleDay = async (date) => {
@@ -12920,7 +13196,7 @@ test("an Edit of a current volunteer to an earlier volunteer's email does not ge
   controller.stop();
 });
 
-// ---- The check-in strip (change add-volunteer-check-in, Task 5, design D6) ----
+// ---- The check-in control (change add-volunteer-check-in, Task 5, design D6) ----
 
 // 9:52 am in New York on Saturday, February 6, 2027.
 const CHECKED_IN_AT = "2027-02-06T14:52:00Z";
@@ -13120,7 +13396,7 @@ test("strip: NOT_CLEARED on check in shows the setup screen with no inline error
   assert.equal(state.principal.clearance.cleared, false);
   const html = staffScreen(state);
   assert.match(html, /Finish your setup for this season/);
-  assert.doesNotMatch(html, /check-in-strip/);
+  assert.doesNotMatch(html, /check-in-control/);
   assert.doesNotMatch(html, /Something went wrong/);
   controller.stop();
 });
@@ -13149,7 +13425,7 @@ test("strip: a clearance change re-reads", async () => {
   const { store, controller } = await onStrip({ clearance: { ...UNCLEARED_VOLUNTEER } });
   // Uncleared: no strip read and no strip.
   assert.equal(checkInReads(store), 0);
-  assert.doesNotMatch(staffScreen(controller.getState()), /check-in-strip/);
+  assert.doesNotMatch(staffScreen(controller.getState()), /check-in-control/);
   store.nextClearance = { ...PREPARER_CLEARED };
   await controller.checkClearance();
   assert.equal(checkInReads(store), 1);
@@ -13158,7 +13434,7 @@ test("strip: a clearance change re-reads", async () => {
   store.nextClearance = { ...UNCLEARED_VOLUNTEER };
   await controller.checkClearance();
   assert.equal(controller.getState().checkIn.canCheckIn, false);
-  assert.doesNotMatch(staffScreen(controller.getState()), /check-in-strip/);
+  assert.doesNotMatch(staffScreen(controller.getState()), /check-in-control/);
   controller.stop();
 });
 
@@ -13183,7 +13459,24 @@ test("strip: canCheckIn false draws no strip, and a failed read keeps what it sh
   assert.equal(controller.getState().error, null);
   store.myCheckIn = async () => ({ today: "2027-02-06", canCheckIn: false, open: null });
   await controller.readMyCheckIn();
-  assert.doesNotMatch(staffScreen(controller.getState()), /check-in-strip/);
+  assert.doesNotMatch(staffScreen(controller.getState()), /check-in-control/);
+  controller.stop();
+});
+
+test("strip: the check-in control says no shift, and no screen but My profile reads the week's shifts", async () => {
+  const store = checkInStore();
+  store.myShifts = async () => {
+    store.calls.push("myShifts");
+    return { weekStart: "2027-02-01", weekEnd: "2027-02-07", shifts: [{ shiftId: "s-1", date: "2027-02-06", startHour: 13, endHour: 17, role: "preparer" }] };
+  };
+  const { controller, events } = build({ store, clock: SCHEDULE_NOW });
+  await controller.start();
+  await events.emit("focus");
+  await store.handlers.onChange({ table: "shifts", eventType: "UPDATE", id: "s-1" });
+  assert.equal(shiftsReads(store), 0);
+  const html = staffScreen(controller.getState());
+  assert.match(html, /data-action="check-in"/);
+  assert.doesNotMatch(html, /Your shift/);
   controller.stop();
 });
 

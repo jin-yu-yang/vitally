@@ -347,17 +347,17 @@ Summary tiles (ready for the season with a green bar, needs attention in amber a
 
 ### Phases
 Boards and dashboards group the ~20 lifecycle stages into phases, each with one color (used for tab dots, stacked bars and chips; stage badges keep their family colors):
-Available `#a39bd8` · Waiting for preparation `#6a5acd` · Waiting on client `#b7791f` · Waiting for review `#0ea5e9` · Filing `#5fb37a` · Needs attention `#dc2626` · Done `#23703d` · Closed `#b9b4cc`.
-The volunteer work board shows only three phases as tabs (Available, Waiting for preparation, Waiting for review), with a Mine / Everyone switch on the last two. The admin case pool shows every phase.
+Unclaimed `#a39bd8` · Waiting for preparation `#6a5acd` · Waiting on client `#b7791f` · Waiting for review `#0ea5e9` · Filing `#5fb37a` · Needs attention `#dc2626` · Done `#23703d` · Closed `#b9b4cc`.
+The volunteer work board shows only three phases as tabs (Unclaimed, Waiting for preparation, Waiting for review), with an Everyone / Mine menu on the last two. The office's All cases shows every phase, in its stage menu.
 
 ### Masked phone
-- Staff screens always show a client's phone as `(•••) •••-1234` in tabular numerals first: on the case page's contact card and intake answers, and in the Phone column of the volunteer work board and the admin case pool (after Stage, the client's phone only; "—" when there is none).
+- Staff screens always show a client's phone as `(•••) •••-1234` in tabular numerals first: on the case page's contact card and intake answers, and in the Phone column of the volunteer work board and the office's All cases (after Stage, the client's phone only; "—" when there is none). The work board shows no phone, not even masked, for an unclaimed case (Pending intake / filing with no preparer): its Unclaimed tab has no Phone column, and a search result reads "—".
 - When the viewer may see the number (an admin, or a volunteer on their own case), a small lavender `visibility` icon follows; hover or keyboard focus swaps in the full number. A click keeps it shown only while the mask has focus, so it can be selected and copied; clicking elsewhere or pressing Tab hides it again. There's no copy button.
 - When the viewer may not see it (a volunteer on an unclaimed or someone else's case), the mask is muted with a `lock` icon and the tooltip "Claim this case to see the full number".
 
 ### Access
 - **Admins:** every case, every detail, documents included.
-- **Volunteers:** every detail of cases they claimed. On available cases they can read only the intake answers (an **Intake** link); no unmasked phone and no documents.
+- **Volunteers:** every detail of cases they claimed. On unclaimed cases they can read only the intake answers (an **Intake** link); no unmasked phone and no documents.
 - A preparer can never claim the review of a return they prepared.
 
 ### Waiting and aging

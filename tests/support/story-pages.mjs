@@ -70,8 +70,7 @@ export const redactAddresses = (value) =>
 
 // What a failing wait reports: the case on screen, every badge it carries, any
 // refusal it is announcing, the sections it rendered, and the end of the text
-// (the case header's "Signed in as" line is at the top of every staff case
-// and says nothing about the case).
+// (the top of a staff case is its header, which says the same on every tab).
 const screenText = async (page) => {
   try {
     const read = await page.evaluate(() => {
@@ -88,7 +87,7 @@ const screenText = async (page) => {
           document.querySelector("#case-title")?.textContent.trim() ??
           document.querySelector("#main h1")?.textContent.trim() ??
           null,
-        badges: [...document.querySelectorAll(".badge")].map((badge) =>
+        badges: [...document.querySelectorAll(".badge, .lifecycle-stage")].map((badge) =>
           badge.textContent.trim(),
         ),
         alert: document.querySelector('[role="alert"]')
@@ -144,47 +143,48 @@ export const waitForTextGone = (page, text, timeout = ARRIVAL_MS) =>
     timeout,
   );
 
-/** Wait for one `detail-row` label to carry this exact value. */
+// Where a page states a labelled fact: a `detail-row` (a span and a strong),
+// a line of Case details (a dt and a dd), or a person in the case header (a
+// span and a b). HAS_DETAIL below reads the same three; a predicate runs in
+// the page, so it can't share this list.
+const DETAIL_ROWS = ".detail-row, .case-facts > div, .case-person";
+const DETAIL_LABEL = "span, dt";
+const DETAIL_VALUE = "strong, dd, b";
+
+/** Wait for one labelled fact to carry this exact value. */
 export const waitForDetail = (page, label, value, timeout = ARRIVAL_MS) =>
   waitFor(
     page,
     `the detail ${JSON.stringify(label)} to read ${JSON.stringify(value)}`,
-    ({ label: wanted, value: expected }) =>
-      [...document.querySelectorAll(".detail-row")].some(
-        (row) =>
-          row.querySelector("span")?.textContent.trim() === wanted &&
-          row.querySelector("strong")?.textContent.trim() === expected,
-      ),
+    HAS_DETAIL,
     { label, value },
     timeout,
   );
 
 /**
- * Wait for a badge with this exact label. Stages, document-request statuses,
- * review attempts and office tasks all state themselves in one, and colour is
- * never their only signal — the words are what this reads.
+ * Wait for a badge with this exact label. Document-request statuses, review
+ * attempts and office tasks all state themselves in one, and a case's stage in
+ * the case page's `.lifecycle-stage`; colour is never their only signal — the
+ * words are what this reads.
  */
 export const waitForBadge = (page, label, timeout = ARRIVAL_MS) =>
   waitFor(
     page,
     `a badge reading ${JSON.stringify(label)}`,
-    (wanted) =>
-      [...document.querySelectorAll(".badge")].some(
-        (badge) => badge.textContent.trim() === wanted,
-      ),
+    HAS_BADGE,
     label,
     timeout,
   );
 
-/** The one visible value of a `detail-row`, for a report or an assertion. */
+/** The one visible value of a labelled fact, for a report or an assertion. */
 export async function readDetail(page, label) {
   return await page.evaluate(
-    (wanted) =>
-      [...document.querySelectorAll(".detail-row")]
-        .find((row) => row.querySelector("span")?.textContent.trim() === wanted)
-        ?.querySelector("strong")
+    ({ wanted, rows, name, value }) =>
+      [...document.querySelectorAll(rows)]
+        .find((row) => row.querySelector(name)?.textContent.trim() === wanted)
+        ?.querySelector(value)
         ?.textContent.trim() ?? null,
-    label,
+    { wanted: label, rows: DETAIL_ROWS, name: DETAIL_LABEL, value: DETAIL_VALUE },
   );
 }
 
@@ -532,16 +532,16 @@ export const REFUSAL_NOTICE =
 // The facts a workflow interaction is expected to produce, as predicates the
 // page evaluates for itself.
 export const HAS_BADGE = (wanted) =>
-  [...document.querySelectorAll(".badge")].some(
+  [...document.querySelectorAll(".badge, .lifecycle-stage")].some(
     (badge) => badge.textContent.trim() === wanted,
   );
 export const HAS_TEXT = (wanted) =>
   (document.querySelector("#main")?.innerText ?? "").includes(wanted);
 export const HAS_DETAIL = ({ label, value }) =>
-  [...document.querySelectorAll(".detail-row")].some(
+  [...document.querySelectorAll(".detail-row, .case-facts > div, .case-person")].some(
     (row) =>
-      row.querySelector("span")?.textContent.trim() === label &&
-      row.querySelector("strong")?.textContent.trim() === value,
+      row.querySelector("span, dt")?.textContent.trim() === label &&
+      row.querySelector("strong, dd, b")?.textContent.trim() === value,
   );
 
 /**
@@ -863,6 +863,7 @@ export const readAlerts = async (page) =>
 
 export const WORK_BOARD_HEADING = "Work board";
 export const OFFICE_BOARD_HEADING = "Office queue";
+export const ALL_CASES_HEADING = "All cases";
 
 /**
  * The name a staff account's sidebar says it is signed in as (OpenSpec change
@@ -889,11 +890,8 @@ export async function openCaseByReference(page, reference) {
   // A board redraws itself after an action (two `cases` rows, each re-read),
   // and a row replaced under the press loses the click, so the case never
   // opens: the press waits for a still board and confirms it arrived.
-  await pressControl(
-    page,
-    page.locator("button.board-reference").filter({ hasText: reference }).first(),
-    { selector: "button.board-reference", text: reference, what: `the board row for ${reference}` },
-  );
+  const selector = `button.board-reference[data-reference="${reference}"]`;
+  await pressControl(page, page.locator(selector).first(), { selector, what: `the board row for ${reference}` });
   await waitForCaseWorkspace(page, reference);
 }
 
@@ -1007,19 +1005,92 @@ export const waitForCaseWorkspace = (page, reference, timeout = ARRIVAL_MS) =>
     page,
     `the case workspace for ${reference}`,
     (wanted) =>
-      document.querySelector("#case-title")?.textContent.trim() === wanted,
+      document.querySelector("#case-reference")?.textContent.trim() === wanted,
     reference,
     timeout,
   );
 
+/**
+ * Open the board from the side menu, and wait for its own heading: the side
+ * menu and a case's back link carry the same words on every page.
+ */
 export async function openBoard(page, heading = WORK_BOARD_HEADING) {
   await clickAction(page, "open-board");
-  await waitForText(page, heading, RENDER_MS);
+  await waitForHeading(page, heading);
+}
+
+/** Wait for a page's own heading (an h1 or h2 in `#main`) to read exactly this. */
+export const waitForHeading = (page, heading, timeout = RENDER_MS) =>
+  waitFor(
+    page,
+    `the heading ${JSON.stringify(heading)}`,
+    (wanted) => [...document.querySelectorAll("#main h1, #main h2")].some((node) => node.textContent.trim() === wanted),
+    heading,
+    timeout,
+  );
+
+/** Open All cases from the side menu. */
+export async function openAllCases(page) {
+  await clickAction(page, "open-cases");
+  await waitForHeading(page, ALL_CASES_HEADING, ARRIVAL_MS);
+  await page.locator(".case-pool").waitFor({ timeout: RENDER_MS });
+}
+
+/**
+ * One case's row on whichever list is on screen. The Application ID is on the
+ * row's link, not in its words. Follow-ups can list a case more than once:
+ * `kind` names which of its rows.
+ */
+export const rowFor = (page, reference, { kind = "" } = {}) =>
+  page
+    .locator(kind ? `tr.queue-row[data-kind="${kind}"]` : "tr.board-row, tr.queue-row, tr.pool-row")
+    .filter({ has: page.locator(`[data-reference="${reference}"]`) });
+
+/** Open one menu by its key ("filter-language", "doc-photo_id-tp"), if it is closed. */
+export async function openMenu(page, key) {
+  const button = `[id="menu-${key}"]`;
+  await waitForQuiet(page);
+  await revealCaseControl(page, button);
+  if ((await page.locator(button).getAttribute("aria-expanded", { timeout: RENDER_MS })) !== "true")
+    await pressControl(page, page.locator(button), { selector: button, what: `the ${key} menu` });
+  await page.locator(`[id="menu-${key}-list"]`).waitFor({ timeout: RENDER_MS });
+}
+
+// Choose one item of a menu and wait for the menu to close behind it: an open
+// list covers what is under it.
+async function chooseMenuItem(page, key, selector) {
+  await openMenu(page, key);
+  const list = `[id="menu-${key}-list"]`;
+  const item = `${list} ${selector}`;
+  await pressControl(page, page.locator(item), { selector: item, what: `${selector} in the ${key} menu` });
+  await page.locator(list).waitFor({ state: "detached", timeout: ARRIVAL_MS });
+}
+
+/** Choose one value in a list's filter menu, by the filter's key. */
+export const chooseFilter = (page, key, value) =>
+  chooseMenuItem(page, `filter-${key}`, `[data-action="set-board-filter"][data-filter="${key}"][data-value="${value}"]`);
+
+/** Choose a phase, or one of its stages, in All cases' stage menu. */
+export const choosePoolStage = (page, { phase, stage = "all" }) =>
+  chooseMenuItem(page, "filter-poolStage", `[data-action="set-pool-stage"][data-phase="${phase}"][data-stage="${stage}"]`);
+
+/** Choose an action in a document's status menu; `attributes` names it. */
+export const chooseStatusAction = (page, slot, attributes) =>
+  chooseMenuItem(page, `doc-${slot.replace(/\./g, "-")}`, attributes);
+
+/** Open one folded section of Intake answers, if it is folded. */
+export async function openAnswers(page, stepId) {
+  const toggle = `[id="answers-toggle-${stepId}"]`;
+  await waitForQuiet(page);
+  await revealCaseControl(page, toggle);
+  if ((await page.locator(toggle).getAttribute("aria-expanded", { timeout: RENDER_MS })) !== "true")
+    await pressControl(page, page.locator(toggle), { selector: toggle, what: `the answers section ${stepId}` });
+  await page.locator(`[id="answers-${stepId}"]`).waitFor({ state: "visible", timeout: RENDER_MS });
 }
 
 /** How many cases the board says it is showing, and out of how many. */
 export async function readBoardTotals(page) {
-  const text = await page.locator(".staff-board .section-head").first().innerText();
+  const text = await page.locator(".staff-board .board-head").innerText();
   const match = /Showing (\d+) of (\d+)/.exec(text);
   return match
     ? { shown: Number(match[1]), total: Number(match[2]) }
@@ -1036,9 +1107,7 @@ export async function findOnBoard(page, reference) {
     page,
     `${reference} to be found on the board`,
     (wanted) =>
-      [...document.querySelectorAll("button.board-reference")].some((button) =>
-        button.textContent.includes(wanted),
-      ),
+      [...document.querySelectorAll("button.board-reference")].some((button) => button.dataset.reference === wanted),
     reference,
     ARRIVAL_MS,
   );

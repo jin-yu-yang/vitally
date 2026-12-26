@@ -283,9 +283,15 @@ const RELATED_KEYS = Object.freeze([
   ["rowId", "data-row-id"],
   // The Schedule (change add-volunteer-schedule): one volunteer may have two shifts.
   ["shiftId", "data-shift-id"],
+  // The document cards: every row has the same buttons, and a row's button
+  // changes with its status, so a different mark is never taken for it.
+  ["slot", "data-slot"],
+  ["status", "data-status"],
   // The workspace switch: Office and Cases share one action, and the hint's
   // Switch to Cases shares it and the side with the sidebar's Cases button.
   ["side", "data-side"],
+  // The menus: every menu's button shares one action.
+  ["menu", "data-menu"],
 ]);
 
 const attributeValue = (value) =>

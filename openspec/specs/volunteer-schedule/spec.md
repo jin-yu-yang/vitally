@@ -122,7 +122,7 @@ Shifts of a volunteer with no sign-in SHALL NOT be returned or delivered to them
 - **THEN** only shifts of volunteers with a sign-in are returned
 
 ### Requirement: The Schedule shows one day at a time
-The Schedule SHALL be titled "Schedule" with the overline "VOLUNTEERS". It SHALL open on today's date in America/New_York, whatever the viewer's time zone. It SHALL have ‹ Prev, the date written as weekday, month and day (for example "Saturday, February 7"), Next › and Today.
+The Schedule SHALL be titled "Schedule". It SHALL open on today's date in America/New_York, whatever the viewer's time zone. It SHALL have ‹ Prev, the date written as weekday, month and day (for example "Saturday, February 7"), Next › and Today.
 
 For an open weekday it SHALL show:
 - one column per open hour, labelled as hours ("10 am", "12 pm", "5 pm");

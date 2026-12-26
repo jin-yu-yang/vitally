@@ -80,7 +80,7 @@ test("staff can undo a mark one step, and get no upload-folder link", () => {
     documentChecklist(
       { answers: makeSampleAnswers(), documentCards: [{ slotId: card.slotId, status, changedAt: "2026-02-12T15:00:00Z", reportedAt: "2026-02-10T15:00:00Z" }] },
       { markDocumentCard: { allowed: true } },
-      { clientDocumentsUrl: link },
+      { clientDocumentsUrl: link, openMenu: `doc-${card.slotId.replace(/\./g, "-")}` },
     );
   const row = (status) => {
     const html = checklist(status);
@@ -88,9 +88,9 @@ test("staff can undo a mark one step, and get no upload-folder link", () => {
     return html.slice(start, html.indexOf("</article>", start));
   };
   assert.match(row("sent"), /data-status="received"[^>]*>Mark received/);
-  assert.match(row("received"), /data-status="sent"[^>]*>Undo received/);
+  assert.match(row("received"), /role="menuitem"[^>]*data-status="sent"[^>]*><span class="menu-label">Undo received/);
   assert.match(row("received"), /data-status="verified"[^>]*>Mark verified/);
-  assert.match(row("verified"), /data-status="received"[^>]*>Undo verified/);
+  assert.match(row("verified"), /role="menuitem"[^>]*data-status="received"[^>]*><span class="menu-label">Undo verified/);
   assert.doesNotMatch(row("verified"), /Mark verified/);
   // The note dates the client's report, not the last mark (Feb 12).
   for (const status of ["sent", "received", "verified"]) assert.match(row(status), /Client reported it Feb 10/);

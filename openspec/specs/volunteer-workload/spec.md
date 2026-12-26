@@ -117,13 +117,6 @@ Expanding a volunteer's row SHALL list their Open cases. Each case SHALL show:
 - **WHEN** an admin expands the row of a volunteer preparing VT-ABCD-EFGH for the fictional client Lena Ortiz
 - **THEN** the list shows VT-ABCD-EFGH, "Lena Ortiz", "Filing in progress (preparing)", Preparer, Open and Reassign
 
-### Requirement: Taxpayer names show only on the admin-only Workload
-The primary taxpayer's name SHALL show in the Workload's case lists and in its Assign/Reassign drawer, which only a cleared admin opens. The work board, the case pool and the office queue SHALL keep showing no taxpayer names. Who can read case data SHALL NOT change.
-
-#### Scenario: The board stays nameless
-- **WHEN** a preparer opens the work board after this change
-- **THEN** no taxpayer name is shown on it, as before
-
 ### Requirement: The Unassigned row lists cases waiting for a preparer or a reviewer
 The first row of the Workload SHALL be "Unassigned". Its counts SHALL be how many cases wait for a preparer and how many wait for a reviewer. Expanded, it SHALL list:
 - every case at Pending intake / filing with no preparer, as waiting for a preparer;
@@ -284,3 +277,10 @@ The hours SHALL be read through `vitally_hours_this_week()`. It SHALL take no ar
 #### Scenario: Not an admin
 - **WHEN** a cleared preparer calls `vitally_hours_this_week()`
 - **THEN** it is refused with `FORBIDDEN`
+
+### Requirement: Staff lists and the Workload show the primary taxpayer's name
+The primary taxpayer's name SHALL show in the Workload's case lists, in its Assign/Reassign drawer, on the work board, in All cases, in the office queue and in the case page's title. The Workload SHALL stay a cleared admin's only. No client SHALL see another client's name. Who can read case data SHALL NOT change.
+
+#### Scenario: The board names the client
+- **WHEN** a preparer opens the work board, and a listed case's primary taxpayer is Wei Chen
+- **THEN** the row shows "Wei Chen"

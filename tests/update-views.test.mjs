@@ -210,11 +210,10 @@ test("a failed confirm is said inside the panel with Try again", () => {
 // The Post an update page: the form
 // ---------------------------------------------------------------------------
 
-test("the page has its overline, title and intro, and the Post an update link is current", () => {
+test("the page has its title alone, and the Post an update link is current", () => {
   const html = staffScreen(adminState());
-  assert.match(html, />OFFICE · ADMIN</);
   assert.match(html, /<h1>Post an update<\/h1>/);
-  assert.match(html, /Post IRS policy updates and office notices to volunteers\. Replies are turned off\./);
+  assert.doesNotMatch(html, /OFFICE · ADMIN|Post IRS policy updates and office notices/);
   assert.match(html, /data-action="open-post-update" aria-current="page"/);
 });
 

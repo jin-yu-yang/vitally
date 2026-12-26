@@ -24,7 +24,14 @@ import { STATES, SENTENCES } from "./empty-states.states.mjs";
 // label the case, on purpose (change add-case-labels).
 // The office case page's Follow-up note changed on purpose (change let-follow-up-holders-work-any-follow-up).
 // Both case headers' lifecycle gained its phone line and All steps (issue 147), on purpose.
-// Follow-ups' filter chips gained their phone line and Filters button (issue 147), on purpose.
+// Follow-ups' filter chips became filter menus, and Close unsigned cases… left the
+// states with nothing to close, on purpose (change streamline-work-lists-and-case-page).
+// The same change redrew the work board on purpose: no second title, a find box with
+// its magnifier inside, Unclaimed, filter menus, "Show all languages" where the empty
+// state repeated Clear filters, and a new note. The queue's note changed with it.
+// Both case pages were redrawn on purpose too: a header card with the progress summary,
+// and Case details with only what has happened, holding the milestones and the review.
+// Their Log contact form's button groups became dropdowns.
 //
 // The case pages print "Updated" with formatTime, in the machine's own time
 // zone, and the fixture was captured in New York. Node re-reads TZ when it is

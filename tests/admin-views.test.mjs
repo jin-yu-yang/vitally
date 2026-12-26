@@ -15,6 +15,7 @@ import {
 import { decorateStaffCase, renderStaffCase } from "../src/staff-views.mjs";
 import { makeSampleAnswers } from "../src/sample-data.mjs";
 import { CONTACT_FIELDS } from "../src/intake-catalogue.mjs";
+import { cardsFor } from "../src/document-cards.mjs";
 import { staffScreen, dialog } from "../src/views.mjs";
 import { DIALOG_CAPABILITY } from "../src/role-gates.mjs";
 import { payloadFor } from "../src/case-actions.mjs";
@@ -33,7 +34,7 @@ test('admin task and preparation have distinct owners', () => {
   const html = renderAdminCase({stage:'preparing',preparerId:'alex',
     preparerName:'Alex',followups:[{assigneeName:'Sam',status:'open'}],
     requests:[],history:[],answers:{language:'Mandarin'}}, {});
-  assert.match(html, /Preparation[^]*Alex/);
+  assert.match(html, /Preparer[^]*Alex/);
   assert.match(html, /Follow-up[^]*Sam/);
 });
 
@@ -303,7 +304,8 @@ test("each open task has the shared form and Resolve", () => {
   assert.match(html, /No answer on the number we have\./);
   assert.match(html, /<span>Assigned to<\/span><strong>Sam<\/strong>/);
   // "Resolve this task" is as it was: two outcomes, per-task ids.
-  const resolveForm = html.slice(html.indexOf('id="field-resolve-task-1-outcome"'));
+  const resolveAt = html.indexOf('id="field-resolve-task-1-outcome"');
+  const resolveForm = html.slice(resolveAt, html.indexOf("</select>", resolveAt));
   const resolveOptions = [...resolveForm.matchAll(/<option value="([a-z_]+)"/g)].map(
     (match) => match[1],
   );
@@ -384,12 +386,12 @@ test("two open tasks get four forms that cannot be confused", () => {
   // page must never share one: a namesake would take the cursor, and the rest
   // of the sentence would be typed into, and sent for, the other task.
   for (const id of [
-    "field-contact-task-task-1-direction-outgoing",
+    "field-contact-task-task-1-direction",
     "field-contact-task-task-1-contactedAt",
     "field-contact-task-task-1-note",
     "field-resolve-task-1-outcome",
     "field-resolve-task-1-note",
-    "field-contact-task-task-2-direction-outgoing",
+    "field-contact-task-task-2-direction",
     "field-contact-task-task-2-contactedAt",
     "field-contact-task-task-2-note",
     "field-resolve-task-2-outcome",
@@ -400,7 +402,7 @@ test("two open tasks get four forms that cannot be confused", () => {
       1,
       id,
     );
-    assert.match(html, new RegExp(`<label class="(field|seg)" for="${id}">`));
+    assert.match(html, new RegExp(`<label class="field" for="${id}">`));
   }
   // Each form names its own task: the log form on itself, Resolve on its
   // button and in its hidden field.
@@ -897,17 +899,17 @@ test("the staff member's own person decides which workspace they are in", () => 
     retryable: false,
   };
   const office = staffScreen(state);
-  assert.match(office, />OFFICE</);
+  assert.match(office, />Office workspace</);
   assert.match(office, /Office queue<\/h2>/);
   assert.match(office, /data-kind="help"/);
   // The helper is named, not shown as an id.
   assert.match(office, /Helper: Sam/);
-  assert.doesNotMatch(office, /Work board<\/h2>/);
+  assert.doesNotMatch(office, /<h1>Work board<\/h1>/);
 
   // Anyone else keeps the preparation and review board.
   const preparer = staffScreen({ ...state, principal: { ...state.principal, personId: "alex" } });
-  assert.match(preparer, /VOLUNTEER WORKSPACE/);
-  assert.match(preparer, /Work board<\/h2>/);
+  assert.match(preparer, />Volunteer workspace</);
+  assert.match(preparer, /<h1>Work board<\/h1>/);
   assert.doesNotMatch(preparer, /Office queue/);
 
   // The same rule on one case.
@@ -923,7 +925,7 @@ test("the staff member's own person decides which workspace they are in", () => 
   );
   // And with no person on the account at all, the preparation board, read-only.
   const none = staffScreen({ ...state, principal: { ...state.principal, personId: null } });
-  assert.match(none, /Work board<\/h2>/);
+  assert.match(none, /<h1>Work board<\/h1>/);
   assert.deepEqual(caseActions(none), []);
 });
 
@@ -935,15 +937,16 @@ test("the close-case dialog is reachable from the shared modal frame", () => {
   assert.equal(dialog({ dialog: null }), "");
 });
 
-test("the office case page uses the same header and five tabs", () => {
+test("the office case page uses the same header card and tabs", () => {
   const html = renderAdminCase(officeCase(), { person: SAM, caseTab: "followup" });
-  assert.match(html, /<h2 id="case-title" tabindex="-1">/);
+  assert.match(html, /aria-label="Case progress"/);
   assert.match(html, /<ol id="case-lifecycle" class="lifecycle"/);
   assert.match(html, /id="case-tab-followup" aria-controls="case-panel-followup" aria-selected="true"/);
   assert.match(html, /id="case-panel-overview"[^>]*hidden>[\s\S]*How this case reached the office[\s\S]*Screening checks[\s\S]*Case details/);
-  // "Stage" used to appear twice on Overview: once in the origin section and
-  // once in Case details. Only the Case details row is left.
-  assert.equal((html.match(/<span>Stage<\/span>/g) ?? []).length, 1);
+  // The stage is in the header card alone, not in a row on the Overview.
+  assert.doesNotMatch(html, /<(span|dt)>Stage</);
+  // The office has the facts of Case details, and neither its milestones nor its review.
+  assert.doesNotMatch(html, /id="milestones-title"|id="review-title"/);
   assert.match(html, /id="case-panel-documents"[^>]*hidden>[\s\S]*<h2 id="documents-title">Documents<\/h2>/);
   assert.match(html, /id="case-panel-history"[^>]*hidden>[\s\S]*History/);
 });
@@ -967,16 +970,23 @@ test("the office pool and the add-a-case page route by the staff member's person
     html.match(new RegExp(`<button[^>]*>[^<]*(?:<svg.*?</svg>)?\\s*${label}</button>`))?.[0] ?? "";
 
   const pool = staffScreen(state);
-  assert.match(pool, /Case pool/);
-  assert.match(pool, /<h2 id="pool-title">All cases<\/h2>/);
+  assert.match(pool, /<h1>All cases<\/h1>/);
+  assert.equal((pool.match(/<h[1-6]/g) ?? []).length, 1, "the page's title is its only heading");
+  // Add a case is beside the filter menus here, once, and in the header on Follow-ups.
+  assert.equal((pool.match(/data-action="open-add-case"/g) ?? []).length, 1);
+  assert.doesNotMatch(pool, /class="page-actions"/);
+  assert.match(pool, /<div class="filter-row">[^]*data-action="open-add-case"/);
+  assert.match(staffScreen({ ...state, screen: "staff" }), /class="page-actions"><button[^>]*data-action="open-add-case"/);
+  // An open menu is drawn open.
+  assert.match(staffScreen({ ...state, openMenu: "filter-poolStage" }), /id="menu-filter-poolStage-list"/);
   assert.match(navItem(pool, "All cases"), /aria-current="page"/);
   assert.doesNotMatch(navItem(pool, "Follow-ups"), /aria-current/);
   assert.match(navItem(pool, "Follow-ups"), /data-action="open-board"/);
 
   // A volunteer whose window was left on the pool gets the work board.
   const volunteer = staffScreen({ ...state, principal: { ...state.principal, personId: "alex" } });
-  assert.match(volunteer, /Work board<\/h2>/);
-  assert.doesNotMatch(volunteer, /Case pool/);
+  assert.match(volunteer, /<h1>Work board<\/h1>/);
+  assert.doesNotMatch(volunteer, /<h1>All cases/);
   assert.match(navItem(volunteer, "Work board"), /aria-current="page"/);
   assert.doesNotMatch(volunteer, /All cases/);
 
@@ -1079,7 +1089,8 @@ test("the office page's Documents tab starts with the checklist for a submitted 
     materials: [],
     documentCards: [],
   });
-  const html = renderAdminCase(record, { person: SAM });
+  const slot = cardsFor({ ...sample, ...answers }, [])[0].slotId.replace(/\./g, "-");
+  const html = renderAdminCase(record, { person: SAM, openMenu: `doc-${slot}` });
   const tab = html.match(
     /id="case-panel-documents"[^>]*>([\s\S]*?)<div role="tabpanel" id="case-panel-followup"/,
   )[1];
@@ -1088,7 +1099,18 @@ test("the office page's Documents tab starts with the checklist for a submitted 
   assert.match(tab, /data-action="mark-card"/, "Sam works every case: the marks show");
   // Alex does not prepare this one: the office page offers him no marks.
   const forAlex = renderAdminCase({ ...record, preparerId: "someone-else" }, { person: ALEX });
-  assert.doesNotMatch(forAlex, /data-action="mark-card"/);
+  assert.doesNotMatch(forAlex, /data-action="(?:mark-card|toggle-menu)"/);
+});
+
+test("the office page folds the answers by section, and opens the ones the window opened", () => {
+  const { tp_phone, ...answers } = makeSampleAnswers({ seed: 2 });
+  const record = officeCase({ stage: "received", intakeVersion: 2, answers, contact: { phone: tp_phone }, materials: [], documentCards: [] });
+  const bodies = (openPanels) =>
+    [...intakeTab(renderAdminCase(record, { person: SAM, openPanels })).matchAll(/<div id="answers-([a-z]+)" class="answers-body"( hidden)?>/g)]
+      .filter(([, , hidden]) => !hidden)
+      .map(([, step]) => step);
+  assert.deepEqual(bodies([]), []);
+  assert.deepEqual(bodies(["answers:about"]), ["about"]);
 });
 
 // ---------------------------------------------------------------------------
@@ -1145,7 +1167,7 @@ test("follow-up with no request renders", () => {
   assert.doesNotMatch(followup, /Contact the client|awaiting preparer verification/);
   assert.match(followup, linkedForm("task-go"));
   assert.match(followup, /<h4>Resolve this task<\/h4>/);
-  assert.match(followup, /name="purpose" value="go_over_return" required checked/);
+  assert.match(followup, /name="purpose" required>[^]*?<option value="go_over_return" selected>/);
 });
 
 test("a task's Log contact form starts with its purpose; the Contacts tab chooses none", () => {
@@ -1155,9 +1177,9 @@ test("a task's Log contact form starts with its purpose; the Contacts tab choose
   });
   const html = renderAdminCase(record, { person: SAM });
   const followup = html.slice(html.indexOf('id="case-panel-followup"'), html.indexOf('id="case-panel-contacts"'));
-  assert.match(followup, /name="purpose" value="request_documents" required checked/);
+  assert.match(followup, /name="purpose" required>[^]*?<option value="request_documents" selected>/);
   const contacts = html.slice(html.indexOf('id="case-panel-contacts"'));
-  assert.doesNotMatch(contacts, /name="purpose"[^>]* checked/);
+  assert.match(contacts, /name="purpose" required><option value="" disabled selected>Choose</);
 });
 
 // ---------------------------------------------------------------------------
@@ -1882,4 +1904,17 @@ test("Return to signing dialog: one Remarks preview, under the Remarks box", () 
   const html = returnToSigningDialogBody({ savedCase: { federalMethod: "efile", federalResult: "rejected" } });
   assert.equal((html.match(/data-remarks-preview/g) ?? []).length, 1);
   assert.match(html, /name="remarks"[^>]*><\/textarea><\/label><div class="remarks-preview" data-remarks-preview><div data-remarks-print hidden><span>Prints on the Exit Form as:<\/span><p data-remarks-lines><\/p><\/div><p class="field-note" data-remarks-cut role="status"><\/p><\/div>/);
+});
+
+test("the office Overview keeps every office panel", () => {
+  const review = { id: "r1", preparationVersion: 1, status: "approved", reviewerId: "morgan", decidedAt: "2026-10-17T15:00:00.000Z" };
+  const answers = { reviewId: "r1", completedOn: "2026-10-17", wentOver: true, wentOverOn: "2026-10-16", exitForm: { federal: null, state: null, local: [] } };
+  const html = renderAdminCase(
+    officeCase({ stage: "efiled", federalMethod: "efile", stateMethod: "efile", reviews: [review], reviewerQuestionnaires: [answers], internalHistory: [] }),
+    { person: SAM },
+  );
+  for (const title of ["How this case reached the office", "Screening checks", "Exit Form", "Filing", "Case details"])
+    assert.match(html, new RegExp(`<h2 id="[a-z-]+">${title}</h2>`), title);
+  assert.match(html, /<h2 id="receipt-title">Documents the office took in<\/h2>/);
+  assert.match(html, /<h2 id="office-actions-title">Office decisions<\/h2>/);
 });
