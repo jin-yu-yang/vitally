@@ -220,8 +220,8 @@ Before real data:
   ([Architecture: who can see what](architecture.md#who-can-see-what)).
 - **Program rules.** Follow the IRS's VITA privacy and confidentiality requirements for handling
   taxpayer information; confirm them with PCDC's site coordinator.
-- **Staff account security.** Stronger sign-in for staff (multi-factor), shorter sessions, and
-  prompt removal when a volunteer leaves.
+- **Staff account security.** Prompt removal when a volunteer leaves. Two-step sign-in and shorter
+  staff sessions were considered and dropped (December 2026, #160): they would slow down daily work.
 - **Audit of reads.** `case_events` records changes, not who viewed a case. Decide whether views
   must be logged.
 - **Retention and deletion** for cases, documents and receipts (`action_receipts` currently grows
