@@ -388,7 +388,8 @@ const ACCOUNT_MESSAGES = Object.freeze({
   USE_REACTIVATE: "This account is deactivated. Use Reactivate.",
   EMAIL_IN_USE: "That email is already used by another sign-in. Use another email.",
   EMAIL_ON_ROSTER: "That email belongs to a volunteer. Use another email.",
-  SELF: "You can't deactivate your own account."
+  SELF: "You can't deactivate your own account.",
+  RESEND_TOO_SOON: "Wait a minute between invitations to the same person. Try again shortly."
 });
 export const accountMessage = (reason) => ACCOUNT_MESSAGES[String(reason ?? "")] ?? null;
 

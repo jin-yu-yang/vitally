@@ -49,6 +49,18 @@ async function fromMailpit(base, email, after, pick) {
   return {};
 }
 
+/**
+ * How many invitations to `email` the catcher holds now. It does not poll, and
+ * reads Mailpit only.
+ */
+export async function invitationCount(mailUrl, email) {
+  const base = String(mailUrl).replace(/\/+$/, "");
+  const address = String(email).trim().toLowerCase();
+  const found = await getJson(`${base}/api/v1/search?query=${encodeURIComponent(`to:${address}`)}`);
+  if (!found) throw new Error("The mail catcher has no Mailpit search API.");
+  return (found.messages ?? []).filter((item) => String(item.Subject ?? "").startsWith(INVITATION_SUBJECT)).length;
+}
+
 // Inbucket: the mailbox is the part of the address before the "@".
 async function fromInbucket(base, email, after, pick) {
   const name = encodeURIComponent(email.split("@")[0]);

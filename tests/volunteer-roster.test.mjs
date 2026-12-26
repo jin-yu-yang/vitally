@@ -294,6 +294,7 @@ test("accountMessage maps each reason", () => {
   assert.equal(accountMessage("EMAIL_IN_USE"), "That email is already used by another sign-in. Use another email.");
   assert.equal(accountMessage("EMAIL_ON_ROSTER"), "That email belongs to a volunteer. Use another email.");
   assert.equal(accountMessage("SELF"), "You can't deactivate your own account.");
+  assert.equal(accountMessage("RESEND_TOO_SOON"), "Wait a minute between invitations to the same person. Try again shortly.");
   assert.equal(accountMessage("OTHER"), null);
   assert.equal(accountMessage(undefined), null);
 });
