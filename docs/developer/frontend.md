@@ -319,8 +319,10 @@ primary taxpayer's name as the link (`caseLink` in [`case-names.mjs`](../../src/
 "No name yet". The Application ID is not in the row's words. It is on the link as `data-reference`,
 which the browser tests find a row by, and in the case page's card (`#case-reference`).
 
-- **Phones.** The work board shows no phone for a case nobody has claimed: its Unclaimed tab has no
-  Phone column, and a search result reads "—". Other rows follow `canSeeContact`, masked first.
+- **Phones.** The work board shows no phone for a case waiting to be claimed (Pending intake / filing
+  with no preparer): its Unclaimed tab has no Phone column, and a search result reads "—". Every
+  other row follows `canSeeContact`, masked first, so a volunteer who finds a case still in intake
+  sees the locked mask.
 - **Menus** ([`menu.mjs`](../../src/menu.mjs)). `menu` draws a button (`#menu-<id>`) and, only while
   it is open, its list (`#menu-<id>-list`). `filterMenu` is one filter of a list: each choice has
   the number of rows it would leave, and a filter with nothing to choose between isn't drawn.

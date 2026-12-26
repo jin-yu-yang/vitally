@@ -105,6 +105,7 @@ import { SENT_DAY } from "../src/ui.mjs";
 import { findSubstep } from "../src/intake-catalogue.mjs";
 import { t as say, sentence } from "../src/client-text.mjs";
 import { describeStage } from "../src/domain.mjs";
+import { POOL_TABS } from "../src/pool-views.mjs";
 import HANT from "../src/zh-hant.mjs";
 
 // Task 10A: the demonstration story (spec §9) driven through two real engines,
@@ -667,6 +668,8 @@ async function fillIntakeV2ToSubmit(page, { atCheck } = {}) {
 // prints them. D5 keeps them off every page of a volunteer who has not
 // claimed the case.
 const SAMPLE_PHONE = /\(215\) 555-01\d\d/;
+// What All cases' stage menu calls a phase.
+const poolPhaseName = (phase) => new Map(POOL_TABS).get(phase);
 
 // ---------------------------------------------------------------------------
 // The version-2 form (PR 4b2): the story's workspace is on version 2, so
@@ -1210,6 +1213,12 @@ async function runPermutation(t, roles) {
       await boardCounts(boardTotal);
       await shoot(page, "staff-board-eight-cases");
       await fitsEveryWidth(page, "the work board");
+      // A waiting tab is the board at its widest: a Phone column, and the
+      // Everyone / Mine menu in the filter row.
+      await showBoardTab(page, "preparation");
+      assert.ok((await page.locator(".board-row .board-phone-cell").count()) > 0, "no case is waiting for preparation");
+      await fitsEveryWidth(page, "the work board's Waiting for preparation tab");
+      await showBoardTab(page, "available");
       await findOnBoard(page, seeded.preparation_ready.reference);
       evidence.story.seed = {
         casesCreated: result.casesCreated,
@@ -1281,8 +1290,23 @@ async function runPermutation(t, roles) {
         `${classAnswers.tp_first_name} ${classAnswers.tp_last_name}`.trim(),
       );
       assert.equal((await classRow.innerText()).includes(classReference), false, "the row prints the Application ID");
-      // Nobody has claimed it, so the row shows no phone digits.
-      assert.equal((await classRow.locator(".board-phone-cell").innerText()).trim(), "—", "an unclaimed case's row shows a phone");
+      // It was only just sent, so it isn't on the Unclaimed tab yet: the search
+      // shows its phone as a locked mask, with no number in the markup.
+      const classMask = classRow.locator(".board-phone-cell .phone-mask");
+      assert.deepEqual(
+        await classMask.evaluateAll((masks) =>
+          masks.map((mask) => ({
+            locked: mask.classList.contains("is-locked"),
+            id: mask.id || null,
+            focusable: mask.hasAttribute("tabindex"),
+          })),
+        ),
+        [{ locked: true, id: null, focusable: false }],
+        "the phone of a case still in intake is not a locked mask",
+      );
+      const classRowHtml = await classRow.evaluate((row) => row.outerHTML);
+      assert.doesNotMatch(classRowHtml, SAMPLE_PHONE, "a locked row carries the number");
+      assert.doesNotMatch(classRowHtml, /215\D{0,3}555\D?\d{4}/, "a locked row carries a full number");
       // The Fill names English (preferred) and Mandarin (allow-multiple-service-languages):
       // the cell shows letters, with the full names on hover and for screen readers.
       const languages = classRow.locator(".language-letters");
@@ -1556,6 +1580,8 @@ async function runPermutation(t, roles) {
         RENDER_MS,
       );
       await waitForBadge(client, "Being prepared");
+      await openCaseTab(staff, "overview");
+      await fitsEveryWidth(staff, "the volunteer's case page");
 
       // ---- After the claim: the phone, the best time, the draft --------
       await openCaseTab(staff, "intake");
@@ -4033,10 +4059,10 @@ async function runPermutation(t, roles) {
         await waitFor(
           staff,
           `All cases to list ${reference} under its ${tab} stages`,
-          (wanted) =>
-            Boolean(document.querySelector("#menu-filter-poolStage.is-on")) &&
+          ([wanted, label]) =>
+            document.querySelector("#menu-filter-poolStage.is-on")?.textContent.trim() === label &&
             Boolean(document.querySelector(`tr.pool-row [data-reference="${wanted}"]`)),
-          reference,
+          [reference, poolPhaseName(tab)],
           RENDER_MS,
         );
       };
@@ -7746,7 +7772,13 @@ async function runPermutation(t, roles) {
     const showPoolPhase = async (phase) => {
       await openAllCases(staff);
       await choosePoolStage(staff, { phase });
-      await staff.locator("#menu-filter-poolStage.is-on").waitFor({ timeout: RENDER_MS });
+      await waitFor(
+        staff,
+        `the stage menu to read ${poolPhaseName(phase)}`,
+        (label) => document.querySelector("#menu-filter-poolStage.is-on")?.textContent.trim() === label,
+        poolPhaseName(phase),
+        RENDER_MS,
+      );
     };
     const poolShows = (reference, shown, what) =>
       waitFor(
